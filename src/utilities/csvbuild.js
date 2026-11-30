@@ -1,4 +1,5 @@
 import { calcPrice } from "./calculations.js";
+import { buildTagSections } from "./reportSections.js";
 
 // Helper to get category label from key
 const getCategoryLabel = (catKey, categories = []) => {
@@ -129,24 +130,52 @@ function csvSalesRate(trxs, menuList, at) {
   ].join("\n");
 }
 
-function csvPerMenu(trxs, menuList, at, categories = []) {
+function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null) {
   const h="Nama Menu,Kategori,Harga Jual,Modal,Total Qty,Pendapatan,Total Modal,Laba,Margin (%),Status,Waktu Unduh";
   const map={};
   trxs.forEach(t=>{t.items.forEach(i=>{
     if(!map[i.nama]) map[i.nama]={qty:0,rev:0,modal:0};
     map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=(i.modal||0)*i.qty;
   });});
-  const rows=menuList.map(m=>{
+  const rowOf = (m) => {
     const d=map[m.nama]||{qty:0,rev:0,modal:0};
     const laba=d.rev-d.modal; const margin=d.rev>0?((laba/d.rev)*100).toFixed(1):"N/A";
     const status=d.qty===0?"Belum Terjual":"Terjual";
     const catLabel = getCategoryLabel(m.kategori, categories);
     return [`"${m.nama}"`,catLabel,m.harga,m.modal||0,d.qty,d.rev,d.modal,laba,margin,status,at].join(",");
-  });
+  };
+  // Segmented rows memakai HARGA AKTUAL dari transaksi, bukan harga katalog:
+  // modifier dan tier harga sudah masuk ke item.harga, jadi memakai harga
+  // katalog akan membuat "Harga Satuan" tidak cocok dengan "Total".
+  const soldRowOf = (row) => {
+    const d = map[row.nama] || { qty: 0, rev: 0, modal: 0 };
+    const laba = d.rev - d.modal;
+    const margin = d.rev > 0 ? ((laba / d.rev) * 100).toFixed(1) : "N/A";
+    const unitPrice = d.qty > 0 ? Math.round(d.rev / d.qty) : row.hargaSatuan;
+    const unitModal = d.qty > 0 ? Math.round(d.modal / d.qty) : 0;
+    return [`"${row.nama}"`,row.kategori,unitPrice,unitModal,d.qty,d.rev,Math.round(d.modal),laba,margin,"Terjual",at].join(",");
+  };
   const subtotalTotal = trxs.reduce((sum, trx) => sum + Number(trx.subtotal || 0) - Number(trx.discount || 0), 0);
   const serviceTotal = trxs.reduce((sum, trx) => sum + (Number(trx.service) || 0), 0);
   const pajakTotal = trxs.reduce((sum, trx) => sum + (Number(trx.pajak) || 0), 0);
-  return [h,...rows,"","RINGKASAN TRANSAKSI","Komponen,Total (Rp)",`Hasil Bersih (Subtotal),${subtotalTotal}`,`Total Biaya Service,${serviceTotal}`,`Total Biaya Pajak,${pajakTotal}`].join("\n");
+  const ringkasan = ["","RINGKASAN TRANSAKSI","Komponen,Total (Rp)",`Hasil Bersih (Subtotal),${subtotalTotal}`,`Total Biaya Service,${serviceTotal}`,`Total Biaya Pajak,${pajakTotal}`];
+
+  // Segmentasi per tag: menu dikelompokkan menurut tag kategorinya, urut
+  // sesuai registry. Menu tanpa kategori dikenal masuk Lainnya. Bila
+  // categoryTags tidak diberikan, format lama dipakai apa adanya.
+  if (!categoryTags) return [h,...menuList.map(rowOf),...ringkasan].join("\n");
+  const sections = buildTagSections(trxs, categories, categoryTags);
+  if (!sections.length) return [h,...menuList.map(rowOf),...ringkasan].join("\n");
+  const out = [];
+  sections.forEach((section) => {
+    out.push(`=== TAG: ${section.label} ===`);
+    out.push(`No,${h}`);
+    out.push(...(section.rows || []).map((row, index) => `${index + 1},${soldRowOf(row)}`));
+    out.push(`TOTAL,${section.label},,,,${section.qty},${section.total},,,,,`);
+    out.push("");
+  });
+  out.push(...ringkasan);
+  return out.join("\n");
 }
 
 // Stock Report CSV - Laporan Stok

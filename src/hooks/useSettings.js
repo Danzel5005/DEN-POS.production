@@ -12,7 +12,10 @@ import {
   createExpenseCategoryHandlers,
   createLogoHandlers,
   createAdvancedFeatureHandlers,
+  createCategoryTagHandlers,
+  migrateDrinksModifiers,
 } from "./settings/index.js";
+import { normalizeConfig } from "../utilities/categoryTags.js";
 
 // Default payment methods — Tunai and Qris always available initially
 const DEFAULT_PAYMENT_METHODS = [
@@ -56,6 +59,7 @@ function useSettings({ toast_, onChange }) {
     receiptTableEnabled: false,
     advancedFeatures: DEFAULT_ADVANCED_FEATURES,
     loyaltyTierBasis: DEFAULT_LOYALTY_TIER_BASIS,
+    categoryTags: normalizeConfig(null),
   });
   const [settingsModal, setSettingsModal] = useState(false);
   const [printerModal, setPrinterModal] = useState(false);
@@ -72,7 +76,7 @@ function useSettings({ toast_, onChange }) {
   const logoRef = useRef();
 
   // deps kosong aman: hanya setter, tidak baca state apapun.
-  const loadInitial = useCallback((savedLogo, savedSettings) => {
+  const loadInitial = useCallback((savedLogo, savedSettings, savedCats = []) => {
     setLogo(savedLogo || null);
     const s = savedSettings || {};
     // Ensure paymentMethods exist; if not, use defaults
@@ -131,8 +135,17 @@ function useSettings({ toast_, onChange }) {
     // Seed the editable header/footer inputs from the saved values.
     setReceiptHeaderInput(s.receiptHeaderText || "");
     setReceiptFooterInput(s.receiptFooterText || "");
+    // Tag registry + konfigurasi modifier. Migrasi idempotent: settings lama
+    // tanpa `categoryTags` diisi default, dan konfigurasi drinks hardcoded
+    // hanya dipindahkan SEKALI untuk kategori yang memang bertag "drinks".
+    const tagsBefore = JSON.stringify(s.categoryTags ?? null);
+    s.categoryTags = migrateDrinksModifiers(s.categoryTags, savedCats);
     setSettings(s);
     onChange?.(s);
+    // Tulis hanya bila hasil migrasi berbeda, supaya boot berikutnya jadi no-op.
+    if (JSON.stringify(s.categoryTags) !== tagsBefore) {
+      api.saveSettings(s).catch(() => {});
+    }
   }, [onChange]);
 
   // Semua handler per-domain dibangun ulang tiap render dengan snapshot
@@ -172,6 +185,7 @@ function useSettings({ toast_, onChange }) {
     ...createWarungHandlers(deps),
     ...createPricingHandlers(deps),
     ...createAdvancedFeatureHandlers(deps),
+    ...createCategoryTagHandlers(deps),
   };
 }
 

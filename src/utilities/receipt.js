@@ -1,5 +1,6 @@
 import {METODE_LABELS} from "../constants/payments.js";
 import {calcPrice} from "./calculations.js";
+import { formatItemModifiers } from "../../electron/modifier-format.js";
 
 const HARI  = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
 const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -46,21 +47,9 @@ const buildPrintCSS = (paperWidthMm) => {
   `;
 };
 
-// Helper function to format drink additionals (cupsize/sugar/temperature)
-const formatAdditionals = (additionals) => {
-  if (!additionals) return "";
-  const parts = [];
-  if (additionals.cupsize) parts.push(additionals.cupsize);
-  if (additionals.sugar) parts.push(additionals.sugar);
-  if (additionals.temperature) {
-    if (additionals.temperature === "ice" && additionals.ice_level) {
-      parts.push(`${additionals.temperature} (${additionals.ice_level})`);
-    } else {
-      parts.push(additionals.temperature);
-    }
-  }
-  return parts.join(" • ");
-};
+// Baris modifier di bawah nama item: pakai snapshot transaksi kalau ada,
+// kalau tidak fallback ke format additionals lama (transaksi lama).
+const itemModifierText = (item) => formatItemModifiers(item);
 
 // Escape user-supplied text (header/footer notes) before injecting into HTML.
 // Keeps the receipt safe even if the owner types characters like < or &.
@@ -177,7 +166,7 @@ function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName,
   const phoneLine = warungPhone || trx.warungPhone || "";
 
   const rows = trx.items.map(i=>{
-    const addStr = formatAdditionals(i.additionals);
+    const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
     const unitPrice = fmt(i.harga);
     // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
@@ -287,7 +276,7 @@ function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditiona
   const phoneLine = warungPhone || "";
 
   const rows = items.map(i => {
-    const addStr = formatAdditionals(i.additionals);
+    const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
     const unitPrice = fmt(i.harga);
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";

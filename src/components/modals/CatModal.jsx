@@ -1,10 +1,21 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import { FALLBACK_TAG_KEY, slug } from "../../utilities/categoryTags.js";
+import TagManager from "./TagManager.jsx";
 
-export default function CatModal({ menuH }) {
+export default function CatModal({ menuH, settingsH }) {
   const [tagModalCat, setTagModalCat] = useState(null);
+  const [showTagManager, setShowTagManager] = useState(false);
   const [editingCatKey, setEditingCatKey] = useState(null);
   const [editingCatLabel, setEditingCatLabel] = useState("");
+
+  const registry = settingsH?.settings?.categoryTags?.registry || [];
+  const labelOfTag = (tagKey) => registry.find((t) => t.key === slug(tagKey))?.label || tagKey;
+
+  const setCategoryTag = async (catKey, tagKey) => {
+    await menuH.addTagToCategory(catKey, tagKey);
+    setTagModalCat(null);
+  };
 
   const beginEditCat = (cat) => {
     setEditingCatKey(cat.key);
@@ -81,7 +92,7 @@ export default function CatModal({ menuH }) {
                       <div style={{ display:"flex", gap:4, marginTop:3, flexWrap:"wrap" }}>
                         {c.tags.map(tag => (
                           <div key={tag} style={{ display:"flex", alignItems:"center", gap:2, fontSize:TYPOGRAPHY.label.fontSize, background:COLOR_PALETTE.successLight, color:COLOR_PALETTE.success, padding:"2px 6px", borderRadius:RADIUS.sm }}>
-                            <span>{tag === "drinks" ? "🥤 Drinks" : tag}</span>
+                            <span>{labelOfTag(tag)}</span>
                             <button
                               onClick={() => menuH.removeTagFromCategory(c.key, tag)}
                               style={{ background:"none", border:"none", color:COLOR_PALETTE.success, cursor:"pointer", padding:0, fontSize:"12px", fontWeight:"bold", lineHeight:1 }}
@@ -101,7 +112,7 @@ export default function CatModal({ menuH }) {
                   <button
                     onClick={() => setTagModalCat(c.key)}
                     style={{ background:COLOR_PALETTE.infoLight, color:COLOR_PALETTE.info, border:"none", borderRadius:RADIUS.sm, padding:"3px 8px", cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600, whiteSpace:"nowrap" }}
-                  >Add tag</button>
+                  >{c.tags && c.tags.length ? "Ganti tag" : "Pilih tag"}</button>
                   <button
                     onClick={() => menuH.deleteCat(c.key)}
                     style={{ background:COLOR_PALETTE.dangerLight, color:COLOR_PALETTE.danger, border:"none", borderRadius:RADIUS.sm, padding:"3px 8px", cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600 }}
@@ -127,30 +138,39 @@ export default function CatModal({ menuH }) {
               </div>
               
               <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                {registry.filter((tag) => tag.key !== FALLBACK_TAG_KEY).map((tag) => {
+                  const active = Array.isArray(menuH.cats.find(c => c.key === tagModalCat)?.tags)
+                    && menuH.cats.find(c => c.key === tagModalCat).tags.includes(tag.key);
+                  return (
+                    <button
+                      key={tag.key}
+                      onClick={() => setCategoryTag(tagModalCat, tag.key)}
+                      style={{ padding:"10px 12px", background:active ? COLOR_PALETTE.primaryLight : COLOR_PALETTE.successLight, color:active ? COLOR_PALETTE.primary : COLOR_PALETTE.success, border:active ? `1px solid ${COLOR_PALETTE.primary}` : "none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600, textAlign:"left" }}
+                    >
+                      {tag.label}{active ? " ✓" : ""}
+                    </button>
+                  );
+                })}
                 <button
-                  onClick={() => {
-                    menuH.addTagToCategory(tagModalCat, "drinks");
-                    setTagModalCat(null);
-                  }}
-                  style={{ padding:"10px 12px", background:COLOR_PALETTE.successLight, color:COLOR_PALETTE.success, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600, textAlign:"left" }}
+                  onClick={() => setCategoryTag(tagModalCat, FALLBACK_TAG_KEY)}
+                  style={{ padding:"10px 12px", background:"#f5f5f5", color:"#666", border:"1px solid #ddd", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600, textAlign:"left" }}
                 >
-                  Drinks (Cupsize, Sugar, Ice/Hot)
+                  Tanpa tag (masuk Lainnya)
                 </button>
-              </div>
-              <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                 <button
-                  onClick={() => {
-                    menuH.addTagToCategory(tagModalCat, "Rokok");
-                    setTagModalCat(null);
-                  }}
-                  style={{ padding:"10px 12px", background:COLOR_PALETTE.successLight, color:COLOR_PALETTE.success, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600, textAlign:"left" }}
+                  onClick={() => { setTagModalCat(null); setShowTagManager(true); }}
+                  style={{ padding:"8px 12px", background:"none", color:COLOR_PALETTE.info, border:`1px dashed ${BD}`, borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600, textAlign:"left" }}
                 >
-                  Rokok
+                  Kelola tag…
                 </button>
               </div>
 
             </div>
           </div>
+        )}
+
+        {showTagManager && (
+          <TagManager settingsH={settingsH} menuH={menuH} onClose={() => setShowTagManager(false)} />
         )}
 
         {/* Tambah kategori baru */}

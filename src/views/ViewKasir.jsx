@@ -1,9 +1,11 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, inp, row } from "../constants/design.js";
 import StockBadge from "../components/StockBadge.jsx";
 import AdditionalsModal from "../components/modals/AdditionalsModal.jsx";
 import { unitOptions } from "../utilities/units.js";
+import { resolveCategoryTag, visibleModifierGroups } from "../utilities/categoryTags.js";
+import { formatSnapshotLine } from "../../electron/modifier-format.js";
 
 // ViewKasir — sidebar kategori, search, grid menu, FAB, dan cart drawer.
 // Props per-field (bukan {menuH, cartH} utuh) supaya React.memo efektif.
@@ -27,33 +29,54 @@ function ViewKasir({
   stockErrors = [],
   // ref
   searchRef,
+  categoryTags = null,
 }) {
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
 
-  // Check if item belongs to drinks category
-  const isDrinkItem = (item) => {
-    const itemCat = cats?.find(c => c.key === item.kategori);
-    return itemCat?.tags?.includes("drinks");
+  // Item punya popup modifier hanya kalau tag kategorinya punya grup terlihat.
+  // Di-memo per daftar kategori/config supaya tidak dihitung tiap render grid.
+  const catsByKey = useMemo(() => {
+    const map = new Map();
+    (cats || []).forEach((c) => map.set(String(c.key), c));
+    return map;
+  }, [cats]);
+  const hasModifierGroups = (item) => {
+    const tag = resolveCategoryTag(catsByKey.get(String(item?.kategori)), categoryTags);
+    return visibleModifierGroups(categoryTags, tag.key).length > 0;
   };
+  const isDrinkItem = hasModifierGroups;
 
-  // Handle item click - show additionals modal for drinks, add directly otherwise
+  // Handle item click - tampilkan popup modifier kalau tag punya grup,
+  // selain itu langsung masuk keranjang.
   const handleItemClick = (item) => {
-    if (isDrinkItem(item)) {
+    if (hasModifierGroups(item)) {
       setAdditionalsModal({ open: true, item });
     } else {
       addToCart(item);
     }
   };
 
-  // Handle additionals confirm
-  const handleAdditionalsConfirm = (additionals) => {
+  // Handle additionals confirm — selection (bukan additionals lama) yang
+  // dibekukan jadi snapshot oleh useCart.
+  const handleAdditionalsConfirm = (selection) => {
     if (additionalsModal.item) {
-      addToCart(additionalsModal.item, additionals);
+      addToCart(additionalsModal.item, null, selection);
     }
   };
 
-  // Format additionals for display
-  const formatAdditionals = (additionals) => {
+  // Tombol "+" memakai ulang snapshot yang sudah ada, jadi cartKey-nya sama.
+  const handleRepeat = (item) => {
+    const selection = item.modifierSnapshot
+      ? Object.fromEntries(item.modifierSnapshot.groups.map((g) => [g.groupKey, g.optionKey]))
+      : null;
+    addToCart(item, null, selection);
+  };
+
+  // Teks modifier baris keranjang: snapshot kalau ada, fallback legacy.
+  const formatAdditionals = (item) => {
+    if (!item) return "";
+    if (item.modifierSnapshot) return formatSnapshotLine(item.modifierSnapshot);
+    const additionals = item.additionals;
     if (!additionals) return "";
     const parts = [];
     if (additionals.cupsize) parts.push(additionals.cupsize);
@@ -196,13 +219,14 @@ function ViewKasir({
           {items.length===0?<div style={{textAlign:"center",color:MT,marginTop:50,fontSize:12}}><div style={{fontSize:32,marginBottom:6}}>&#128722;</div>Belum ada pesanan</div>
           :items.map((item,idx)=>{
             const cartKey = item.cartKey || item.id;
-            const additionalStr = formatAdditionals(item.additionals);
+            const additionalStr = formatAdditionals(item);
+            const hasModifiers = !!additionalStr;
             const uOpts = unitOptions(item);
             const hasUnits = uOpts.length > 1;
             const activeUnit = uOpts.find(o=>String(o.key)===String(item.unit||"")) || uOpts[0];
             return(
-              <div key={`${cartKey}_${idx}`} style={{padding:"7px 12px",borderBottom:`1px solid ${LT}`,background:item.additionals?"#f9faf9":W}}>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 60px 46px 60px 20px",gap:3,alignItems:"center",marginBottom:item.additionals?4:0}}>
+              <div key={`${cartKey}_${idx}`} style={{padding:"7px 12px",borderBottom:`1px solid ${LT}`,background:hasModifiers?"#f9faf9":W}}>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 60px 46px 60px 20px",gap:3,alignItems:"center",marginBottom:hasModifiers?4:0}}>
                   <div style={{display:"flex",alignItems:"center",gap:6}}>
                     <div style={{width:26,height:26,background:"#e8f5ee",borderRadius:4,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{fontSize:7,color:"#5a8a6a",fontWeight:600}}>YKK</span></div>
                     <span style={{fontSize:10,fontWeight:600,lineHeight:1.3}}>{item.nama}</span>
@@ -211,7 +235,7 @@ function ViewKasir({
                   <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:2}}>
                     <button onClick={()=>decCart(cartKey)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>-</button>
                     <span style={{fontSize:10,fontWeight:700,minWidth:13,textAlign:"center"}}>{item.qty}</span>
-                    <button onClick={()=>addToCart(item,item.additionals)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+                    <button onClick={()=>handleRepeat(item)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
                   </div>
                   <div style={{fontSize:10,fontWeight:600,textAlign:"center"}}>{fmt(item.harga*item.qty)}</div>
                   <button onClick={()=>delCart(cartKey)} style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:11}}>&times;</button>
@@ -333,6 +357,7 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
         onClose={() => setAdditionalsModal({ open: false, item: null })}
         onConfirm={handleAdditionalsConfirm}
         cats={cats}
+        categoryTags={categoryTags}
       />
     </>
   );

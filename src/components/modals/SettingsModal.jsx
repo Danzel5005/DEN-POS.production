@@ -13,6 +13,7 @@ import {
   CloudSyncSettingsTab,
   KdsSettingsTab,
   RecycleBinSettingsTab,
+  ModifierSettingsTab,
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
 
@@ -22,6 +23,7 @@ const SETTINGS_TABS = [
   ["payment", "Metode Bayar"],
   ["qris", "QRIS"],
   ["receipt", "Resi"],
+  ["modifier", "Tag & Modifier"],
   ["pricing", "Harga"],
   ["backup", "Backup"],
   ["users", "Kelola Pengguna"],
@@ -43,6 +45,7 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "payment": return <PaymentSettingsTab {...panelProps} />;
     case "qris": return <QrisSettingsTab {...panelProps} />;
     case "receipt": return <ReceiptSettingsTab {...panelProps} />;
+  case "modifier": return <ModifierSettingsTab settingsH={settingsH} />;
     case "pricing": return <PricingSettingsTab {...panelProps} />;
     case "backup": return <BackupSettingsTab {...panelProps} />;
     case "users": return <UsersSettingsTab authH={authH} />;

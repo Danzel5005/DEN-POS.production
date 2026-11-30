@@ -12,6 +12,7 @@ import ConfirmationModal from "./components/modals/ConfirmationModal.jsx";
 
 import { useToast } from "./hooks/useToast.js";
 import { syncShiftAttendance } from "./utilities/shiftAttendance.js";
+import { normalizeConfig } from "./utilities/categoryTags.js";
 import { useSettings } from "./hooks/useSettings.js";
 import { useLicense } from "./hooks/useLicense.js";
 import { useAuth } from "./hooks/useAuth.js";
@@ -86,14 +87,17 @@ function KasirWorkspace() {
   });
   const licenseH  = useLicense();
   const authH     = useAuth({ getNow, toast_: toastH.toast_ });
-  const menuH     = useMenu({ toast_: toastH.toast_, addUndo: toastH.addUndo });
+  // useMenu dideklarasikan sebelum useSettings (dependensi useCart), tetapi
+  // deleteTagAndReassign butuh settingsH. Ref diisi tepat setelah useSettings
+  // dibuat — tidak menambah state dan tidak memicu render ulang.
+  const settingsHRef = useRef(null);
+  const menuH     = useMenu({ toast_: toastH.toast_, addUndo: toastH.addUndo, settingsRef: settingsHRef });
   menuSetRef.current = menuH.setMenu;
   const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage, kdsEnabledRef });
   const cartH     = useCart({
     toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu, categories: menuH.cats,
     applyBahanUsage,
-  });
-  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
+  });  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
   historyRefreshRef.current = historyH.refresh;
   // refreshKey = jumlah riwayat transaksi — total belanja kumulatif pelanggan
   // (basis tier "lifetime") dimuat ulang setiap transaksi bertambah.
@@ -109,6 +113,7 @@ function KasirWorkspace() {
       cartH.setPaxEnabled(newSettings.receiptPaxEnabled === true);
       cartH.setTableEnabled(newSettings.receiptTableEnabled === true);
       cartH.setKdsSettings(newSettings.kdsSettings || { enabled: false, stations: [], unmappedStationId: "" });
+      cartH.setTagConfig(normalizeConfig(newSettings.categoryTags));
       cartH.setPricingConfig({
         discounts: newSettings.discounts || [],
         manualCartDiscount: newSettings.manualCartDiscount || { enabled: false, required: false, type: "percentage" },
@@ -117,6 +122,7 @@ function KasirWorkspace() {
       });
     }
   });
+  settingsHRef.current = settingsH;
 
   // ── Cetak struk & preview tagihan (thermal ESC/POS + PDF/HTML fallback).
   const { printReceipt, printPreview, printingPreview } = useReceiptPrinting({
@@ -298,7 +304,9 @@ function KasirWorkspace() {
       ]);
       historyH.loadInitial(trxs, voidH.openVoidModal);
       menuH.loadInitial(savedMenu, savedCats);
-      settingsH.loadInitial(savedLogo, savedSettings);
+      // savedCats ikut dikirim supaya migrasi modifier drinks hanya berlaku
+      // untuk kategori yang memang memakai tag "drinks".
+      settingsH.loadInitial(savedLogo, savedSettings, savedCats);
       billsH.loadInitial(savedBills);
       authH.loadInitial(savedShifts, savedUsers);
       customersH.loadInitial(savedCustomers);
@@ -558,6 +566,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             saveOpenBill={saveOpenBill} printPreview={printPreview} printingPreview={printingPreview} setPayModal={setPayModal}
             searchRef={searchRef}
             checkRequiredAdditionals={cartH.checkRequiredAdditionals}
+            categoryTags={settingsH.settings.categoryTags}
             stockErrors={cartH.stockErrors}
           />
         )}
@@ -622,7 +631,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             onOpenExpenseModal={() => setExpenseModal(true)}
             onOpenCashModal={() => setOpeningCashModal(true)} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} receiptPaxEnabled={settingsH.settings.receiptPaxEnabled === true} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
               printerName={settingsH.settings.printerName} receiptPaperWidthMm={settingsH.settings.receiptPaperWidthMm} printHTML={settingsH.printHTML}
-              advancedData={advDataH} />
+              advancedData={advDataH} categoryTags={settingsH.settings.categoryTags} />
         )}
 
         {/* ══════ KELOLA MENU VIEW ════════════════════════════════════════ */}

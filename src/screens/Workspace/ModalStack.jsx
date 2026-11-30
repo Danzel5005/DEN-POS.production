@@ -78,7 +78,7 @@ export default function ModalStack({
 
       {/* ══ MODAL: KELOLA KATEGORI ════════════════════════════════════════ */}
       {menuH.catModal && (
-        <CatModal menuH={menuH} />
+        <CatModal menuH={menuH} settingsH={settingsH} />
       )}
 
       {/* ══ MODAL: SETTINGS (PRINTER & PAYMENT) ════════════════════════════ */}
@@ -172,7 +172,7 @@ export default function ModalStack({
 
       {/* ── UNDO BANNER ──────────────────────────────────────────────────── */}
       {toastH.undoBuf&&(
-        <div style={{position:"fixed",bottom:50,left:"50%",transform:"translateX(-50%)",background:"#1a1a1a",color:W,padding:"10px 18px",borderRadius:9,fontSize:12,fontWeight:600,zIndex:400,boxShadow:"0 4px 16px rgba(0,0,0,0.3)",display:"flex",gap:14,alignItems:"center",whiteSpace:"nowrap"}}>
+        <div style={{position:"fixed",bottom:50,left:"50%",transform:"translateX(-50%)",background:"#1a1a1a",color:W,padding:"10px 18px",borderRadius:9,fontSize:12,fontWeight:600,zIndex:1300,boxShadow:"0 4px 16px rgba(0,0,0,0.3)",display:"flex",gap:14,alignItems:"center",whiteSpace:"nowrap"}}>
           <span>{toastH.undoBuf.label} dihapus</span>
           <button onClick={toastH.doUndo} style={{background:OR,color:W,border:"none",borderRadius:5,padding:"4px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Undo</button>
         </div>

@@ -7,7 +7,7 @@ import { api } from "../utilities/utils.js";
 // useMenu — menu CRUD, kategori CRUD, displayMenu filter+memo.
 // `addUndo`/`toast_` diterima sebagai parameter (dari useToast via App.jsx),
 // bukan diimport langsung.
-function useMenu({ toast_, addUndo }) {
+function useMenu({ toast_, addUndo, settingsRef = null }) {
   const [menu, setMenu]   = useState([]);
   const [cats, setCats]   = useState([]);
   const [kategori, setKategori] = useState("semua");
@@ -199,20 +199,18 @@ function useMenu({ toast_, addUndo }) {
 
   // PENTING: membaca cats LANGSUNG dari closure. Wajib [cats, toast_].
   const addTagToCategory = useCallback(async (catKey, tag) => {
-    const updated = cats.map(c => {
-      if (c.key === catKey) {
-        const tags = c.tags || [];
-        if (!tags.includes(tag)) {
-          return { ...c, tags: [...tags, tag] };
-        }
+      // Tag bersifat tunggal: memilih tag baru MENGGANTI tag lama, bukan
+      // menumpuk (sesuai spec Phase 2C).
+      const updated = cats.map(c => {
+        if (c.key === catKey) return { ...c, tags: [tag] };
         return c;
-      }
-      return c;
-    });
+      });
     await api.saveCats(updated);
     setCats(updated);
-    toast_(`Tag "${tag}" ditambahkan`, "ok");
-  }, [cats, toast_]);
+    const registry = settingsRef?.current?.settings?.categoryTags?.registry || [];
+    const label = registry.find(t => t.key === tag)?.label || tag;
+    toast_(`Tag "${label}" ditambahkan`, "ok");
+  }, [cats, toast_, settingsRef]);
 
   // PENTING: membaca cats LANGSUNG dari closure. Wajib [cats, toast_].
   const removeTagFromCategory = useCallback(async (catKey, tag) => {
@@ -244,6 +242,36 @@ const clearAllMenu = useCallback(async () => {
   addUndo("Hapus Semua Menu", async () => { await api.replaceMenu(snap); setMenu(snap); });
 }, [menu, addUndo]);
 
+  // deleteTagAndReassign — hapus tag registry lalu pindahkan semua kategori
+  // yang memakainya ke Lainnya. Kategori, menu, dan transaksi TIDAK dihapus.
+  // Undo mengembalikan kedua sisi (registry + tags kategori) sekaligus.
+  // PENTING: membaca cats LANGSUNG dari closure. settings dibaca lewat ref
+  // saat dipanggil supaya tag yang baru ditambah sudah terlihat (prop biasa
+  // tertinggal satu render karena useMenu dibuat sebelum useSettings).
+  const deleteTagAndReassign = useCallback(async (tagKey) => {
+    const settingsH = settingsRef?.current;
+    if (!settingsH) return false;
+    const catsSnap = [...cats];
+    const tagsSnap = settingsH.settings?.categoryTags;
+    const tagLabel = tagsSnap?.registry?.find((t) => t.key === tagKey)?.label || tagKey;
+    const nextCats = cats.map((c) => {
+      if (!Array.isArray(c.tags) || !c.tags.includes(tagKey)) return c;
+      return { ...c, tags: ["lainnya"] };
+    });
+    const moved = nextCats.filter((c, i) => c !== cats[i]).length;
+    await api.saveCats(nextCats);
+    setCats(nextCats);
+    const ok = await settingsH.removeCategoryTag?.(tagKey);
+    if (ok === false) { await api.saveCats(catsSnap); setCats(catsSnap); return false; }
+    addUndo(`Tag "${tagLabel}"`, async () => {
+      await api.saveCats(catsSnap);
+      setCats(catsSnap);
+      if (tagsSnap) await settingsH.saveCategoryTags?.(tagsSnap);
+    });
+    toast_(moved > 0 ? `Tag dihapus, ${moved} kategori dipindahkan ke Lainnya` : "Tag dihapus", "ok");
+    return true;
+  }, [cats, settingsRef, addUndo, toast_]);
+
   return {
     menu, cats, kategori, search, allCats, displayMenu,
     itemModal, editTarget, form, catModal, newCatLabel,
@@ -252,7 +280,8 @@ const clearAllMenu = useCallback(async () => {
     applyStockView,
     refreshFromStore,
     loadInitial, openAdd, openEdit, saveItem, deleteItem,
-    addCat, editCat, deleteCat, addTagToCategory, removeTagFromCategory, clearAllMenu
+    addCat, editCat, deleteCat, addTagToCategory, removeTagFromCategory, clearAllMenu,
+    deleteTagAndReassign
   };
 }
 

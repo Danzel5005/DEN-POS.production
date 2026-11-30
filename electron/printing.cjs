@@ -3,6 +3,10 @@ const path = require("path");
 const ThermalPrinter = require("node-thermal-printer").printer;
 const PrinterTypes = require("node-thermal-printer").types;
 const { getCategoryLabel } = require("./category-label.cjs");
+// modifier-format.js is ESM (shared with the browser receipt), so it cannot be
+// require()d from this CJS main process. Loaded on first print; a failure throws
+// into the handler's catch instead of silently printing receipts without modifiers.
+let formatSnapshotLine = null;
 
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
@@ -195,6 +199,11 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       const unitTag = item.unitLabel ? ` ${item.unitLabel}` : "";
       kvLine(printer, `${item.qty}x ${getCategoryLabel(item.kategori, cats)} ${item.nama}${unitTag}`, fmtRp(item.harga * item.qty));
       printer.println(`   ${fmtRp(item.harga)}`);
+      // Modifier hanya dicetak untuk transaksi yang punya snapshot. Transaksi
+      // lama (tanpa snapshot) tetap menghasilkan struk identik seperti dulu —
+      // jalur ESC/POS memang belum pernah mencetak additionals.
+      const modifierLine = item.modifierSnapshot ? formatSnapshotLine(item.modifierSnapshot) : "";
+      if (modifierLine) printer.println(`   ${modifierLine}`);
     });
     printer.drawLine(); kvLine(printer, "SubTotal", fmtRp(trx.subtotal)); printer.bold(true); kvLine(printer, "TOTAL", fmtRp(trx.total ?? trx.subtotal)); printer.bold(false);
     if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
@@ -263,6 +272,7 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
+      if (!formatSnapshotLine) ({ formatSnapshotLine } = await import("./modifier-format.js"));
       buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals);
       await printer.execute();
       console.log("[ESC/POS] Print successful to:", selectedName);

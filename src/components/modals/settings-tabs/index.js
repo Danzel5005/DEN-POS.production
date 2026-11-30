@@ -12,3 +12,4 @@ export * from "./AdvancedSettingsTab.jsx";
 export * from "./CloudSyncSettingsTab.jsx";
 export * from "./KdsSettingsTab.jsx";
 export * from "./RecycleBinSettingsTab.jsx";
+export * from "./ModifierSettingsTab.jsx";

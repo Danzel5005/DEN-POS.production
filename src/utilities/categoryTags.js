@@ -1,0 +1,290 @@
+// categoryTags.js — pure logic for category tags + modifier configuration.
+//
+// MURNI: tidak mengimpor React, hook, atau api. Bisa dites langsung.
+//
+// Bentuk data (disimpan di settings.categoryTags):
+//   {
+//     registry:  [{ key, label, locked? }]        // urutan = urutan laporan
+//     modifiers: { [tagKey]: [{ key, label, required, multi, options: [
+//                    { key, label, price, subOptions: [{ key, label, price }] }
+//                 ] }] }
+//   }
+//
+// Aturan:
+//   - Satu kategori maksimal satu tag (field `tags` di kategori, tetap array
+//     string agar kompatibel dengan data lama).
+//   - Tag "lainnya" adalah fallback permanen, tidak bisa dihapus.
+//   - Rename hanya mengubah label; key stabil supaya transaksi lama tetap valid.
+
+const FALLBACK_TAG_KEY = "lainnya";
+const FALLBACK_TAG_LABEL = "Lainnya";
+
+const normalizeLabel = (value = "") => String(value).trim();
+const slug = (value = "") => normalizeLabel(value).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+const DEFAULT_REGISTRY = () => [
+  { key: "makanan", label: "Makanan" },
+  { key: "minuman", label: "Minuman" },
+  { key: FALLBACK_TAG_KEY, label: FALLBACK_TAG_LABEL, locked: true },
+];
+
+const emptyConfig = () => ({ registry: DEFAULT_REGISTRY(), modifiers: {} });
+
+// normalizeConfig — dipakai loadInitial. Toleran terhadap data lama/rusak dan
+// idempotent: menjalankannya dua kali menghasilkan nilai yang sama.
+function normalizeConfig(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  // Registry yang belum pernah ada (undefined / bukan array) di-seed default.
+  // Registry kosong yang SENGAJA dikosongkan user (array kosong) hanya
+  // mendapat fallback Lainnya — seed tidak dipaksa balik.
+  const rawRegistry = Array.isArray(source.registry) ? source.registry : null;
+  const registry = [];
+  const seen = new Set();
+
+  (rawRegistry || DEFAULT_REGISTRY()).forEach((entry) => {
+    if (!entry || typeof entry !== "object") return;
+    const key = slug(entry.key) || slug(entry.label);
+    if (!key || key === FALLBACK_TAG_KEY || seen.has(key)) return;
+    seen.add(key);
+    registry.push({ key, label: normalizeLabel(entry.label) || key });
+  });
+
+  const fallbackEntry = (rawRegistry || []).find((entry) => entry && slug(entry.key) === FALLBACK_TAG_KEY);
+  registry.push({
+    key: FALLBACK_TAG_KEY,
+    label: normalizeLabel(fallbackEntry?.label) || FALLBACK_TAG_LABEL,
+    locked: true,
+  });
+
+  const modifiers = {};
+  const sourceModifiers = source.modifiers && typeof source.modifiers === "object" ? source.modifiers : {};
+  Object.keys(sourceModifiers).forEach((tagKey) => {
+    const groups = normalizeGroups(sourceModifiers[tagKey]);
+    if (groups.length) modifiers[slug(tagKey)] = groups;
+  });
+
+  return { registry, modifiers };
+}
+
+function normalizeGroups(groups) {
+  if (!Array.isArray(groups)) return [];
+  const usedGroupKeys = new Set();
+  return groups
+    .filter((group) => group && typeof group === "object")
+    .map((group, groupIndex) => {
+      let key = slug(group.key) || slug(group.label) || `g${groupIndex + 1}`;
+      while (usedGroupKeys.has(key)) key = `${key}_${groupIndex + 1}`;
+      usedGroupKeys.add(key);
+      const options = normalizeOptions(group.options);
+      if (!options.length) return null;
+      return {
+        key,
+        label: normalizeLabel(group.label) || key,
+        required: group.required !== false,
+        multi: group.multi === true,
+        options,
+      };
+    })
+    .filter(Boolean);
+}
+
+function normalizeOptions(options) {
+  if (!Array.isArray(options)) return [];
+  const used = new Set();
+  return options
+    .filter((option) => option && typeof option === "object")
+    .map((option, index) => {
+      let key = slug(option.key) || slug(option.label) || `o${index + 1}`;
+      while (used.has(key)) key = `${key}_${index + 1}`;
+      used.add(key);
+      const subOptions = normalizeSubOptions(option.subOptions);
+      return {
+        key,
+        label: normalizeLabel(option.label) || key,
+        price: Number.isFinite(Number(option.price)) ? Number(option.price) : 0,
+        subOptions,
+      };
+    })
+    .filter((option) => !!option.label);
+}
+
+function normalizeSubOptions(subOptions) {
+  if (!Array.isArray(subOptions)) return [];
+  const used = new Set();
+  return subOptions
+    .filter((sub) => sub && typeof sub === "object")
+    .map((sub, index) => {
+      let key = slug(sub.key) || slug(sub.label) || `s${index + 1}`;
+      while (used.has(key)) key = `${key}_${index + 1}`;
+      used.add(key);
+      return {
+        key,
+        label: normalizeLabel(sub.label) || key,
+        price: Number.isFinite(Number(sub.price)) ? Number(sub.price) : 0,
+      };
+    })
+    .filter((sub) => !!sub.label);
+}
+
+// ── Registry CRUD ────────────────────────────────────────────────────────
+
+function addTag(config, label) {
+  const cleaned = normalizeLabel(label);
+  if (!cleaned) throw new Error("Nama tag wajib diisi");
+  const current = normalizeConfig(config);
+  if (current.registry.some((tag) => tag.label.toLowerCase() === cleaned.toLowerCase())) {
+    throw new Error("Tag sudah ada");
+  }
+  let key = slug(cleaned) || `tag_${Date.now()}`;
+  const keys = new Set(current.registry.map((tag) => tag.key));
+  let suffix = 2;
+  const base = key;
+  while (keys.has(key)) key = `${base}_${suffix++}`;
+  // Insert before the locked fallback so "Lainnya" always stays last.
+  const registry = [...current.registry];
+  const fallbackIndex = registry.findIndex((tag) => tag.locked);
+  registry.splice(fallbackIndex < 0 ? registry.length : fallbackIndex, 0, { key, label: cleaned });
+  return { ...current, registry };
+}
+
+// Rename only the label — the key is stable so historical references survive.
+function renameTag(config, tagKey, nextLabel) {
+  const cleaned = normalizeLabel(nextLabel);
+  if (!cleaned) throw new Error("Nama tag wajib diisi");
+  const current = normalizeConfig(config);
+  if (!current.registry.some((tag) => tag.key === tagKey)) throw new Error("Tag tidak ditemukan");
+  if (current.registry.some((tag) => tag.key !== tagKey && tag.label.toLowerCase() === cleaned.toLowerCase())) {
+    throw new Error("Tag sudah ada");
+  }
+  return {
+    ...current,
+    registry: current.registry.map((tag) => (tag.key === tagKey ? { ...tag, label: cleaned } : tag)),
+  };
+}
+
+function canDeleteTag(config, tagKey) {
+  const current = normalizeConfig(config);
+  const tag = current.registry.find((entry) => entry.key === tagKey);
+  if (!tag) return false;
+  return !tag.locked && tagKey !== FALLBACK_TAG_KEY;
+}
+
+// Deleting a tag drops its modifier config and reports which categories must
+// be re-pointed to the fallback. Never touches categories or transactions here.
+function deleteTag(config, tagKey) {
+  if (!canDeleteTag(config, tagKey)) throw new Error("Tag ini tidak bisa dihapus");
+  const current = normalizeConfig(config);
+  const modifiers = { ...current.modifiers };
+  delete modifiers[tagKey];
+  return {
+    ...current,
+    registry: current.registry.filter((tag) => tag.key !== tagKey),
+    modifiers,
+  };
+}
+
+// Tag yang dipakai kategori. Kategori tanpa tag valid / tag yatim → Lainnya.
+function resolveCategoryTag(category, config) {
+  const current = config ? normalizeConfig(config) : emptyConfig();
+  const raw = Array.isArray(category?.tags) ? category.tags[0] : category?.tags;
+  const key = slug(raw);
+  const found = current.registry.find((tag) => tag.key === key);
+  if (found) return found;
+  return current.registry.find((tag) => tag.key === FALLBACK_TAG_KEY) || { key: FALLBACK_TAG_KEY, label: FALLBACK_TAG_LABEL };
+}
+
+// ── Modifier config ──────────────────────────────────────────────────────
+
+function modifierGroupsForTag(config, tagKey) {
+  const current = normalizeConfig(config);
+  return current.modifiers[slug(tagKey)] || [];
+}
+
+// Grup tanpa pilihan tidak pernah ditampilkan (aturan default di spec).
+function visibleModifierGroups(config, tagKey) {
+  return modifierGroupsForTag(config, tagKey).filter((group) => group.options.length > 0);
+}
+
+// ── Selection → snapshot ─────────────────────────────────────────────────
+
+// canonicalSelection — kunci stabil untuk cartKey. Object key diurutkan supaya
+// pilihan yang sama selalu menghasilkan string yang sama (JSON.stringify
+// bergantung urutan insert — itu bug duplikat baris kalau dibiarkan).
+function canonicalSelection(selection) {
+  if (!selection || typeof selection !== "object") return "";
+  const keys = Object.keys(selection).sort();
+  if (!keys.length) return "";
+  return keys.map((key) => {
+    const value = selection[key];
+    if (Array.isArray(value)) return `${key}:${[...value].map(String).sort().join(",")}`;
+    return `${key}:${String(value ?? "")}`;
+  }).join("|");
+}
+
+// buildSnapshot — beku-kan label & harga saat transaksi dibayar. Semua angka
+// diambil per SATU UNIT PENJUALAN (bukan per satuan dasar), sesuai spec.
+function buildSnapshot({ config, tag, selection }) {
+  const groups = visibleModifierGroups(config, tag?.key);
+  const chosen = selection && typeof selection === "object" ? selection : {};
+  const snapshotGroups = [];
+  let totalAdjustment = 0;
+
+  groups.forEach((group) => {
+    const picked = chosen[group.key];
+    if (!picked) return;
+    const optionKeys = Array.isArray(picked) ? picked : [picked];
+    const option = group.options.find((entry) => entry.key === optionKeys[0]);
+    if (!option) return;
+
+    const subKeys = Array.isArray(chosen[`${group.key}.sub`]) ? chosen[`${group.key}.sub`] : [chosen[`${group.key}.sub`]].filter(Boolean);
+    const subOptions = option.subOptions
+      .filter((sub) => subKeys.includes(sub.key))
+      .map((sub) => ({ key: sub.key, label: sub.label, price: sub.price }));
+
+    const groupAdjustment = Number(option.price || 0) + subOptions.reduce((sum, sub) => sum + Number(sub.price || 0), 0);
+    totalAdjustment += groupAdjustment;
+
+    snapshotGroups.push({
+      groupKey: group.key,
+      groupLabel: group.label,
+      optionKey: option.key,
+      optionLabel: option.label,
+      optionPrice: Number(option.price || 0),
+      subOptions,
+    });
+  });
+
+  if (!snapshotGroups.length) return null;
+
+  return {
+    tagKey: tag?.key || FALLBACK_TAG_KEY,
+    tagLabel: tag?.label || FALLBACK_TAG_LABEL,
+    groups: snapshotGroups,
+    totalAdjustment,
+  };
+}
+
+// Price math: adjustment berlaku per UNIT PENJUALAN, harga dasar mengikuti
+// mekanisme pricing yang sudah ada. Lantai nol supaya harga tidak negatif.
+function applyModifierAdjustment(baseUnitPrice, totalAdjustment) {
+  return Math.max(0, Number(baseUnitPrice || 0) + Number(totalAdjustment || 0));
+}
+
+export {
+  FALLBACK_TAG_KEY,
+  FALLBACK_TAG_LABEL,
+  DEFAULT_REGISTRY,
+  normalizeConfig,
+  normalizeGroups,
+  addTag,
+  renameTag,
+  deleteTag,
+  canDeleteTag,
+  resolveCategoryTag,
+  modifierGroupsForTag,
+  visibleModifierGroups,
+  canonicalSelection,
+  buildSnapshot,
+  applyModifierAdjustment,
+  slug,
+};

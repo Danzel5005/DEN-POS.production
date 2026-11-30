@@ -4,6 +4,43 @@ import { api } from "../utilities/utils.js";
 import { resolveLine, stockQty, cartKeyFor, unitOptions, linePricing, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
 import { buildKdsTickets } from "../utilities/kds.js";
 import { mergeOpenBillItems } from "../utilities/openBills.js";
+import { normalizeConfig, resolveCategoryTag, visibleModifierGroups, buildSnapshot } from "../utilities/categoryTags.js";
+
+// modifierAdjustmentPerBaseUnit — adjustment berlaku per UNIT PENJUALAN,
+// sedangkan `harga` baris keranjang selalu per SATUAN DASAR. Jadi adjustment
+// dibagi factor satuan. Lantai nol diterapkan pada harga per unit penjualan
+// (setara dengan max(0, x)/factor karena factor > 0).
+function modifierAdjustedHarga(harga, modifierSnapshot, factor) {
+  const adjustment = Number(modifierSnapshot?.totalAdjustment) || 0;
+  if (!adjustment) return harga;
+  const f = Number(factor) || 1;
+  return Math.max(0, (Number(harga) || 0) * f + adjustment) / f;
+}
+
+// snapshotKey — identitas pilihan dari snapshot yang dibekukan. cartKey
+// diturunkan dari sini supaya pilihan yang sama selalu satu baris keranjang
+// (dipakai juga oleh tombol "+" pada baris cart).
+function snapshotKey(snapshot) {
+  return (snapshot?.groups || [])
+    .map((g) => `${g.groupKey}:${g.optionKey}:${(g.subOptions || []).map((s) => s.key).sort().join(",")}`)
+    .join("|");
+}
+
+// attachModifierSnapshot — terapkan adjustment modifier ke harga baris cart.
+//
+// IDEMPOTEN: harga dasar dikembalikan dulu (dikurangi adjustment yang sudah
+// tertanam), baru adjustment diterapkan sekali. Tanpa ini, memuat Open Bill
+// akan menambahkan adjustment BERULANG di setiap render karena `harga` yang
+// tersimpan sudah termasuk adjustment.
+function attachModifierSnapshot(items) {
+  return items.map((i) => {
+    const adjustment = Number(i.modifierSnapshot?.totalAdjustment) || 0;
+    if (!adjustment) return i;
+    const factor = unitOptions(i).find((o) => String(o.key) === String(i.unit || ""))?.factor || 1;
+    const baseHarga = (Number(i.harga) || 0) - adjustment / factor;
+    return { ...i, harga: Math.max(0, modifierAdjustedHarga(baseHarga, i.modifierSnapshot, factor)) };
+  });
+}
 
 // lineBaseQty — qty baris keranjang SELALU disimpan dalam SATUAN DASAR.
 // Jadi untuk baris yang sudah tersimpan, qty-nya langsung dipakai (JANGAN
@@ -53,7 +90,7 @@ function withUnitLabel(items) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null }) {
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null }) {
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -76,6 +113,10 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     service: { enabled: false, value: 0 },
   });
   const [kdsSettings, setKdsSettings] = useState({ enabled: false, stations: [], unmappedStationId: "" });
+  // Konfigurasi tag + modifier. Boleh diperbarui belakangan (settings dimuat
+  // async dari main process) tanpa mengubah pilihan yang sudah ada di cart,
+  // karena snapshot sudah dibekukan saat item masuk.
+  const [tagConfig, setTagConfig] = useState(categoryTags);
 
   const queueKdsTickets = useCallback(async ({ items: ticketItems, prevItems, meta }) => {
     if (!kdsSettings.enabled) return { ok: false, queued: 0 };
@@ -101,10 +142,10 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   //   - harga satuan tambahan memakai unit.harga/factor (Bug #4)
   // State `cart` TIDAK dimutasi; kita hanya memetakan untuk konsumsi UI &
   // kalkulasi supaya tidak ada harga basi (stale) yang tersimpan.
-  const items    = Object.values(cart).map(line => {
+  const items    = attachModifierSnapshot(Object.values(cart).map(line => {
     const p = linePricing(line);
     return { ...line, harga: p.harga, modal: p.modal, tierHarga: p.tierHarga };
-  });
+  }));
   const subtotal = items.reduce((s, i) => s + i.harga * i.qty, 0);
   const manualDiscountConfig = pricingConfig.manualCartDiscount || {};
   const effectiveManualDiscountType = manualDiscountType || manualDiscountConfig.type || "percentage";
@@ -146,7 +187,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // PENTING: pakai functional update setCart(c=>...), TIDAK baca `cart`
   // langsung dari closure — pattern paling stabil. Tapi memanggil toast_,
   // jadi tetap perlu [toast_] di deps (toast_ sendiri stabil/[]).
-  const addToCart = useCallback((item, additionals = null) => {
+  const addToCart = useCallback((item, additionals = null, selection = null) => {
   // Check if stock is depleted
   if (item.stok === 0) { toast_(`Stok "${item.nama}" habis`, "err"); return; }
 
@@ -154,8 +195,22 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // satuan lain → id@unitKey. `additionals` digabung setelahnya supaya
   // varian additionals + satuan tidak bertabrakan.
   const unitKey = item.unit || "";
-  const baseKey = additionals
-    ? `${cartKeyFor(item.id, unitKey)}_${JSON.stringify(additionals)}`
+  // Modifier: pilihan dibekukan jadi snapshot SEKARANG (label + harga), lalu
+  // ikut menentukan cartKey.
+  const itemCat = categories.find((c) => String(c.key) === String(item.kategori));
+  const tag = resolveCategoryTag(itemCat, tagConfig);
+  const hasGroups = visibleModifierGroups(tagConfig, tag.key).length > 0;
+  // Tombol "+" pada baris keranjang memakai ulang snapshot baris itu; kalau ada
+  // selection baru (dari popup), snapshot dibangun ulang dari selection.
+  const modifierSnapshot = hasGroups
+    ? (selection ? buildSnapshot({ config: tagConfig, tag, selection }) : (item.modifierSnapshot || null))
+    : null;
+  // cartKey SELALU diturunkan dari snapshot yang dibekukan, bukan dari bentuk
+  // selection mentah. Kalau tidak, pilihan yang sama bisa menghasilkan dua key
+  // berbeda (mis. saat menekan "+" pada baris keranjang) dan pecah jadi dua baris.
+  const selectionKey = modifierSnapshot ? snapshotKey(modifierSnapshot) : "";
+  const baseKey = additionals || selectionKey
+    ? `${cartKeyFor(item.id, unitKey)}_${additionals ? JSON.stringify(additionals) : ""}${selectionKey ? `#${selectionKey}` : ""}`
     : cartKeyFor(item.id, unitKey);
 
   // Satu baris keranjang menyimpan qty dalam SATUAN DASAR supaya
@@ -186,10 +241,11 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
         unit: unitKey, // "" = satuan dasar
         qty: (c[baseKey]?.qty || 0) + perUnitBaseQty,
         additionals: additionals || undefined,
+        modifierSnapshot: modifierSnapshot || undefined,
       }
     };
   });
-}, [toast_]);
+}, [toast_, categories, tagConfig]);
 
   // Langkah 3: ganti satuan sebuah baris keranjang tanpa kehilangan qty.
   // Qty lama dikonversi ke satuan dasar lalu dibagi factor satuan baru.
@@ -575,6 +631,7 @@ const processPayment = useCallback(async ({
     saveOpenBill, loadBillToCart, processPayment, checkRequiredAdditionals, checkRequiredManualDiscount, getCanPay,
     setReceiptAdditionals,
     setPricingConfig,
+    setTagConfig,
   };
 }
 

@@ -7,6 +7,7 @@ import { isVoided, api } from "../utilities/utils.js";
 import { buildInsights, buildOmsetSummary } from "../utilities/insights.js";
 import { buildCashFlow } from "../utilities/cashflow.js";
 import { buildReportHTML } from "../utilities/reportHtml.js";
+import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
@@ -56,6 +57,7 @@ function ViewLaporan({
   onOpenExpenseModal,
   onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
   printerName = "", receiptPaperWidthMm = 80, printHTML,
+  categoryTags = null,
 }) {
   const selShift = shifts.find(s=>s.id===selectedShiftId) || activeShift;
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
@@ -148,6 +150,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   };
   const insights = showInsights ? buildInsights(shiftTrx, { labelOf }) : null;
   const omsetSummary = buildOmsetSummary(shiftTrx, { labelOf });
+  // Section penjualan per tag (Makanan/Minuman/Lainnya, dst). Section kosong
+  // sudah disaring di buildTagSections.
+  const tagSections = buildTagSections(shiftTrx, menuH?.cats || [], categoryTags);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isPrintingReport, setIsPrintingReport] = useState(false);
   const getPrintedDateParts = () => {
@@ -479,6 +484,46 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </div>
       )}
 
+      {tagSections.length > 0 && (
+        <div style={{marginBottom:20}}>
+          <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Penjualan per Tag</div>
+          <div style={{display:"grid",gap:12}}>
+            {tagSections.map((section) => (
+              <div key={section.key} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px"}}>
+                <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Tag: {section.label}</div>
+                <div style={{overflowX:"auto"}}>
+                  <table style={{width:"100%",minWidth:420,borderCollapse:"collapse",fontSize:10}}>
+                    <thead>
+                      <tr>
+                        {["No","Kategori","Nama Item","Jumlah Terjual","Harga Satuan","Total"].map((label) => (
+                          <th key={label} style={{padding:"5px 6px",textAlign:label === "No" || label === "Jumlah Terjual" ? "right" : "left",borderBottom:`1px solid ${BD}`,color:MT,fontWeight:700}}>{label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.rows.map((row, index) => (
+                        <tr key={`${row.kategori}-${row.nama}-${index}`}>
+                          <td style={{padding:"4px 6px",textAlign:"right",color:MT}}>{index + 1}</td>
+                          <td style={{padding:"4px 6px"}}>{row.kategori}</td>
+                          <td style={{padding:"4px 6px"}}>{row.nama}</td>
+                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
+                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.hargaSatuan)}</td>
+                          <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
+                        </tr>
+                      ))}
+                      <tr>
+                        <td colSpan={5} style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700}}>Total</td>
+                        <td style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700,color:G}}>{fmt(section.total)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {showInsights && insights && (
         <div style={{marginBottom:20}}>
           <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Analitik Penjualan</div>
@@ -640,7 +685,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
             btn:"Unduh CSV Per Item",
             fn:()=>doCSV(`Rangkuman_Per_Menu_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvPerMenu(shiftTrx,menu,at(), menuH?.cats || []))},
+              csvPerMenu(shiftTrx,menu,at(), menuH?.cats || [], categoryTags))},
           {title:"Laporan Stok",
             desc:"Daftar stok semua menu dengan kategori, harga, dan status ketersediaan.",
             btn:"Unduh CSV Stok",
