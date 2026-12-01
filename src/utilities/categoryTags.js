@@ -30,6 +30,15 @@ const DEFAULT_REGISTRY = () => [
 
 const emptyConfig = () => ({ registry: DEFAULT_REGISTRY(), modifiers: {} });
 
+function findTagReference(value, registry) {
+  const raw = normalizeLabel(value);
+  if (!raw) return null;
+  const key = slug(raw);
+  return registry.find((tag) => tag.key === key)
+    || registry.find((tag) => tag.label.toLowerCase() === raw.toLowerCase())
+    || null;
+}
+
 // normalizeConfig — dipakai loadInitial. Toleran terhadap data lama/rusak dan
 // idempotent: menjalankannya dua kali menghasilkan nilai yang sama.
 function normalizeConfig(raw) {
@@ -60,10 +69,39 @@ function normalizeConfig(raw) {
   const sourceModifiers = source.modifiers && typeof source.modifiers === "object" ? source.modifiers : {};
   Object.keys(sourceModifiers).forEach((tagKey) => {
     const groups = normalizeGroups(sourceModifiers[tagKey]);
-    if (groups.length) modifiers[slug(tagKey)] = groups;
+    const canonicalKey = findTagReference(tagKey, registry)?.key || slug(tagKey);
+    if (groups.length) modifiers[canonicalKey] = groups;
   });
 
   return { registry, modifiers };
+}
+
+function resolveTagReference(value, config) {
+  const current = config ? normalizeConfig(config) : emptyConfig();
+  return findTagReference(value, current.registry);
+}
+
+function normalizeCategoryTagAssignments(categories, config) {
+  const current = config ? normalizeConfig(config) : emptyConfig();
+  const legacyDrinkTag = findTagReference("minuman", current.registry);
+  if (!Array.isArray(categories)) return [];
+  return categories.map((category) => {
+    if (!category || typeof category !== "object") return category;
+    const values = Array.isArray(category.tags)
+      ? category.tags
+      : (category.tags == null || category.tags === "" ? [] : [category.tags]);
+    if (!values.length) return category;
+    const tags = [...new Set(values.map((value) => {
+      const found = findTagReference(value, current.registry);
+      if (found) return found.key;
+      // Old fixed "drinks" tags map to the replacement Minuman tag.
+      if (slug(value) === "drinks" && legacyDrinkTag) return legacyDrinkTag.key;
+      return FALLBACK_TAG_KEY;
+    }))];
+    if (Array.isArray(category.tags) && tags.length === category.tags.length
+      && tags.every((tag, index) => String(category.tags[index]) === tag)) return category;
+    return { ...category, tags };
+  });
 }
 
 function normalizeGroups(groups) {
@@ -152,21 +190,22 @@ function renameTag(config, tagKey, nextLabel) {
   const cleaned = normalizeLabel(nextLabel);
   if (!cleaned) throw new Error("Nama tag wajib diisi");
   const current = normalizeConfig(config);
-  if (!current.registry.some((tag) => tag.key === tagKey)) throw new Error("Tag tidak ditemukan");
-  if (current.registry.some((tag) => tag.key !== tagKey && tag.label.toLowerCase() === cleaned.toLowerCase())) {
+  const target = findTagReference(tagKey, current.registry);
+  if (!target) throw new Error("Tag tidak ditemukan");
+  if (current.registry.some((tag) => tag.key !== target.key && tag.label.toLowerCase() === cleaned.toLowerCase())) {
     throw new Error("Tag sudah ada");
   }
   return {
     ...current,
-    registry: current.registry.map((tag) => (tag.key === tagKey ? { ...tag, label: cleaned } : tag)),
+    registry: current.registry.map((tag) => (tag.key === target.key ? { ...tag, label: cleaned } : tag)),
   };
 }
 
 function canDeleteTag(config, tagKey) {
   const current = normalizeConfig(config);
-  const tag = current.registry.find((entry) => entry.key === tagKey);
+  const tag = findTagReference(tagKey, current.registry);
   if (!tag) return false;
-  return !tag.locked && tagKey !== FALLBACK_TAG_KEY;
+  return !tag.locked && tag.key !== FALLBACK_TAG_KEY;
 }
 
 // Deleting a tag drops its modifier config and reports which categories must
@@ -174,11 +213,12 @@ function canDeleteTag(config, tagKey) {
 function deleteTag(config, tagKey) {
   if (!canDeleteTag(config, tagKey)) throw new Error("Tag ini tidak bisa dihapus");
   const current = normalizeConfig(config);
+  const target = findTagReference(tagKey, current.registry);
   const modifiers = { ...current.modifiers };
-  delete modifiers[tagKey];
+  delete modifiers[target.key];
   return {
     ...current,
-    registry: current.registry.filter((tag) => tag.key !== tagKey),
+    registry: current.registry.filter((tag) => tag.key !== target.key),
     modifiers,
   };
 }
@@ -187,8 +227,7 @@ function deleteTag(config, tagKey) {
 function resolveCategoryTag(category, config) {
   const current = config ? normalizeConfig(config) : emptyConfig();
   const raw = Array.isArray(category?.tags) ? category.tags[0] : category?.tags;
-  const key = slug(raw);
-  const found = current.registry.find((tag) => tag.key === key);
+  const found = findTagReference(raw, current.registry);
   if (found) return found;
   return current.registry.find((tag) => tag.key === FALLBACK_TAG_KEY) || { key: FALLBACK_TAG_KEY, label: FALLBACK_TAG_LABEL };
 }
@@ -197,7 +236,8 @@ function resolveCategoryTag(category, config) {
 
 function modifierGroupsForTag(config, tagKey) {
   const current = normalizeConfig(config);
-  return current.modifiers[slug(tagKey)] || [];
+  const key = findTagReference(tagKey, current.registry)?.key;
+  return key ? current.modifiers[key] || [] : [];
 }
 
 // Grup tanpa pilihan tidak pernah ditampilkan (aturan default di spec).
@@ -224,7 +264,9 @@ function canonicalSelection(selection) {
 // buildSnapshot — beku-kan label & harga saat transaksi dibayar. Semua angka
 // diambil per SATU UNIT PENJUALAN (bukan per satuan dasar), sesuai spec.
 function buildSnapshot({ config, tag, selection }) {
-  const groups = visibleModifierGroups(config, tag?.key);
+  const resolvedTag = resolveTagReference(tag?.key ?? tag?.label, config)
+    || resolveCategoryTag(undefined, config);
+  const groups = visibleModifierGroups(config, resolvedTag.key);
   const chosen = selection && typeof selection === "object" ? selection : {};
   const snapshotGroups = [];
   let totalAdjustment = 0;
@@ -257,8 +299,8 @@ function buildSnapshot({ config, tag, selection }) {
   if (!snapshotGroups.length) return null;
 
   return {
-    tagKey: tag?.key || FALLBACK_TAG_KEY,
-    tagLabel: tag?.label || FALLBACK_TAG_LABEL,
+    tagKey: resolvedTag.key,
+    tagLabel: resolvedTag.label || FALLBACK_TAG_LABEL,
     groups: snapshotGroups,
     totalAdjustment,
   };
@@ -280,6 +322,8 @@ export {
   renameTag,
   deleteTag,
   canDeleteTag,
+  resolveTagReference,
+  normalizeCategoryTagAssignments,
   resolveCategoryTag,
   modifierGroupsForTag,
   visibleModifierGroups,

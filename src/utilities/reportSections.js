@@ -6,10 +6,10 @@
 // ulang per item (kalau dialokasikan, angka "Hasil Bersih"/HPP di laporan lain
 // bisa tidak konsisten).
 //
-// Label tag untuk transaksi lama diambil dari snapshot (tagLabel) supaya rename
-// atau hapus tag tidak mengubah pengelompokan historis.
+// Snapshot mempertahankan label saat rename; jika tag sudah dihapus, transaksi
+// historis dipindahkan ke fallback agar laporan tidak menampilkan tag yatim.
 
-import { normalizeConfig, resolveCategoryTag, FALLBACK_TAG_KEY, FALLBACK_TAG_LABEL } from "./categoryTags.js";
+import { normalizeConfig, resolveCategoryTag, resolveTagReference, FALLBACK_TAG_KEY, FALLBACK_TAG_LABEL } from "./categoryTags.js";
 
 const num = (value) => {
   const n = Number(value);
@@ -29,7 +29,9 @@ function categoryLabelOf(item, cats) {
 function tagOf(item, cats, config) {
   const snapshot = item?.modifierSnapshot;
   if (snapshot && snapshot.tagKey) {
-    return { key: snapshot.tagKey, label: clean(snapshot.tagLabel) || snapshot.tagKey };
+    const savedTag = resolveTagReference(snapshot.tagKey, config);
+    if (savedTag) return { key: savedTag.key, label: clean(snapshot.tagLabel) || savedTag.label };
+    return resolveCategoryTag(undefined, config);
   }
   const category = (Array.isArray(cats) ? cats : []).find((cat) => String(cat?.key ?? cat?.id) === clean(item?.kategori));
   return resolveCategoryTag(category, config);

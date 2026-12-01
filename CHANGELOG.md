@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.4.4 — Penyempurnaan sejak v1.4.2
+
+### Fitur Baru dan Penyempurnaan
+
+- **Tempat Sampah transaksi:** transaksi yang dihapus disimpan selama 30 hari
+  dan dapat dipulihkan atau dihapus permanen dari Pengaturan.
+- **Laporan omset harian:** menampilkan data omset per hari dan menyediakan
+  template cetak PDF khusus.
+- **Laporan stok:** mencakup pemakaian bahan baku resep dan tetap menampilkan
+  transaksi dengan diskon 100%.
+- **Modal resi setelah pembayaran:** menampilkan tag kategori dan modifier
+  setiap item agar rincian pesanan mudah diperiksa sebelum mencetak.
+- Input label tag dan modifier kini mempertahankan spasi internal saat mengetik.
+- Referensi tag menerima key maupun label, tetapi kategori tetap menyimpan key;
+  tampilan dan laporan menggunakan label, sementara tag yang sudah dihapus
+  masuk ke Lainnya.
+- Perhitungan **Hasil Bersih** kini memperhitungkan pajak dan service.
+
+### Perbaikan Bug
+
+- Mencegah ID transaksi baru bentrok dengan transaksi yang sudah ada.
+- Memperbaiki label Hasil Bersih, menampilkan transaksi bersubtotal nol pada
+  laporan, dan mengizinkan transaksi saat tanggal laporan berada di masa depan.
+
 ## v1.4.2 — Perubahan sejak v1.3.0
 
 ### Fitur Baru dan Penyempurnaan

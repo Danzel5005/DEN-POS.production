@@ -25,9 +25,8 @@ const baseCats = () => [
   { key: "nasi", label: "Nasi", tags: ["makanan"] },
 ];
 
-function mount(settingsRef) {
+function mount(settingsRef, catsList = baseCats()) {
   let captured = null;
-  const catsList = baseCats();
   function Harness() {
     const menuH = useMenu({ toast_: () => {}, addUndo: () => {}, settingsRef });
     // setState saat render: React langsung mengulang render, jadi `captured`
@@ -73,6 +72,31 @@ describe("useMenu.deleteTagAndReassign", () => {
     expect(settingsRef.current.settings.categoryTags.registry.map((t) => t.key)).not.toContain("snack");
   });
 
+  it("accepts tag labels and persists category assignments as keys", async () => {
+    const menuH = mount(freshSettings());
+
+    expect(await menuH.addTagToCategory("nasi", "Snack")).toBe(true);
+
+    const saved = JSON.parse(localStorage.getItem("ykk_cats"));
+    expect(saved.find((c) => c.key === "nasi").tags).toEqual(["snack"]);
+  });
+
+  it("migrates saved category labels to keys", () => {
+    const menuH = mount(freshSettings(), [{ key: "kopi", label: "Kopi", tags: ["Snack"] }]);
+
+    expect(menuH.cats[0].tags).toEqual(["snack"]);
+    expect(JSON.parse(localStorage.getItem("ykk_cats"))[0].tags).toEqual(["snack"]);
+  });
+
+  it("removes a category tag when given its label", async () => {
+    const menuH = mount(freshSettings());
+
+    expect(await menuH.removeTagFromCategory("kopi", "Snack")).toBe(true);
+
+    const saved = JSON.parse(localStorage.getItem("ykk_cats"));
+    expect(saved.find((c) => c.key === "kopi").tags).toEqual([]);
+  });
+
   it("moves categories using the tag onto the fallback", async () => {
     const settingsRef = freshSettings();
     const menuH = mount(settingsRef);
@@ -82,6 +106,17 @@ describe("useMenu.deleteTagAndReassign", () => {
     const saved = JSON.parse(localStorage.getItem("ykk_cats"));
     expect(saved.find((c) => c.key === "kopi").tags).toEqual(["lainnya"]);
     expect(saved.find((c) => c.key === "nasi").tags).toEqual(["makanan"]);
+  });
+
+  it("deletes a tag by label and moves its categories to Lainnya", async () => {
+    const settingsRef = freshSettings();
+    const menuH = mount(settingsRef);
+
+    expect(await menuH.deleteTagAndReassign("Snack")).toBe(true);
+
+    const saved = JSON.parse(localStorage.getItem("ykk_cats"));
+    expect(saved.find((c) => c.key === "kopi").tags).toEqual(["lainnya"]);
+    expect(settingsRef.current.settings.categoryTags.registry.map((tag) => tag.key)).not.toContain("snack");
   });
 
   it("returns false when no settings are wired at all", async () => {

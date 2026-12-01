@@ -75,6 +75,17 @@ describe("reportSections: aggregation by tag", () => {
     expect(sections[0].label).toBe("Minuman");
   });
 
+  it("moves snapshots for deleted tags into Lainnya", () => {
+    const config = normalizeConfig({ registry: [{ key: "lainnya", label: "Lainnya" }] });
+    const sections = buildTagSections([
+      trx([{
+        nama: "Kopi Lama", kategori: "kopi", harga: 10000, qty: 1,
+        modifierSnapshot: { tagKey: "minuman", tagLabel: "Minuman", groups: [], totalAdjustment: 0 },
+      }]),
+    ], cats, config);
+    expect(sections.map((section) => [section.key, section.label])).toEqual([["lainnya", "Lainnya"]]);
+  });
+
   it("aggregates the same item across many transactions into one row", () => {
     const sections = buildTagSections([
       trx([{ nama: "Kopi", kategori: "kopi", harga: 10000, qty: 1 }]),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
-import { FALLBACK_TAG_KEY, slug } from "../../utilities/categoryTags.js";
+import { FALLBACK_TAG_KEY, resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
 import TagManager from "./TagManager.jsx";
 
 export default function CatModal({ menuH, settingsH }) {
@@ -10,7 +10,9 @@ export default function CatModal({ menuH, settingsH }) {
   const [editingCatLabel, setEditingCatLabel] = useState("");
 
   const registry = settingsH?.settings?.categoryTags?.registry || [];
-  const labelOfTag = (tagKey) => registry.find((t) => t.key === slug(tagKey))?.label || tagKey;
+  const categoryTags = settingsH?.settings?.categoryTags;
+  const labelOfTag = (value) => resolveTagReference(value, categoryTags)?.label
+    || resolveCategoryTag({ tags: [value] }, categoryTags).label;
 
   const setCategoryTag = async (catKey, tagKey) => {
     await menuH.addTagToCategory(catKey, tagKey);
@@ -139,8 +141,11 @@ export default function CatModal({ menuH, settingsH }) {
               
               <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                 {registry.filter((tag) => tag.key !== FALLBACK_TAG_KEY).map((tag) => {
-                  const active = Array.isArray(menuH.cats.find(c => c.key === tagModalCat)?.tags)
-                    && menuH.cats.find(c => c.key === tagModalCat).tags.includes(tag.key);
+                  const category = menuH.cats.find((c) => c.key === tagModalCat);
+                  const assignedTags = Array.isArray(category?.tags)
+                    ? category.tags
+                    : category?.tags == null ? [] : [category.tags];
+                  const active = assignedTags.some((value) => resolveTagReference(value, categoryTags)?.key === tag.key);
                   return (
                     <button
                       key={tag.key}

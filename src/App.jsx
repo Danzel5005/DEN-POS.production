@@ -303,7 +303,7 @@ function KasirWorkspace() {
         api.loadResep(), api.loadBahanBaku(), api.loadSupplier(), api.loadLoyaltyTiers(),
       ]);
       historyH.loadInitial(trxs, voidH.openVoidModal);
-      menuH.loadInitial(savedMenu, savedCats);
+      menuH.loadInitial(savedMenu, savedCats, normalizeConfig(savedSettings?.categoryTags));
       // savedCats ikut dikirim supaya migrasi modifier drinks hanya berlaku
       // untuk kategori yang memang memakai tag "drinks".
       settingsH.loadInitial(savedLogo, savedSettings, savedCats);

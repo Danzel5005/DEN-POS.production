@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
-import { FALLBACK_TAG_KEY } from "../../utilities/categoryTags.js";
+import { FALLBACK_TAG_KEY, resolveTagReference } from "../../utilities/categoryTags.js";
 
 // TagManager — CRUD tag registry. Rename hanya mengubah label (key stabil),
 // tag "Lainnya" terkunci, dan menghapus tag memindahkan kategorinya ke
@@ -12,9 +12,18 @@ export default function TagManager({ settingsH, menuH, onClose }) {
   const [pendingDelete, setPendingDelete] = useState(null);
 
   const registry = settingsH?.settings?.categoryTags?.registry || [];
+  const categoryTags = settingsH?.settings?.categoryTags;
 
-  const usageOf = (tagKey) =>
-    (menuH?.cats || []).filter((c) => Array.isArray(c.tags) && c.tags.includes(tagKey)).length;
+  const usageOf = (tagValue) => {
+    const tag = resolveTagReference(tagValue, categoryTags);
+    if (!tag) return 0;
+    return (menuH?.cats || []).filter((category) => {
+      const assignedTags = Array.isArray(category?.tags)
+        ? category.tags
+        : category?.tags == null ? [] : [category.tags];
+      return assignedTags.some((value) => resolveTagReference(value, categoryTags)?.key === tag.key);
+    }).length;
+  };
 
   const submitNew = async () => {
     if (!label.trim()) return;

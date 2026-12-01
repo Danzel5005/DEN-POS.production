@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
 import { METODE_LABELS} from "../../constants/payments.js";
 import { METODE_COLORS, G, OR, W, BD, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import { resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
+import { formatItemModifiers } from "../../../electron/modifier-format.js";
 
-export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false }) {
+export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null }) {
   const [isPrinting, setIsPrinting] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -123,12 +125,30 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
               {paxEnabled && <div>Pax: <b>{Number(receipt.pax) > 0 ? receipt.pax : "-"}</b></div>}
             </div>
           )}
-          {receipt.items.map((item, i) => (
-            <div key={i} style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, marginBottom:2 }}>
-              <span>{item.qty}x {item.nama}</span>
-              <span>{fmt(item.harga * item.qty)}</span>
-            </div>
-          ))}
+          {receipt.items.map((item, i) => {
+            const category = cats.find((cat) => String(cat.key) === String(item.kategori));
+            const snapshotTag = item.modifierSnapshot
+              ? resolveTagReference(item.modifierSnapshot.tagKey || item.modifierSnapshot.tagLabel, categoryTags)
+              : null;
+            const tagLabel = snapshotTag
+              ? item.modifierSnapshot.tagLabel || snapshotTag.label
+              : item.modifierSnapshot?.tagKey
+                ? resolveCategoryTag(undefined, categoryTags).label
+                : resolveCategoryTag(category, categoryTags).label;
+            const modifierText = formatItemModifiers(item);
+            return (
+              <div key={i} style={{ marginBottom:6 }}>
+                <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize }}>
+                  <span>{item.qty}x {item.nama}</span>
+                  <span>{fmt(item.harga * item.qty)}</span>
+                </div>
+                <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginTop:2, marginLeft:8, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}>
+                  <span>Tag: {tagLabel}</span>
+                  {modifierText && <span>Modifier: {modifierText}</span>}
+                </div>
+              </div>
+            );
+          })}
           <div style={{ borderTop:"1px dashed #ccc", margin:"7px 0" }}/>
 
           {/* Custom receipt additionals fields (if any) */}

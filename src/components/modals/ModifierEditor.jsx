@@ -22,16 +22,61 @@ export default function ModifierEditor({ settingsH }) {
   const registry = (settingsH?.settings?.categoryTags?.registry || []).filter((t) => t.key !== FALLBACK_TAG_KEY);
   const [selectedTag, setActiveTag] = useState(registry[0]?.key || "");
   const [saving, setSaving] = useState(false);
+  // Keep spaces in the input draft; normalization runs only when editing ends.
+  const [labelDrafts, setLabelDrafts] = useState({});
   // Tag aktif bisa ikut terhapus; jatuh ke tag pertama yang tersisa.
   const activeTag = registry.some((t) => t.key === selectedTag) ? selectedTag : (registry[0]?.key || "");
 
   const allModifiers = settingsH?.settings?.categoryTags?.modifiers || {};
   const groups = normalizeGroups(allModifiers[activeTag] || []);
 
+  const labelDraftKey = (...parts) => `${activeTag}:${parts.join(":")}`;
+  const draftLabel = (key, savedLabel) => Object.prototype.hasOwnProperty.call(labelDrafts, key) ? labelDrafts[key] : savedLabel;
+  const updateLabelDraft = (key, value) => setLabelDrafts((current) => ({ ...current, [key]: value }));
+
   const commit = async (nextGroups, message) => {
     setSaving(true);
-    try { await settingsH.setTagModifiers(activeTag, normalizeGroups(nextGroups), message); }
+    const groupsWithDrafts = nextGroups.map((group) => {
+      const groupLabelKey = labelDraftKey("group", group.key);
+      return {
+        ...group,
+        label: draftLabel(groupLabelKey, group.label),
+        options: group.options.map((option) => {
+          const optionLabelKey = labelDraftKey("option", group.key, option.key);
+          return {
+            ...option,
+            label: draftLabel(optionLabelKey, option.label),
+            subOptions: option.subOptions.map((sub) => ({
+              ...sub,
+              label: draftLabel(labelDraftKey("sub", group.key, option.key, sub.key), sub.label),
+            })),
+          };
+        }),
+      };
+    });
+    try {
+      const result = await settingsH.setTagModifiers(activeTag, normalizeGroups(groupsWithDrafts), message);
+      if (result !== false) {
+        const savedDrafts = labelDrafts;
+        setLabelDrafts((current) => {
+          const remaining = { ...current };
+          Object.entries(savedDrafts).forEach(([key, value]) => {
+            if (remaining[key] === value) delete remaining[key];
+          });
+          return remaining;
+        });
+      }
+      return result;
+    }
     finally { setSaving(false); }
+  };
+
+  const commitLabel = (key, value, update) => {
+    if (!Object.prototype.hasOwnProperty.call(labelDrafts, key)) return;
+    const next = update(groups, value);
+    commit(next).catch((error) => {
+      settingsH.toast_(`Gagal menyimpan label modifier: ${error.message || "kesalahan tidak diketahui"}`, "err");
+    });
   };
 
   const updateGroup = (index, patch) => {
@@ -119,8 +164,10 @@ export default function ModifierEditor({ settingsH }) {
         <div key={group.key} style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.md, padding:"10px 12px", marginBottom:10, background:LT }}>
           <div style={{ ...row, gap:6, marginBottom:8 }}>
             <input
-              value={group.label}
-              onChange={(e) => updateGroup(gi, { label:e.target.value })}
+              value={draftLabel(labelDraftKey("group", group.key), group.label)}
+              onChange={(e) => updateLabelDraft(labelDraftKey("group", group.key), e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              onBlur={(e) => commitLabel(labelDraftKey("group", group.key), e.currentTarget.value, (current, label) => current.map((g, i) => (i === gi ? { ...g, label } : g)))}
               style={{ ...inp, flex:1, minWidth:0 }}
             />
             <button onClick={() => moveGroup(gi, -1)} style={ghost} title="Naik">↑</button>
@@ -136,8 +183,10 @@ export default function ModifierEditor({ settingsH }) {
             <div key={option.key} style={{ background:W, border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"8px 10px", marginBottom:6 }}>
               <div style={{ ...row, gap:6 }}>
                 <input
-                  value={option.label}
-                  onChange={(e) => patchOption(gi, oi, { label:e.target.value })}
+                  value={draftLabel(labelDraftKey("option", group.key, option.key), option.label)}
+                  onChange={(e) => updateLabelDraft(labelDraftKey("option", group.key, option.key), e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                  onBlur={(e) => commitLabel(labelDraftKey("option", group.key, option.key), e.currentTarget.value, (current, label) => current.map((g, i) => i === gi ? { ...g, options:g.options.map((o, j) => j === oi ? { ...o, label } : o) } : g))}
                   style={{ ...inp, flex:1, minWidth:0 }}
                 />
                 <input
@@ -153,8 +202,10 @@ export default function ModifierEditor({ settingsH }) {
               {option.subOptions.map((sub, si) => (
                 <div key={sub.key} style={{ ...row, gap:6, marginTop:6, paddingLeft:14 }}>
                   <input
-                    value={sub.label}
-                    onChange={(e) => patchSub(gi, oi, si, { label:e.target.value })}
+                    value={draftLabel(labelDraftKey("sub", group.key, option.key, sub.key), sub.label)}
+                    onChange={(e) => updateLabelDraft(labelDraftKey("sub", group.key, option.key, sub.key), e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    onBlur={(e) => commitLabel(labelDraftKey("sub", group.key, option.key, sub.key), e.currentTarget.value, (current, label) => current.map((g, i) => i === gi ? { ...g, options:g.options.map((o, j) => j === oi ? { ...o, subOptions:o.subOptions.map((s, k) => k === si ? { ...s, label } : s) } : o) } : g))}
                     style={{ ...inp, flex:1, minWidth:0 }}
                   />
                   <input

@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from "react";
 import { SEED } from "../constants/menu.js";
 import { DEFAULT_CATS } from "../constants/categories.js";
 import { updateCategoryLabel } from "../utilities/categoryManagement.js";
+import { FALLBACK_TAG_KEY, normalizeCategoryTagAssignments, resolveTagReference } from "../utilities/categoryTags.js";
 import { api } from "../utilities/utils.js";
 
 // useMenu — menu CRUD, kategori CRUD, displayMenu filter+memo.
@@ -25,10 +26,27 @@ function useMenu({ toast_, addUndo, settingsRef = null }) {
   const [newCatLabel, setNewCatLabel] = useState("");
 
   // deps kosong aman: hanya setter, tidak baca state apapun.
-  const loadInitial = useCallback((savedMenu, savedCats) => {
+  const normalizeAndSaveCats = useCallback(async (sourceCats, categoryTags) => {
+    const normalized = normalizeCategoryTagAssignments(sourceCats, categoryTags);
+    if (JSON.stringify(normalized) !== JSON.stringify(sourceCats)) {
+      try {
+        const result = await api.saveCats(normalized);
+        if (result?.ok === false) throw new Error(result.error || "Penyimpanan ditolak");
+      } catch (error) {
+        toast_(`Gagal memperbarui penyimpanan tag kategori: ${error.message || "kesalahan tidak diketahui"}`, "err");
+      }
+    }
+    return normalized;
+  }, [toast_]);
+
+  const loadInitial = useCallback((savedMenu, savedCats, categoryTags = null) => {
     setMenu(savedMenu || SEED);
-    setCats(savedCats && savedCats.length ? savedCats : DEFAULT_CATS);
-  }, []);
+    const config = categoryTags ?? settingsRef?.current?.settings?.categoryTags;
+    const sourceCats = savedCats && savedCats.length ? savedCats : DEFAULT_CATS;
+    const normalizedCats = normalizeCategoryTagAssignments(sourceCats, config);
+    setCats(normalizedCats);
+    if (savedCats && savedCats.length) void normalizeAndSaveCats(savedCats, config);
+  }, [normalizeAndSaveCats, settingsRef]);
 
   // Muat ulang menu + kategori DARI PENYIMPANAN (SQLite/localStorage).
   // Dipakai setelah operasi yang mengubah data di luar useMenu (mis. import
@@ -37,9 +55,12 @@ function useMenu({ toast_, addUndo, settingsRef = null }) {
   const refreshFromStore = useCallback(async () => {
     const [savedMenu, savedCats] = await Promise.all([api.loadMenu(), api.loadCats()]);
     if (Array.isArray(savedMenu)) setMenu(savedMenu);
-    if (Array.isArray(savedCats) && savedCats.length) setCats(savedCats);
+    if (Array.isArray(savedCats) && savedCats.length) {
+      const normalizedCats = await normalizeAndSaveCats(savedCats, settingsRef?.current?.settings?.categoryTags);
+      setCats(normalizedCats);
+    }
     return savedMenu;
-  }, []);
+  }, [normalizeAndSaveCats, settingsRef]);
 
   // ── Categories (semua = always prepended) — expression, pakai useMemo bukan useCallback
   const allCats = useMemo(() => [{ key: "semua", label: "Semua Menu" }, ...cats], [cats]);
@@ -199,32 +220,41 @@ function useMenu({ toast_, addUndo, settingsRef = null }) {
 
   // PENTING: membaca cats LANGSUNG dari closure. Wajib [cats, toast_].
   const addTagToCategory = useCallback(async (catKey, tag) => {
+      const categoryTags = settingsRef?.current?.settings?.categoryTags;
+      const resolvedTag = resolveTagReference(tag, categoryTags);
+      if (!resolvedTag) { toast_("Tag tidak ditemukan", "err"); return false; }
       // Tag bersifat tunggal: memilih tag baru MENGGANTI tag lama, bukan
       // menumpuk (sesuai spec Phase 2C).
       const updated = cats.map(c => {
-        if (c.key === catKey) return { ...c, tags: [tag] };
+        if (c.key === catKey) return { ...c, tags: [resolvedTag.key] };
         return c;
       });
     await api.saveCats(updated);
     setCats(updated);
-    const registry = settingsRef?.current?.settings?.categoryTags?.registry || [];
-    const label = registry.find(t => t.key === tag)?.label || tag;
-    toast_(`Tag "${label}" ditambahkan`, "ok");
+    toast_(`Tag "${resolvedTag.label}" ditambahkan`, "ok");
+    return true;
   }, [cats, toast_, settingsRef]);
 
   // PENTING: membaca cats LANGSUNG dari closure. Wajib [cats, toast_].
   const removeTagFromCategory = useCallback(async (catKey, tag) => {
+    const categoryTags = settingsRef?.current?.settings?.categoryTags;
+    const resolvedTag = resolveTagReference(tag, categoryTags);
+    if (!resolvedTag) { toast_("Tag tidak ditemukan", "err"); return false; }
     const updated = cats.map(c => {
       if (c.key === catKey) {
-        const tags = c.tags || [];
-        return { ...c, tags: tags.filter(t => t !== tag) };
+        const tags = Array.isArray(c.tags) ? c.tags : c.tags == null ? [] : [c.tags];
+        return {
+          ...c,
+          tags: tags.filter((value) => resolveTagReference(value, categoryTags)?.key !== resolvedTag.key),
+        };
       }
       return c;
     });
     await api.saveCats(updated);
     setCats(updated);
-    toast_(`Tag "${tag}" dihapus`, "ok");
-  }, [cats, toast_]);
+    toast_(`Tag "${resolvedTag.label}" dihapus`, "ok");
+    return true;
+  }, [cats, toast_, settingsRef]);
 
   // computeStockDeduction/computeStockRestoration DIHAPUS (Langkah 2): stok
   // sekarang dihitung di main process lewat applyStockDelta. Jika perlu
@@ -253,15 +283,21 @@ const clearAllMenu = useCallback(async () => {
     if (!settingsH) return false;
     const catsSnap = [...cats];
     const tagsSnap = settingsH.settings?.categoryTags;
-    const tagLabel = tagsSnap?.registry?.find((t) => t.key === tagKey)?.label || tagKey;
+    const resolvedTag = resolveTagReference(tagKey, tagsSnap);
+    if (!resolvedTag || resolvedTag.key === FALLBACK_TAG_KEY) {
+      toast_("Tag tidak ditemukan atau tidak bisa dihapus", "err");
+      return false;
+    }
+    const tagLabel = resolvedTag.label;
     const nextCats = cats.map((c) => {
-      if (!Array.isArray(c.tags) || !c.tags.includes(tagKey)) return c;
+      const tags = Array.isArray(c.tags) ? c.tags : c.tags == null ? [] : [c.tags];
+      if (!tags.some((value) => resolveTagReference(value, tagsSnap)?.key === resolvedTag.key)) return c;
       return { ...c, tags: ["lainnya"] };
     });
     const moved = nextCats.filter((c, i) => c !== cats[i]).length;
     await api.saveCats(nextCats);
     setCats(nextCats);
-    const ok = await settingsH.removeCategoryTag?.(tagKey);
+    const ok = await settingsH.removeCategoryTag?.(resolvedTag.key);
     if (ok === false) { await api.saveCats(catsSnap); setCats(catsSnap); return false; }
     addUndo(`Tag "${tagLabel}"`, async () => {
       await api.saveCats(catsSnap);

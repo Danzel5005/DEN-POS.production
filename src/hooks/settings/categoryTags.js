@@ -6,6 +6,7 @@ import {
   addTag,
   renameTag,
   deleteTag,
+  resolveTagReference,
   FALLBACK_TAG_KEY,
 } from "../../utilities/categoryTags.js";
 
@@ -23,9 +24,10 @@ import {
 // start at zero so nothing changes on the receipt.
 function migrateDrinksModifiers(config, cats = []) {
   const migrated = normalizeConfig(config);
-  const usesDrinks = (Array.isArray(cats) ? cats : []).some(
-    (category) => Array.isArray(category?.tags) && category.tags.includes("drinks"),
-  );
+  const usesDrinks = (Array.isArray(cats) ? cats : []).some((category) => {
+    const tags = Array.isArray(category?.tags) ? category.tags : [category?.tags];
+    return tags.some((tag) => String(tag ?? "").trim().toLowerCase() === "drinks");
+  });
   const targetKey = migrated.registry.find((tag) => tag.key === "minuman")?.key;
   if (!usesDrinks || !targetKey || migrated.modifiers[targetKey]) return migrated;
 
@@ -95,11 +97,17 @@ export function createCategoryTagHandlers({ settings, setSettings, toast_, onCha
 
   const setTagModifiers = useCallback(async (tagKey, groups, message) => {
     const current = normalizeConfig(settings.categoryTags);
+    const tag = resolveTagReference(tagKey, current);
+    if (!tag || tag.key === FALLBACK_TAG_KEY) {
+      toast_("Tag tidak ditemukan atau tidak mendukung modifier", "err");
+      return false;
+    }
     const modifiers = { ...current.modifiers };
-    if (Array.isArray(groups) && groups.length) modifiers[tagKey] = groups;
-    else delete modifiers[tagKey];
+    if (Array.isArray(groups) && groups.length) modifiers[tag.key] = groups;
+    else delete modifiers[tag.key];
     await persist({ ...current, modifiers }, message);
-  }, [settings.categoryTags, persist]);
+    return true;
+  }, [settings.categoryTags, persist, toast_]);
 
   return {
     saveCategoryTags,

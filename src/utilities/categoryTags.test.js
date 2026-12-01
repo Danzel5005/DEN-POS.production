@@ -5,7 +5,11 @@ import {
   renameTag,
   deleteTag,
   canDeleteTag,
+  resolveTagReference,
+  normalizeCategoryTagAssignments,
   resolveCategoryTag,
+  normalizeGroups,
+  modifierGroupsForTag,
   visibleModifierGroups,
   canonicalSelection,
   buildSnapshot,
@@ -36,12 +40,34 @@ describe("categoryTags: registry CRUD", () => {
     expect(cfg.registry.map((t) => t.key)).toEqual(["makanan", "minuman", "snack", FALLBACK_TAG_KEY]);
   });
 
+  it("preserves spaces in multiword tag and modifier labels", () => {
+    const tag = addTag(base(), "Makanan Berat").registry.find((entry) => entry.key === "makanan_berat");
+    const groups = normalizeGroups([{
+      key: "pilihan",
+      label: "Pilihan Utama",
+      options: [{ key: "extra", label: "Extra Shot", subOptions: [{ key: "no_sugar", label: "Tanpa Gula" }] }],
+    }]);
+
+    expect(tag.label).toBe("Makanan Berat");
+    expect(groups[0]).toMatchObject({
+      label: "Pilihan Utama",
+      options: [{ label: "Extra Shot", subOptions: [{ label: "Tanpa Gula" }] }],
+    });
+  });
+
   it("rename keeps the key and only changes the label", () => {
     const cfg = base();
     const renamed = renameTag(cfg, "minuman", "Minuman Dingin");
     const tag = renamed.registry.find((t) => t.key === "minuman");
     expect(tag.label).toBe("Minuman Dingin");
     expect(renamed.registry.find((t) => t.key === "makanan").label).toBe("Makanan");
+  });
+
+  it("accepts a tag label when renaming or deleting", () => {
+    const cfg = addTag(base(), "Snack");
+    const renamed = renameTag(cfg, "Snack", "Camilan");
+    expect(renamed.registry.find((tag) => tag.key === "snack").label).toBe("Camilan");
+    expect(deleteTag(renamed, "Camilan").registry.map((tag) => tag.key)).not.toContain("snack");
   });
 
   it("rename rejects a duplicate label but allows changing its own case", () => {
@@ -89,6 +115,23 @@ describe("categoryTags: category resolution", () => {
   it("falls back to Lainnya when the tag was deleted", () => {
     expect(resolveCategoryTag({ key: "kopi", tags: ["tag_hilang"] }, base()).key).toBe(FALLBACK_TAG_KEY);
   });
+
+  it("resolves labels and stores recognized tags as keys", () => {
+    const config = normalizeConfig({
+      registry: [{ key: "cold_drinks_v2", label: "Minuman Dingin" }, { key: "lainnya", label: "Lainnya" }],
+    });
+    expect(resolveTagReference("  minuman dingin ", config)).toMatchObject({ key: "cold_drinks_v2", label: "Minuman Dingin" });
+    expect(resolveCategoryTag({ tags: ["Minuman Dingin"] }, config).key).toBe("cold_drinks_v2");
+    expect(normalizeCategoryTagAssignments([
+      { key: "a", tags: ["Minuman Dingin"] },
+      { key: "b", tags: ["deleted-tag"] },
+      { key: "c", tags: ["drinks"] },
+    ], config)).toEqual([
+      { key: "a", tags: ["cold_drinks_v2"] },
+      { key: "b", tags: ["lainnya"] },
+      { key: "c", tags: ["lainnya"] },
+    ]);
+  });
 });
 
 describe("categoryTags: modifiers", () => {
@@ -114,6 +157,15 @@ describe("categoryTags: modifiers", () => {
     expect(visibleModifierGroups(cfg, "makanan")).toHaveLength(0);
   });
 
+  it("accepts a tag label for modifier lookup and canonicalizes legacy config", () => {
+    const labeledConfig = normalizeConfig({
+      registry: [{ key: "beverage_v2", label: "Minuman" }, { key: "lainnya", label: "Lainnya" }],
+      modifiers: { Minuman: [{ key: "size", label: "Ukuran", options: [{ key: "m", label: "Medium" }] }] },
+    });
+    expect(modifierGroupsForTag(labeledConfig, "Minuman")).toHaveLength(1);
+    expect(modifierGroupsForTag(labeledConfig, "beverage_v2")).toHaveLength(1);
+  });
+
   it("builds a snapshot with labels, prices and per-unit total", () => {
     const snapshot = buildSnapshot({
       config: cfg,
@@ -125,6 +177,15 @@ describe("categoryTags: modifiers", () => {
     expect(snapshot.totalAdjustment).toBe(3000);
     expect(snapshot.groups[0]).toMatchObject({ optionLabel: "Medium", optionPrice: 2000 });
     expect(snapshot.groups[0].subOptions).toEqual([{ key: "less_ice", label: "Less Ice", price: 1000 }]);
+  });
+
+  it("accepts a tag label and saves its canonical key in the modifier snapshot", () => {
+    const snapshot = buildSnapshot({
+      config: cfg,
+      tag: { label: "Minuman" },
+      selection: { cupsize: "medium" },
+    });
+    expect(snapshot).toMatchObject({ tagKey: "minuman", tagLabel: "Minuman" });
   });
 
   it("returns null when nothing was selected", () => {
