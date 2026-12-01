@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.4` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.5` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -46,15 +46,15 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 - Transaksi void dikeluarkan dari seluruh total laporan keuangan dan dari seluruh ekspor CSV, termasuk laporan keuangan, sales rate, rangkuman per item, dan rincian transaksi.
 - Ekspor transaksi menambahkan kolom `Status` dan `Alasan Void`.
 
-### Minuman dan kategori
+### Tag kategori dan modifier
 
-Kategori dapat diberi tag `Drinks`. Item pada kategori tersebut meminta pilihan tambahan saat dimasukkan ke keranjang:
+Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
-- Ukuran cup: Small, Medium, atau Large.
-- Gula: Less, Normal, atau More.
-- Suhu: Ice dengan tingkat Less, Normal, atau More, atau Hot.
-
-Pilihan tambahan tidak mengubah harga dan item dengan pilihan berbeda menjadi baris keranjang yang berbeda. Data tambahan ditampilkan di keranjang, preview, dan struk.
+- Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
+- Opsi **Multi Opsi** mengizinkan beberapa opsi dalam grup yang sama dipilih sekaligus. Harga dan efek resep/bahan baku dari semua opsi terpilih dijumlahkan.
+- Modifier dan sub-opsi dapat memiliki penyesuaian harga serta efek resep, seperti mengurangi bahan tertentu atau menambahkan pemakaian bahan.
+- Pilihan modifier disimpan sebagai snapshot pada item transaksi/open bill agar label, harga, dan efek resep tetap mengikuti pilihan saat pesanan dibuat.
+- Rincian tag dan modifier tampil pada keranjang dan struk.
 
 ### Riwayat, laporan, dan ekspor
 
@@ -72,6 +72,7 @@ Pilihan tambahan tidak mengubah harga dan item dengan pilihan berbeda menjadi ba
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
+- Log aktivitas mencatat klik **Unduh CSV Per Item** pada kartu Sales Report, termasuk aktor, shift, nama file, dan jumlah transaksi. Log juga mencatat hasil sukses/gagal dari setiap pembukaan Cash Drawer manual. Pencatatan ekspor bersifat best-effort; kegagalan mencatat log tidak membatalkan ekspor. Belum tersedia halaman viewer log di UI.
 
 ### Laporan lanjutan
 
@@ -157,6 +158,7 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 
 - Preview struk sebelum transaksi dicetak.
 - Printer thermal melalui ESC/POS dan `node-thermal-printer`.
+- Baris item menampilkan total di sisi kanan, harga dasar di bawah nama, lalu rincian modifier. Total baris tetap mencakup penyesuaian modifier.
 - Printer sistem atau printer PDF melalui API print Electron.
 - Lebar kertas yang dapat diatur. Kode printer membatasi nilai ke rentang 30 sampai 210 mm, dengan default 80 mm.
 - Kompatibilitas format 58 mm dan 80 mm melalui jumlah karakter per baris yang disesuaikan.
@@ -166,6 +168,9 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 - Gambar QRIS yang diunggah pengguna pada pengaturan QRIS tampil pada struk ketika pembayaran memakai metode QRIS.
 - Pajak dan service hanya muncul pada struk ketika diaktifkan di Settings.
 - Printer dipilih dari Settings. Printer PDF tidak diproses sebagai printer thermal ESC/POS.
+- **Cash Drawer (desktop):** perintah RAW ESC/POS dikirim ke nama printer Windows yang dipilih; tidak bergantung pada fitur drawer dari driver vendor. Pembukaan otomatis hanya terjadi setelah pembayaran berhasil jika label metode pembayaran adalah tepat `Cash` atau `Tunai` (tanpa membedakan kapitalisasi). Admin juga dapat membuka laci secara manual dari layar Kasir.
+- Pengaturan Cash Drawer menyediakan pin 2/pin 5 dan mode ESC/POS standar/real-time alternatif. Tombol tes hanya memastikan perintah terkirim, bukan mendeteksi laci terbuka.
+- Aplikasi tidak dapat mendeteksi port RJ11/RJ12, kabel, atau laci. Pastikan printer memiliki port DRAWER/DK/CD, tegangan laci 12V/24V sesuai printer, dan kabel terhubung ke port printer (bukan ke PC). Fitur ini tidak tersedia pada Android.
 
 ### Settings
 
@@ -174,6 +179,7 @@ Settings ditampilkan sebagai modal dengan tab berikut:
 | Tab | Isi |
 | --- | --- |
 | `Printer` | Daftar printer, pemilihan printer, dan lebar kertas struk. |
+| `Tag & Modifier` | Mengelola tag kategori dan grup modifier, termasuk opsi wajib dan **Multi Opsi**. |
 | `Nama Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
 | `Metode Bayar` | Metode pembayaran beserta kategori cash, QRIS, atau custom. |
 | `QRIS` | Gambar QRIS per metode pembayaran yang sesuai. |
@@ -192,11 +198,12 @@ Catatan:
 - Diskon bertingkat dan kategori pengeluaran shift tetap dikelola dari Settings.
 - Basis tier loyalty (`Transaksi` atau `Lifetime`) diatur dari tab Harga.
 - Tab Fitur Lanjutan mengatur master switch dan tiap fitur lanjutan; halaman Fitur Lanjutan dan pengaturan Presensi hanya dapat diakses oleh admin.
+- Cash Drawer desktop dikonfigurasi pada tab Printer; konfirmasi port RJ11/RJ12 wajib sebelum tes, pembukaan otomatis, atau tombol manual tersedia.
 
 ### Backup dan restore
 
 - Backup dibuat dari panel pada tab Backup dan disimpan sebagai file JSON dengan format `kasir-warung-backup`.
-- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, dan logo.
+- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo.
 - File backup dapat divalidasi dan diringkas sebelum dipulihkan.
 - Pemulihan menulis snapshot pengaman sebelum perubahan, menutup database, menulis ulang penyimpanan JSON, menghapus `kasir.db` beserta `-wal` dan `-shm`, lalu menjalankan ulang inisialisasi dan migrasi.
 - Snapshot internal dibuat otomatis dan dibatasi hingga 20 file terbaru.
@@ -409,14 +416,14 @@ Lokasi aktual dapat dilihat dari aplikasi melalui API `getDataPath`.
 
 | Path | Isi |
 | --- | --- |
-| `kasir.db` | Database SQLite untuk tabel `transactions` dan `shifts`. SQLite menggunakan journal mode WAL. |
+| `kasir.db` | Database SQLite untuk tabel transaksi, shift, dan log aktivitas. SQLite menggunakan journal mode WAL. |
 | `transactions.json` | Format lama atau fallback transaksi ketika database tidak tersedia. |
 | `shifts.json` | Format lama atau fallback shift ketika database tidak tersedia. |
 | `menu.json` | Daftar menu, harga, harga modal, stok, barcode, kategori, dan metadata menu. |
 | `categories.json` | Kategori menu dan tags, termasuk tag `Drinks`. |
 | `open-bills.json` | Open bill yang belum dibayar. |
 | `customers.json` | Daftar pelanggan atau member untuk pemilih pelanggan. |
-| `settings.json` | Identitas warung, printer, payment methods, QRIS, receipt fields, pricing, dan expense categories. |
+| `settings.json` | Identitas warung, printer/Cash Drawer, payment methods, QRIS, receipt fields, tag dan modifier, pricing, serta expense categories. |
 | `users.json` | Akun pengguna dan role. |
 | `resep.json` | Resep per menu beserta daftar bahan baku dan jumlah pemakaiannya untuk perhitungan HPP. |
 | `bahan-baku.json` | Daftar bahan baku dengan satuan, harga beli, dan stok. |

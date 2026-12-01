@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.4.5 — Modifier, Cash Drawer, dan audit aktivitas
+
+### Fitur Baru dan Penyempurnaan
+
+- **Cash Drawer desktop:** perintah buka laci dikirim langsung ke printer melalui
+  RAW ESC/POS. Laci dapat dibuka otomatis setelah pembayaran berhasil dengan
+  metode bernama tepat `Cash` atau `Tunai` (tanpa membedakan kapitalisasi), atau
+  secara manual oleh admin dari layar kasir.
+- Pengaturan laci mendukung pin 2/pin 5 dan mode ESC/POS standar/real-time.
+  Aplikasi meminta konfirmasi port RJ11/RJ12 karena keberadaan port, kabel, dan
+  laci tidak dapat dideteksi oleh software.
+- **Tag & Modifier:** grup modifier dapat mengizinkan beberapa opsi dipilih
+  sekaligus. Penyesuaian harga, sub-opsi, dan efek resep/bahan baku mengikuti
+  seluruh opsi yang dipilih.
+- **Log aktivitas:** mencatat tombol **Unduh CSV Per Item** pada kartu Sales
+  Report dan setiap percobaan buka laci manual, termasuk hasilnya. Log disimpan
+  pada database lokal dan disertakan dalam backup/restore.
+- Struk HTML/PDF dan ESC/POS menampilkan harga dasar item terpisah dari
+  modifier, sementara total baris tetap mencakup penyesuaian modifier.
+
 ## v1.4.4 — Penyempurnaan sejak v1.4.2
 
 ### Fitur Baru dan Penyempurnaan
