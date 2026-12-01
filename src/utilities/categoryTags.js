@@ -279,8 +279,17 @@ function canonicalSelection(selection) {
   }).join("|");
 }
 
-function toggleModifierOption(selection, groupKey, optionKey) {
+function toggleModifierOption(selection, groupKey, optionKey, multi = false) {
   const next = { ...(selection && typeof selection === "object" ? selection : {}) };
+  if (multi) {
+    const current = Array.isArray(next[groupKey]) ? next[groupKey] : next[groupKey] ? [next[groupKey]] : [];
+    const selected = current.includes(optionKey);
+    const updated = selected ? current.filter((key) => key !== optionKey) : [...current, optionKey];
+    if (updated.length) next[groupKey] = updated;
+    else delete next[groupKey];
+    if (selected) delete next[`${groupKey}.${optionKey}.sub`];
+    return next;
+  }
   if (next[groupKey] === optionKey) {
     delete next[groupKey];
     delete next[`${groupKey}.sub`];
@@ -291,9 +300,9 @@ function toggleModifierOption(selection, groupKey, optionKey) {
   return next;
 }
 
-function toggleModifierSubOption(selection, groupKey, subKey) {
+function toggleModifierSubOption(selection, groupKey, subKey, optionKey) {
   const next = { ...(selection && typeof selection === "object" ? selection : {}) };
-  const key = `${groupKey}.sub`;
+  const key = optionKey ? `${groupKey}.${optionKey}.sub` : `${groupKey}.sub`;
   const current = Array.isArray(next[key]) ? next[key] : [];
   const updated = current.includes(subKey)
     ? current.filter((entry) => entry !== subKey)
@@ -316,31 +325,37 @@ function buildSnapshot({ config, tag, selection }) {
   groups.forEach((group) => {
     const picked = chosen[group.key];
     if (!picked) return;
-    const optionKeys = Array.isArray(picked) ? picked : [picked];
-    const option = group.options.find((entry) => entry.key === optionKeys[0]);
-    if (!option) return;
+    const optionKeys = group.multi
+      ? (Array.isArray(picked) ? picked : [picked])
+      : [Array.isArray(picked) ? picked[0] : picked];
+    const selectedOptions = group.options.filter((option) => optionKeys.includes(option.key));
+    selectedOptions.forEach((option) => {
+      const optionSubKey = `${group.key}.${option.key}.sub`;
+      const rawSubKeys = group.multi
+        ? (chosen[optionSubKey] ?? (selectedOptions.length === 1 ? chosen[`${group.key}.sub`] : []))
+        : chosen[`${group.key}.sub`];
+      const subKeys = Array.isArray(rawSubKeys) ? rawSubKeys : [rawSubKeys].filter(Boolean);
+      const subOptions = option.subOptions
+        .filter((sub) => subKeys.includes(sub.key))
+        .map((sub) => ({
+          key: sub.key,
+          label: sub.label,
+          price: sub.price,
+          ...(sub.recipeEffects?.length ? { recipeEffects: sub.recipeEffects.map((effect) => ({ ...effect })) } : {}),
+        }));
 
-    const subKeys = Array.isArray(chosen[`${group.key}.sub`]) ? chosen[`${group.key}.sub`] : [chosen[`${group.key}.sub`]].filter(Boolean);
-    const subOptions = option.subOptions
-      .filter((sub) => subKeys.includes(sub.key))
-      .map((sub) => ({
-        key: sub.key,
-        label: sub.label,
-        price: sub.price,
-        ...(sub.recipeEffects?.length ? { recipeEffects: sub.recipeEffects.map((effect) => ({ ...effect })) } : {}),
-      }));
+      totalAdjustment += Number(option.price || 0)
+        + subOptions.reduce((sum, sub) => sum + Number(sub.price || 0), 0);
 
-    const groupAdjustment = Number(option.price || 0) + subOptions.reduce((sum, sub) => sum + Number(sub.price || 0), 0);
-    totalAdjustment += groupAdjustment;
-
-    snapshotGroups.push({
-      groupKey: group.key,
-      groupLabel: group.label,
-      optionKey: option.key,
-      optionLabel: option.label,
-      optionPrice: Number(option.price || 0),
-      ...(option.recipeEffects?.length ? { optionRecipeEffects: option.recipeEffects.map((effect) => ({ ...effect })) } : {}),
-      subOptions,
+      snapshotGroups.push({
+        groupKey: group.key,
+        groupLabel: group.label,
+        optionKey: option.key,
+        optionLabel: option.label,
+        optionPrice: Number(option.price || 0),
+        ...(option.recipeEffects?.length ? { optionRecipeEffects: option.recipeEffects.map((effect) => ({ ...effect })) } : {}),
+        subOptions,
+      });
     });
   });
 

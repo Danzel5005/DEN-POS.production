@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
+import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
 import {
@@ -144,6 +145,48 @@ describe("resepHpp.js", () => {
       expect(bahanDeltasFromItems([iced], recipe)).toEqual({ es: -30, kopi: -18 });
       expect(bahanDeltasFromItems([half], recipe)).toEqual({ es: -60, kopi: -18 });
       expect(bahanDeltasFromItems([extraShot], recipe)).toEqual({ es: -30, kopi: -18, shot: -8 });
+    });
+
+    it("combines prices and recipe effects from multiple options in one modifier group", () => {
+      const config = normalizeConfig({
+        modifiers: {
+          minuman: [{
+            key: "topping",
+            label: "Topping",
+            multi: true,
+            options: [
+              {
+                key: "cream",
+                label: "Cream",
+                price: 2000,
+                recipeEffects: [{ bahanId: "susu", mode: "add", qty: 5 }],
+                subOptions: [{ key: "extra", label: "Extra", price: 500, recipeEffects: [{ bahanId: "susu", mode: "add", qty: 2 }] }],
+              },
+              {
+                key: "jelly",
+                label: "Jelly",
+                price: 1000,
+                recipeEffects: [{ bahanId: "jelly", mode: "add", qty: 10 }],
+                subOptions: [{ key: "extra", label: "Extra", price: 300, recipeEffects: [{ bahanId: "jelly", mode: "add", qty: 3 }] }],
+              },
+            ],
+          }],
+        },
+      });
+      const modifierSnapshot = buildSnapshot({
+        config,
+        tag: { key: "minuman" },
+        selection: {
+          topping: ["jelly", "cream"],
+          "topping.cream.sub": ["extra"],
+          "topping.jelly.sub": ["extra"],
+        },
+      });
+      const item = { id: "americano", qty: 1, modifierSnapshot };
+
+      expect(modifierSnapshot.totalAdjustment).toBe(3800);
+      expect(bahanDeltasFromItems([item], { americano: [{ bahanId: "susu", qty: 20 }] }))
+        .toEqual({ susu: -27, jelly: -13 });
     });
 
     it("restores exactly the same recipe usage on void and open-bill replacement", () => {

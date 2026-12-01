@@ -33,7 +33,19 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
 
   if (!isOpen || !item || !groups.length) return null;
 
-  const missingGroup = groups.find((group) => group.required !== false && !selection[group.key]);
+  const hasSelection = (group) => Array.isArray(selection[group.key])
+    ? selection[group.key].length > 0
+    : !!selection[group.key];
+  const selectedOptionsFor = (group) => {
+    const selected = selection[group.key];
+    const keys = Array.isArray(selected) ? selected : selected ? [selected] : [];
+    return group.options.filter((option) => keys.includes(option.key));
+  };
+  const selectedSubsFor = (group, option) => {
+    const key = group.multi ? `${group.key}.${option.key}.sub` : `${group.key}.sub`;
+    return Array.isArray(selection[key]) ? selection[key] : [];
+  };
+  const missingGroup = groups.find((group) => group.required !== false && !hasSelection(group));
   const baseItem = { ...item, qty: Number(item.qty) || 1 };
   const basePrice = linePricing(baseItem).harga;
   const selectedSnapshot = buildSnapshot({ config: categoryTags, tag, selection });
@@ -43,10 +55,10 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
   }).harga;
   const priceDelta = finalPrice - basePrice;
   const summary = groups.flatMap((group) => {
-    const option = group.options.find((entry) => entry.key === selection[group.key]);
-    if (!option) return [];
-    const selectedSubs = Array.isArray(selection[`${group.key}.sub`]) ? selection[`${group.key}.sub`] : [];
-    return [option.label, ...option.subOptions.filter((sub) => selectedSubs.includes(sub.key)).map((sub) => sub.label)];
+    return selectedOptionsFor(group).flatMap((option) => [
+      option.label,
+      ...option.subOptions.filter((sub) => selectedSubsFor(group, option).includes(sub.key)).map((sub) => sub.label),
+    ]);
   });
 
   const focusRequiredGroup = (groupKey) => {
@@ -157,9 +169,8 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
 
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: SPACING.lg }}>
           {groups.map((group) => {
-            const activeOption = group.options.find((option) => option.key === selection[group.key]);
-            const selectedSubs = Array.isArray(selection[`${group.key}.sub`]) ? selection[`${group.key}.sub`] : [];
-            const invalid = group.required !== false && !activeOption;
+            const selectedOptions = selectedOptionsFor(group);
+            const invalid = group.required !== false && selectedOptions.length === 0;
             return (
               <section
                 key={group.key}
@@ -184,19 +195,26 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
                   color: invalid ? COLOR_PALETTE.danger : COLOR_PALETTE.textSecondary,
                   marginBottom: SPACING.sm,
                 }}>
-                  {group.required === false ? "Opsional" : invalid ? "Wajib dipilih — pilih satu opsi" : "Wajib dipilih"}
+                  {group.required === false
+                    ? (group.multi ? "Opsional — Multi opsi" : "Opsional")
+                    : invalid
+                      ? (group.multi
+                        ? "Wajib dipilih — pilih minimal satu opsi "
+                        : "Wajib dipilih — pilih satu opsi")
+                      : (group.multi ? "Wajib dipilih — Multi opsi" : "Wajib dipilih")}
                 </div>
-                <div role="radiogroup" aria-labelledby={`modifier-group-${group.key}`} onKeyDown={moveFocus}
+                <div role={group.multi ? "group" : "radiogroup"} aria-labelledby={`modifier-group-${group.key}`} onKeyDown={moveFocus}
                   style={{ display: "grid", gap: SPACING.sm }}>
                   {group.options.map((option) => {
-                    const active = selection[group.key] === option.key;
+                    const active = selectedOptions.some((selected) => selected.key === option.key);
+                    const selectedSubs = selectedSubsFor(group, option);
                     return (
                       <div key={option.key}>
                         <button
                           type="button"
-                          role="radio"
+                          role={group.multi ? "checkbox" : "radio"}
                           aria-checked={active}
-                          onClick={() => setSelection((current) => toggleModifierOption(current, group.key, option.key))}
+                          onClick={() => setSelection((current) => toggleModifierOption(current, group.key, option.key, group.multi))}
                           style={{
                             width: "100%", minHeight: 48, padding: `${SPACING.sm}px ${SPACING.md}px`,
                             textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -208,9 +226,9 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
                         >
                           <span style={{ display: "flex", alignItems: "center", gap: SPACING.sm }}>
                             <span aria-hidden="true" style={{
-                              width: 20, height: 20, borderRadius: "50%", border: `2px solid ${active ? G : BD}`,
+                              width: 20, height: 20, borderRadius: group.multi ? 4 : "50%", border: `2px solid ${active ? G : BD}`,
                               display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-                            }}>{active ? <span style={{ width: 10, height: 10, borderRadius: "50%", background: G }} /> : null}</span>
+                            }}>{active ? (group.multi ? "✓" : <span style={{ width: 10, height: 10, borderRadius: "50%", background: G }} />) : null}</span>
                             {option.label}
                           </span>
                           <span style={{ display: "flex", alignItems: "center", gap: SPACING.xs, flexShrink: 0 }}>
@@ -231,7 +249,7 @@ export default function AdditionalsModal({ item, isOpen, onClose, onConfirm, cat
                                   type="button"
                                   role="checkbox"
                                   aria-checked={subActive}
-                                  onClick={() => setSelection((current) => toggleModifierSubOption(current, group.key, sub.key))}
+                                  onClick={() => setSelection((current) => toggleModifierSubOption(current, group.key, sub.key, group.multi ? option.key : undefined))}
                                   style={{
                                     width: "100%", minHeight: 44, padding: `${SPACING.xs}px ${SPACING.sm}px`,
                                     textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between",

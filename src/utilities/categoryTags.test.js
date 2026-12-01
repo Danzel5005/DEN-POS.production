@@ -181,6 +181,37 @@ describe("categoryTags: modifiers", () => {
     expect(snapshot.groups[0].subOptions).toEqual([{ key: "less_ice", label: "Less Ice", price: 1000 }]);
   });
 
+  it("normalizes multi selection and snapshots all selected options in config order", () => {
+    const config = normalizeConfig({
+      modifiers: {
+        minuman: [{
+          key: "topping",
+          label: "Topping",
+          multi: true,
+          options: [
+            { key: "cream", label: "Cream", price: 2000, subOptions: [{ key: "extra", label: "Extra", price: 500 }] },
+            { key: "jelly", label: "Jelly", price: 1000, subOptions: [{ key: "extra", label: "Extra", price: 300 }] },
+          ],
+        }],
+      },
+    });
+    expect(config.modifiers.minuman[0].multi).toBe(true);
+
+    const snapshot = buildSnapshot({
+      config,
+      tag: { key: "minuman" },
+      selection: {
+        topping: ["jelly", "cream"],
+        "topping.cream.sub": ["extra"],
+        "topping.jelly.sub": ["extra"],
+      },
+    });
+    expect(snapshot.totalAdjustment).toBe(3800);
+    expect(snapshot.groups.map((group) => group.optionKey)).toEqual(["cream", "jelly"]);
+    expect(snapshot.groups[0].subOptions.map((sub) => sub.key)).toEqual(["extra"]);
+    expect(snapshot.groups[1].subOptions.map((sub) => sub.key)).toEqual(["extra"]);
+  });
+
   it("normalizes recipe effects idempotently and freezes effects in snapshots", () => {
     const config = normalizeConfig({
       modifiers: {
@@ -281,6 +312,21 @@ describe("categoryTags: canonical selection key", () => {
     expect(toggleModifierOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "hot")).toEqual({});
     expect(toggleModifierOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "cold"))
       .toEqual({ g: "cold" });
+  });
+
+  it("toggles multiple options independently and clears only a deselected option's sub-options", () => {
+    const selection = { g: ["hot", "cold"], "g.hot.sub": ["less_sugar"], "g.cold.sub": ["extra_ice"] };
+    expect(toggleModifierOption(selection, "g", "hot", true))
+      .toEqual({ g: ["cold"], "g.cold.sub": ["extra_ice"] });
+    expect(toggleModifierOption({ g: ["hot"] }, "g", "cold", true))
+      .toEqual({ g: ["hot", "cold"] });
+    expect(toggleModifierOption({ g: ["hot"] }, "g", "hot", true)).toEqual({});
+  });
+
+  it("keeps sub-option selections separate for each multi-selected option", () => {
+    const first = toggleModifierSubOption({}, "g", "extra", "hot");
+    const both = toggleModifierSubOption(first, "g", "extra", "cold");
+    expect(both).toEqual({ "g.hot.sub": ["extra"], "g.cold.sub": ["extra"] });
   });
 
   it("toggles sub-options independently and removes an empty sub-selection", () => {

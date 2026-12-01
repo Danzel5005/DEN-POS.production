@@ -275,10 +275,16 @@ export default function ModifierEditor({ settingsH, advancedData }) {
             <button onClick={() => moveGroup(gi, 1)} style={ghost} title="Turun">↓</button>
             <button onClick={() => removeGroup(gi)} style={btn(COLOR_PALETTE.dangerLight, COLOR_PALETTE.danger)}>Hapus</button>
           </div>
-          <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:TYPOGRAPHY.label.fontSize, color:"#666", marginBottom:8 }}>
-            <input type="checkbox" checked={group.required !== false} onChange={(e) => updateGroup(gi, { required:e.target.checked })} />
-            Wajib dipilih
-          </label>
+          <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"4px 14px", marginBottom:8 }}>
+            <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:TYPOGRAPHY.label.fontSize, color:"#666" }}>
+              <input type="checkbox" checked={group.required !== false} onChange={(e) => updateGroup(gi, { required:e.target.checked })} />
+              Wajib dipilih
+            </label>
+            <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:TYPOGRAPHY.label.fontSize, color:"#666" }}>
+              <input type="checkbox" checked={group.multi === true} onChange={(e) => updateGroup(gi, { multi:e.target.checked })} />
+              Multi Opsi
+            </label>
+          </div>
 
           {group.options.map((option, oi) => (
             <div key={option.key} style={{ background:W, border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"8px 10px", marginBottom:6 }}>
