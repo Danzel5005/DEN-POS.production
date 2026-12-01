@@ -12,7 +12,7 @@ const envelope = (stores = {}, extra = {}) => ({
 
 describe("BACKUP_KEYS", () => {
   it("covers every persisted store, termasuk data fitur lanjutan", () => {
-    expect(BACKUP_KEYS).toEqual(["menu", "categories", "settings", "users", "customers", "qris", "bills", "shifts", "transactions", "logo", "resep", "bahanBaku", "supplier", "loyaltyTiers"]);
+    expect(BACKUP_KEYS).toEqual(["menu", "categories", "settings", "users", "customers", "qris", "bills", "shifts", "transactions", "logo", "resep", "bahanBaku", "supplier", "loyaltyTiers", "activityLog"]);
   });
 });
 
@@ -118,6 +118,13 @@ describe("validateBackup", () => {
     expect(r.ok).toBe(true);
     expect(r.empty).toBe(false);
     expect(r.total).toBe(1);
+  });
+
+  it("counts activity log entries as an array store", () => {
+    const r = validateBackup(envelope({ activityLog: [{ action: "sales_report_export" }] }));
+    expect(r.ok).toBe(true);
+    expect(r.counts.activityLog).toBe(1);
+    expect(r.data.activityLog).toHaveLength(1);
   });
 });
 

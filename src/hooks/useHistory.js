@@ -31,6 +31,7 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
       thn: String(date.getFullYear())
     };
     const dateStr = `${d.tgl}${d.blnNum}${d.thn.slice(-2)}`;
+<<<<<<< HEAD
     // Tanggal kalender untuk query backend (YYYY-MM-DD), sumber: `getNow()`.
     const yyyymmdd = getNow
       ? `${d.thn}-${d.blnNum}-${d.tgl}`
@@ -43,6 +44,10 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
       console.error("[useHistory] generateTrxId count error:", err);
     }
     return `TRX-${dateStr}${total + 1}`;
+=======
+    // The final sequence is allocated against stored IDs during payment.
+    return `TRX-${dateStr}1`;
+>>>>>>> tags-for-foods
   }, [getNow]);
 
   // ── Core: Load filtered & paginated transactions from backend
@@ -216,6 +221,42 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     });
   }, [refresh, addUndo, authH, toast_, applyBahanUsage]);
 
+  // ── Tempat sampah (Pengaturan → Tempat Sampah) ────────────────────────────
+  // Transaksi yang dihapus disimpan 30 hari di main process. Restore memasukkan
+  // kembali ke riwayat lewat INSERT tunggal (bukan restoreTrx) dan menahan stok
+  // lagi bila stok sempat dikembalikan saat dihapus.
+  const restoreTrashTrx = useCallback(async (id, { applyStockView } = {}) => {
+    if (!isAdmin(authH?.currentUser)) {
+      toast_("Hanya admin yang dapat memulihkan transaksi", "err");
+      return false;
+    }
+    const res = await api.restoreTrash(id);
+    if (!res?.ok) {
+      toast_(res?.error || "Gagal memulihkan transaksi", "err");
+      return false;
+    }
+    const applied = res.applied || {};
+    if (Object.keys(applied).length && applyStockView) applyStockView(applied);
+    if (res.restored && res.stockRestored && applyBahanUsage) applyBahanUsage(res.trx?.items || [], -1);
+    if (res.restored) refresh();
+    toast_(res.trx && res.trx.id !== id ? `Transaksi dipulihkan sebagai ${res.trx.id}` : "Transaksi dipulihkan", "ok");
+    return true;
+  }, [refresh, authH, toast_, applyBahanUsage]);
+
+  const purgeTrashTrx = useCallback(async (id) => {
+    if (!isAdmin(authH?.currentUser)) {
+      toast_("Hanya admin yang dapat menghapus transaksi", "err");
+      return false;
+    }
+    const res = await api.deleteTrash(id);
+    if (!res?.ok) {
+      toast_(res?.error || "Gagal menghapus transaksi", "err");
+      return false;
+    }
+    toast_("Transaksi dihapus permanen", "ok");
+    return true;
+  }, [authH, toast_]);
+
   // CSV timestamp
   const at = useCallback(() => {
     const t = getNow();
@@ -226,8 +267,16 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
   const doCSV = useCallback(async (filename, content) => {
     const t = getNow();
     const fn = `${filename}_${t.tgl}-${t.blnNum}-${t.thn}.csv`;
-    const res = await api.saveCSV({ filename: fn, content });
-    if (res?.ok) toast_(`${filename} disimpan`, "ok"); else toast_("Dibatalkan", "err");
+    try {
+      const res = await api.saveCSV({ filename: fn, content });
+      const path = res?.path || res?.filePath;
+      if (res?.ok) toast_(path ? `${filename} disimpan: ${path}` : `${filename} disimpan`, "ok", path ? 8000 : 3000);
+      else toast_(res?.error || "Unduhan CSV dibatalkan", "err");
+      return !!res?.ok;
+    } catch (error) {
+      toast_(error?.message || "Gagal menyimpan CSV", "err");
+      return false;
+    }
   }, [getNow, toast_]);
 
   // Load all for export (fetch all pages)
@@ -254,7 +303,7 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     }
   }, [fFrom, fTo, shiftIdFilter, sortOrder]);
 
-  const loadAllForReport = useCallback(async (shiftId) => {
+  const loadAllForReport = useCallback(async (shiftId, { throwOnError = false } = {}) => {
     try {
       const pageSizeForReport = 10000;
       const transactions = [];
@@ -275,6 +324,7 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
       return transactions;
     } catch (err) {
       console.error("[useHistory] loadAllForReport error:", err);
+      if (throwOnError) throw err;
       return [];
     }
   }, [sortOrder]);
@@ -315,6 +365,8 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     appendHistory,
     deleteTrx,
     clearAllTrx,
+    restoreTrashTrx,
+    purgeTrashTrx,
     at,
     doCSV,
     loadAllForExport,

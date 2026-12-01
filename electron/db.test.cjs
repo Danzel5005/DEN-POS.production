@@ -25,7 +25,7 @@ const SHIFT_EXPR = String.raw`json_extract\(data, '\$\.shiftId'\)`;
 const NUM = /^-?\d+(\.\d+)?$/;
 
 class FakeDatabase {
-  constructor() { this.tables = { transactions: [], shifts: [] }; this.closed = false; this.nextRowid = 1; }
+  constructor() { this.tables = { transactions: [], shifts: [], activity_log: [] }; this.closed = false; this.nextRowid = 1; }
   pragma() { return "wal"; }
   exec(sql) {
     for (const stmt of String(sql).split(";").map((s) => s.trim()).filter(Boolean)) {
@@ -45,8 +45,13 @@ class FakeDatabase {
   _value(row, expr) {
     const e = expr.trim();
     if (e === "id") return row.id;
+    if (e === "event_id") return row.event_id;
+    if (e === "status") return row.status;
     if (e === "data") return row.data;
     if (e === "created_at") return row.created_at;
+    if (e === "synced_at") return row.synced_at;
+    if (e === "deleted_at") return row.deleted_at;
+    if (e === "stock_restored") return row.stock_restored;
     if (e === "menu_id") return row.menu_id;
     if (e === "kategori") return row.kategori;
     if (e === "stok") return row.stok;
@@ -81,8 +86,9 @@ class FakeDatabase {
         const av = a.created_at.slice(0, 10); const bv = b.created_at.slice(0, 10);
         return av === bv ? 0 : (av < bv ? -1 : 1);
       }
-      const av = lower === "id" ? a.id : a.created_at;
-      const bv = lower === "id" ? b.id : b.created_at;
+      const field = lower.includes("ts") ? "ts" : lower === "id" ? "id" : lower === "deleted_at" ? "deleted_at" : a.created_at !== undefined ? "created_at" : "ts";
+      const av = a[field];
+      const bv = b[field];
       return av === bv ? 0 : (av < bv ? -1 : 1);
     });
     return desc ? sorted.reverse() : sorted;
@@ -99,6 +105,20 @@ class FakeDatabase {
       return v !== undefined && v !== null;
     }
 
+    // synced_at IS NULL / IS NOT NULL — untuk query pending cloud sync.
+    const syncedNull = /^synced_at\s+IS\s+(NOT\s+)?NULL$/i.exec(cond);
+    if (syncedNull) {
+      const isNullValue = row.synced_at === undefined || row.synced_at === null;
+      return syncedNull[1] ? !isNullValue : isNullValue;
+    }
+
+    const like = /^(.+?)\s+LIKE\s+\?$/i.exec(cond);
+    if (like) {
+      const value = this._value(row, like[1]);
+      const pattern = String(this._lastParams?.[this._popped++] ?? "");
+      return pattern.endsWith("%") && String(value).startsWith(pattern.slice(0, -1));
+    }
+
     const cmp = /^(.+?)\s*(>=|<=|!=|=)\s*(\?|\d+|'[^']*')$/i.exec(cond);
     if (cmp) {
       const left = this._value(row, cmp[1]);
@@ -109,10 +129,26 @@ class FakeDatabase {
       if (op === ">=") return String(left) >= String(right);
       if (op === "<=") return String(left) <= String(right);
     }
+
+    // Kondisi gabungan "A = ? AND B IS NULL" (dipakai penanda synced_at).
+    const andParts = cond.split(/\s+AND\s+/i);
+    if (andParts.length > 1) {
+      return andParts.every((part) => this._where(row, `WHERE ${part}`));
+    }
     throw new Error(`FakeDatabase._where belum mendukung kondisi: ${cond}`);
   }
 
   _all(sql, params) {
+    // PRAGMA table_info(<table>) — dipakai db.cjs ensureColumn untuk migrasi.
+    const pragma = /^PRAGMA\s+table_info\((\w+)\)$/i.exec(sql);
+    if (pragma) {
+      const table = pragma[1];
+      // FakeDatabase hanya memodelkan kolom yang benar-benar dipakai db.cjs.
+      const base = table === "transactions"
+        ? ["id", "data", "created_at", "synced_at"]
+        : ["id", "data", "created_at"];
+      return base.map((name, cid) => ({ cid, name }));
+    }
     const table = /FROM\s+(\w+)/i.exec(sql)?.[1];
     if (!table) throw new Error(`FakeDatabase: tidak menemukan tabel di: ${sql}`);
     this._lastParams = params;
@@ -155,11 +191,19 @@ class FakeDatabase {
       const wants = (expr) => new RegExp(`(^|,\\s*)${expr}(\\s*(as\\s+\\w+)?)?\\s*(,|$)`).test(select);
       const projection = {};
       if (wants("id")) projection.id = (row) => row.id;
+      if (wants("event_id")) projection.event_id = (row) => row.event_id;
+      if (wants("status")) projection.status = (row) => row.status;
       if (wants("menu_id")) projection.menu_id = (row) => row.menu_id;
       if (wants("kategori")) projection.kategori = (row) => row.kategori;
       if (wants("stok")) projection.stok = (row) => row.stok;
       if (wants("data")) projection.data = (row) => row.data;
+      if (wants("ts")) projection.ts = (row) => row.ts;
+      if (wants("actor")) projection.actor = (row) => row.actor;
+      if (wants("action")) projection.action = (row) => row.action;
+      if (wants("detail")) projection.detail = (row) => row.detail;
       if (wants("created_at")) projection.created_at = (row) => row.created_at;
+      if (wants("deleted_at")) projection.deleted_at = (row) => row.deleted_at;
+      if (wants("stock_restored")) projection.stock_restored = (row) => row.stock_restored;
       // COUNT(*) as total / as count — dipakai trx-load-filtered.
       if (/^COUNT\(\*\) as (total|count)$/i.test(select.trim())) {
         const alias = /\bas\s+(total|count)$/i.exec(select.trim())[1];
@@ -210,21 +254,40 @@ class FakeDatabase {
   }
 
   _run(sql, params) {
-    const insert = /^INSERT (OR IGNORE )?INTO\s+(\w+)\s*\((.*?)\)\s*VALUES\s*\((.*?)\)$/i.exec(sql);
+    const remoteInsert = /^INSERT (OR IGNORE )?INTO\s+remote_restock_events\s*\(/i.exec(sql);
+    if (remoteInsert) {
+      const tableRows = this.tables.remote_restock_events || (this.tables.remote_restock_events = []);
+      const existing = tableRows.some((row) => row.event_id === params[0]);
+      if (existing && remoteInsert[1]) return { changes: 0 };
+      if (existing) throw new Error("UNIQUE constraint failed");
+      const itemType = /'ingredient'/i.test(sql) ? "ingredient" : "menu";
+      const status = /'claimed'/i.test(sql) ? "claimed" : /'rejected'/i.test(sql) ? "rejected" : "applied";
+      tableRows.push({ event_id: params[0], item_type: itemType, item_id: params[1], item_name: params[2], qty: params[3], status, created_at: new Date().toISOString() });
+      return { changes: 1 };
+    }
+    const insert = /^INSERT (OR IGNORE |OR REPLACE )?INTO\s+(\w+)\s*\((.*?)\)\s*VALUES\s*\((.*?)\)$/i.exec(sql);
     if (insert) {
-      const [, ignore, table, colsRaw, valsRaw] = insert;
+      const [, mode, table, colsRaw] = insert;
+      const ignore = mode === "OR IGNORE ";
+      const replace = mode === "OR REPLACE ";
       const cols = colsRaw.split(",").map((c) => c.trim());
       const rows = this.tables[table] || (this.tables[table] = []);
       const row = { rowid: this.nextRowid++, created_at: new Date().toISOString() };
       cols.forEach((col, i) => { row[col] = params[i]; });
-      if (ignore && cols.includes("id") && rows.some((r) => r.id === row.id)) return { changes: 0 };
-      if (cols.includes("id") && rows.some((r) => r.id === row.id)) {
+      if (table === "activity_log" && row.id === undefined) row.id = row.rowid;
+      const uniqueColumn = cols.includes("id") ? "id" : cols.includes("event_id") ? "event_id" : null;
+      if (replace && uniqueColumn) {
+        const idx = rows.findIndex((r) => r[uniqueColumn] === row[uniqueColumn]);
+        if (idx >= 0) { rows[idx] = row; return { changes: 1 }; }
+      }
+      if (ignore && uniqueColumn && rows.some((r) => r[uniqueColumn] === row[uniqueColumn])) return { changes: 0 };
+      if (uniqueColumn && rows.some((r) => r[uniqueColumn] === row[uniqueColumn])) {
         const err = new Error("UNIQUE constraint failed");
         err.code = "SQLITE_CONSTRAINT_PRIMARYKEY";
         throw err;
       }
       rows.push(row);
-      return { changes: 1 };
+      return { changes: 1, lastInsertRowid: row.id ?? row.rowid };
     }
 
     const update = /^UPDATE\s+(\w+)\s+SET\s+data\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
@@ -233,6 +296,24 @@ class FakeDatabase {
       const target = rows.find((r) => r.id === params[1]);
       if (!target) return { changes: 0 };
       target.data = params[0];
+      return { changes: 1 };
+    }
+
+    const completeRestock = /^UPDATE\s+remote_restock_events\s+SET\s+status\s*=\s*'applied'\s+WHERE\s+event_id\s*=\s*\?\s+AND\s+item_type\s*=\s*'ingredient'\s+AND\s+status\s*=\s*'claimed'$/i.exec(sql);
+    if (completeRestock) {
+      const target = (this.tables.remote_restock_events || []).find((row) => row.event_id === params[0] && row.item_type === "ingredient" && row.status === "claimed");
+      if (!target) return { changes: 0 };
+      target.status = "applied";
+      return { changes: 1 };
+    }
+
+    // UPDATE transactions SET synced_at = ? WHERE id = ? AND synced_at IS NULL
+    const updSynced = /^UPDATE\s+(\w+)\s+SET\s+synced_at\s*=\s*\?\s+WHERE\s+id\s*=\s*\?\s+AND\s+synced_at\s+IS\s+NULL$/i.exec(sql);
+    if (updSynced) {
+      const rows = this.tables[updSynced[1]] || [];
+      const target = rows.find((r) => String(r.id) === String(params[1]) && (r.synced_at === undefined || r.synced_at === null));
+      if (!target) return { changes: 0 };
+      target.synced_at = params[0];
       return { changes: 1 };
     }
 
@@ -284,6 +365,14 @@ class FakeDatabase {
       const before = rows.length;
       this.tables[delMenu[1]] = rows.filter((r) => String(r.menu_id) !== String(params[0]));
       return { changes: before - this.tables[delMenu[1]].length };
+    }
+    // Purge tempat sampah: DELETE FROM trx_deleted WHERE deleted_at < ?
+    const delExpired = /^DELETE\s+FROM\s+(\w+)\s+WHERE\s+deleted_at\s*<\s*\?$/i.exec(sql);
+    if (delExpired) {
+      const rows = this.tables[delExpired[1]] || [];
+      const before = rows.length;
+      this.tables[delExpired[1]] = rows.filter((r) => String(r.deleted_at) >= String(params[0]));
+      return { changes: before - this.tables[delExpired[1]].length };
     }
 
     throw new Error(`FakeDatabase: statement tidak didukung: ${sql}`);
@@ -375,6 +464,7 @@ describe("db.cjs: initDB & registerHandlers", () => {
     expect(services.svc.initDB()).toBe(true);
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
+<<<<<<< HEAD
       "apply-stock", "customer-totals",
       "device-assign", "device-remove", "device-revoke", "device-upsert", "devices-list",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
@@ -382,6 +472,16 @@ describe("db.cjs: initDB & registerHandlers", () => {
       "stock-in", "stock-movements", "stock-opname", "stock-set",
       "trx-clear", "trx-count-for-day", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-load", "trx-load-filtered", "trx-restore", "trx-restore-cleared",
+=======
+      "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
+      "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
+      "process-payment", "shifts-load", "shifts-save",
+      "stock-in", "stock-movements", "stock-opname", "stock-set",
+      "trash-delete", "trash-load", "trash-restore",
+      "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
+      "trx-list-unsynced",
+      "trx-load", "trx-load-filtered", "trx-mark-synced", "trx-restore", "trx-restore-cleared",
+>>>>>>> tags-for-foods
       "trx-restore-preview",
       "trx-save", "trx-settle", "trx-void",
     ]);
@@ -403,6 +503,19 @@ describe("db.cjs: CRUD transaksi (jalur SQLite)", () => {
   });
 
   const call = (name, ...args) => services.registry[name](null, ...args);
+
+  it("mencatat action yang diizinkan dan hanya menampilkan 200 catatan terbaru", () => {
+    const first = call("activity-log-append", { actor: "admin", action: "sales_report_export", detail: { filename: "Sales.csv" } });
+    expect(first.ok).toBe(true);
+    expect(call("activity-log-list", 200).entries[0]).toMatchObject({
+      actor: "admin", action: "sales_report_export", detail: { filename: "Sales.csv" },
+    });
+    expect(call("activity-log-append", { actor: "admin", action: "delete_everything", detail: {} }).ok).toBe(false);
+    for (let i = 0; i < 205; i += 1) {
+      call("activity-log-append", { actor: "kasir", action: "cash_drawer_manual_open", detail: { attempt: i } });
+    }
+    expect(call("activity-log-list", 500).entries).toHaveLength(200);
+  });
 
   it("trx-save lalu trx-load mengembalikan transaksi utuh", () => {
     expect(call("trx-save", { id: "t1", total: 25000, shiftId: "s1" })).toEqual({ ok: true });
@@ -625,6 +738,120 @@ describe("db.cjs: undo hapus transaksi tidak menghapus data lain", () => {
   });
 });
 
+describe("db.cjs: tempat sampah transaksi (30 hari)", () => {
+  beforeEach(() => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+  });
+  const call = (name, ...args) => services.registry[name](null, ...args);
+  const trashTable = () => FakeBetterSqlite3.instances.at(-1).tables.trx_deleted || [];
+
+  it("trx-delete menaruh transaksi di tempat sampah dengan masa simpan 30 hari", () => {
+    call("trx-save", { id: "a", total: 5000 });
+    call("trx-delete", "a");
+    const { ok, items } = call("trash-load");
+    expect(ok).toBe(true);
+    expect(items).toHaveLength(1);
+    expect(items[0].trx).toEqual({ id: "a", total: 5000 });
+    const days = (new Date(items[0].expiresAt) - new Date(items[0].deletedAt)) / 86400000;
+    expect(Math.round(days)).toBe(30);
+  });
+
+  it("trx-clear menaruh SEMUA transaksi di tempat sampah", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-save", { id: "b", total: 2 });
+    call("trx-clear");
+    expect(call("trash-load").items.map((i) => i.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("trash-restore mengembalikan transaksi ke riwayat dan mengosongkan tempat sampah", () => {
+    call("trx-save", { id: "a", total: 5000 });
+    call("trx-delete", "a");
+    const res = call("trash-restore", "a");
+    expect(res).toMatchObject({ ok: true, restored: true });
+    expect(call("trx-load").map((t) => t.id)).toEqual(["a"]);
+    expect(call("trash-load").items).toEqual([]);
+  });
+
+  it("trash-restore mengganti nomor yang sudah dipakai transaksi baru (+100)", () => {
+    call("trx-save", { id: "TRX-2611261", total: 1 });
+    call("trx-delete", "TRX-2611261");
+    // Transaksi baru memakai ulang nomor yang baru saja dihapus.
+    call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
+    expect(call("trx-load").map((t) => t.id)).toEqual(["TRX-2611261"]);
+
+    const res = call("trash-restore", "TRX-2611261");
+
+    expect(res).toMatchObject({ ok: true, restored: true });
+    expect(res.trx.id).toBe("TRX-261126101");
+    expect(call("trx-load").map((t) => t.id).sort()).toEqual(["TRX-2611261", "TRX-261126101"]);
+    expect(call("trash-load").items).toEqual([]);
+  });
+
+  it("trash-restore menaikkan lompatan ke +1000 bila +100 juga bentrok", () => {
+    call("trx-save", { id: "TRX-2611261", total: 1 });
+    call("trx-delete", "TRX-2611261");
+    call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
+    call("trx-save", { id: "TRX-261126101", total: 3 });
+
+    const res = call("trash-restore", "TRX-2611261");
+
+    expect(res.trx.id).toBe("TRX-2611261001");
+    expect(call("trx-load").map((t) => t.id).sort()).toEqual(["TRX-2611261", "TRX-2611261001", "TRX-261126101"]);
+  });
+
+  it("trash-restore memakai id lama bila belum bentrok", () => {
+    call("trx-save", { id: "TRX-2611261", kdsSourceRef: "TRX-2611261" });
+    call("trx-delete", "TRX-2611261");
+    const res = call("trash-restore", "TRX-2611261");
+    expect(res.trx).toMatchObject({ id: "TRX-2611261", kdsSourceRef: "TRX-2611261" });
+  });
+
+  it("undo 9 detik (trx-save) mengeluarkan transaksi dari tempat sampah", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-delete", "a");
+    call("trx-save", { id: "a", total: 1 }); // undo 9 detik sempat mengembalikan
+    expect(call("trx-load")).toHaveLength(1);
+    expect(call("trash-load").items).toEqual([]);
+    expect(call("trash-restore", "a")).toMatchObject({ ok: false });
+  });
+
+  it("trash-restore menahan stok lagi bila stok dikembalikan saat dihapus", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 3 }]);
+    call("trx-save", { id: "d1", items: [{ id: "m1", qty: 2 }] });
+    call("trx-delete", "d1", { restoreStock: true }); // 3 -> 5
+    expect(call("menu-load")[0].stok).toBe(5);
+    const res = call("trash-restore", "d1");
+    expect(res.applied).toEqual({ m1: 3 });
+    expect(call("menu-load")[0].stok).toBe(3);
+  });
+
+  it("trash-restore TIDAK menyentuh stok bila stok tidak dikembalikan saat dihapus", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 3 }]);
+    call("trx-save", { id: "d2", items: [{ id: "m1", qty: 2 }] });
+    call("trx-delete", "d2");
+    expect(call("trash-restore", "d2").applied).toEqual({});
+    expect(call("menu-load")[0].stok).toBe(3);
+  });
+
+  it("trash-delete menghapus permanen tanpa menyentuh riwayat", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-save", { id: "b", total: 2 });
+    call("trx-delete", "a");
+    expect(call("trash-delete", "a")).toEqual({ ok: true });
+    expect(call("trash-load").items).toEqual([]);
+    expect(call("trx-load").map((t) => t.id)).toEqual(["b"]);
+  });
+
+  it("trash-load membuang baris yang lebih tua dari 30 hari", () => {
+    call("trx-save", { id: "lama", total: 1 });
+    call("trx-delete", "lama");
+    const table = trashTable();
+    table[0].deleted_at = new Date(Date.now() - 31 * 86400000).toISOString();
+    expect(call("trash-load").items).toEqual([]);
+  });
+});
+
 describe("db.cjs: shifts", () => {
   beforeEach(() => {
     services.svc.initDB();
@@ -758,6 +985,54 @@ describe("db.cjs: process-payment", () => {
     expect(JSON.parse(fs.readFileSync(files.trx, "utf-8")).map((t) => t.id)).toEqual(["p2"]);
     expect(JSON.parse(fs.readFileSync(files.bills, "utf-8")).map((b) => b.id)).toEqual(["bill-9"]);
   });
+
+  it("alokasi ID mengabaikan created_at transaksi hasil migrasi", () => {
+    const restored = { id: "TRX-0101991", timestamp: "1998-12-31T17:00:00.000Z", total: 10 };
+    fs.writeFileSync(files.trx, JSON.stringify([restored]), "utf-8");
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    services.svc.migrateJSONToSQLite();
+    const migratedRow = FakeBetterSqlite3.instances.at(-1).tables.transactions.find((row) => row.id === restored.id);
+    migratedRow.created_at = "1999-01-02 00:00:00";
+    expect(migratedRow.created_at.slice(0, 10)).not.toBe("1999-01-01");
+
+    const res = call("process-payment", {
+      trx: { ...restored, id: "TRX-0101991", kdsSourceRef: "TRX-0101991" },
+    });
+
+    expect(res.trx.id).toBe("TRX-0101992");
+    expect(res.trx.kdsSourceRef).toBe("TRX-0101992");
+  });
+
+  it("checkout memakai suffix tertinggi setelah transaksi tengah dihapus", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    call("trx-save", { id: "TRX-0201261" });
+    call("trx-save", { id: "TRX-0201262" });
+    call("trx-save", { id: "TRX-0201263" });
+    call("trx-delete", "TRX-0201262");
+
+    const res = call("process-payment", { trx: { id: "TRX-0201263" } });
+
+    expect(res.trx.id).toBe("TRX-0201264");
+  });
+
+  it("checkout tidak bentrok dengan transaksi pukul 00:00 WIB", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    call("trx-save", {
+      id: "TRX-2401261",
+      timestamp: "2026-01-23T17:00:00.000Z",
+    });
+    // 17:00 UTC is 00:00 WIB; SQLite's UTC date is still the previous day.
+    FakeBetterSqlite3.instances.at(-1).tables.transactions[0].created_at = "2026-01-23 17:00:00";
+
+    const res = call("process-payment", {
+      trx: { id: "TRX-2401261", timestamp: "2026-01-24T05:00:00.000Z" },
+    });
+
+    expect(res.trx.id).toBe("TRX-2401262");
+  });
 });
 
 describe("db.cjs: migrateJSONToSQLite", () => {
@@ -877,6 +1152,23 @@ describe("db.cjs: Langkah 6 — stok masuk, opname, mutasi", () => {
     expect(mv[0]).toMatchObject({ type: "sale", delta: -3, stok_after: 7, ref: "trx-1", actor: "kasir" });
   });
 
+  it("remote menu restock idempotent: event yang sama menambah stok dan mutasi sekali", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 5 }]);
+    const event = { id: "evt-1", item_id: "m1", item_name: "Kopi", qty: 4 };
+    expect(services.svc.applyRemoteMenuRestock(event)).toMatchObject({ ok: true, stockAfter: 9 });
+    expect(services.svc.applyRemoteMenuRestock(event)).toMatchObject({ ok: true, duplicate: true, stockAfter: 9 });
+    expect(stokOf("m1")).toBe(9);
+    expect(movements({ productId: "m1" })).toHaveLength(1);
+  });
+
+  it("ingredient restock claim tidak bisa diproses dua kali dan baru complete sekali", () => {
+    const event = { id: "evt-bahan-1", item_id: "b1", item_name: "Beras", qty: 10 };
+    expect(services.svc.claimIngredientRestock(event)).toMatchObject({ ok: true, duplicate: false, status: "claimed" });
+    expect(services.svc.claimIngredientRestock(event)).toMatchObject({ ok: true, duplicate: true, status: "claimed" });
+    expect(services.svc.completeIngredientRestock(event.id)).toEqual({ ok: true });
+    expect(services.svc.completeIngredientRestock(event.id)).toEqual({ ok: false });
+  });
+
   it("INVARIANT: stok awal + Σdelta = stok akhir", () => {
     call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 10 }]);
     call("stock-in", { id: "m1", qty: 5 });                       // +5 -> 15
@@ -888,5 +1180,67 @@ describe("db.cjs: Langkah 6 — stok masuk, opname, mutasi", () => {
     const sum = movements({ productId: "m1" }).reduce((acc, m) => acc + Number(m.delta), 0);
     expect(sum).toBe(3); // 5 - 3 + 3 - 2
     expect(awal + sum).toBe(stokOf("m1")); // 10 + 3 === 13
+  });
+});
+
+describe("db.cjs: cloud sync bookkeeping (synced_at)", () => {
+  beforeEach(() => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+  });
+
+  const call = (name, ...args) => services.registry[name](null, ...args);
+
+  it("initDB menambah kolom synced_at (migrasi ringan)", () => {
+    // Kolom harus ada sejak awal: semua transaksi baru synced_at NULL.
+    call("trx-save", { id: "t1", total: 100 });
+    expect(call("trx-count-unsynced")).toBe(1);
+  });
+
+  it("transaksi baru dihitung sebagai belum terkirim", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-save", { id: "b", total: 2 });
+    expect(call("trx-count-unsynced")).toBe(2);
+  });
+
+  it("trx-list-unsynced mengembalikan payload & occurredAt", () => {
+    call("trx-save", { id: "a", total: 5, createdAt: "2026-01-01T10:00:00.000Z" });
+    const rows = call("trx-list-unsynced", {});
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe("a");
+    expect(rows[0].occurredAt).toBe("2026-01-01T10:00:00.000Z");
+    expect(rows[0].payload).toMatchObject({ id: "a", total: 5 });
+  });
+
+  it("trx-mark-synced menandai & mengurangi jumlah tertunda", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-save", { id: "b", total: 2 });
+    const res = call("trx-mark-synced", { ids: ["a"], syncedAt: "2026-01-01T11:00:00.000Z" });
+    expect(res).toEqual({ ok: true, updated: 1 });
+    expect(call("trx-count-unsynced")).toBe(1);
+    // Hanya "b" yang tersisa sebagai pending.
+    expect(call("trx-list-unsynced", {}).map((r) => r.id)).toEqual(["b"]);
+  });
+
+  it("trx-mark-synced idempoten (tidak menimpa waktu sync lama)", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-mark-synced", { ids: ["a"], syncedAt: "2026-01-01T11:00:00.000Z" });
+    const again = call("trx-mark-synced", { ids: ["a"], syncedAt: "2026-01-02T00:00:00.000Z" });
+    expect(again.updated).toBe(0); // sudah tersinkron -> tidak disentuh
+    expect(call("trx-count-unsynced")).toBe(0);
+  });
+
+  it("helper langsung (count/list/mark) konsisten dengan IPC", () => {
+    call("trx-save", { id: "x", total: 9 });
+    expect(services.svc.countUnsyncedTransactions()).toBe(1);
+    const list = services.svc.listUnsyncedTransactions();
+    expect(list.map((r) => r.id)).toEqual(["x"]);
+    services.svc.markTransactionsSynced(["x"], "2026-02-02T00:00:00.000Z");
+    expect(services.svc.countUnsyncedTransactions()).toBe(0);
+  });
+
+  it("trx-list-unsynced menghormati limit", () => {
+    for (let i = 0; i < 5; i += 1) call("trx-save", { id: `t${i}`, total: i });
+    expect(call("trx-list-unsynced", { limit: 2 })).toHaveLength(2);
   });
 });

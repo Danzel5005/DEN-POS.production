@@ -1,4 +1,13 @@
 import { calcPrice } from "./calculations.js";
+import { buildTagSections } from "./reportSections.js";
+import { hasRecipeEffects } from "./resepHpp.js";
+import {
+  formatPettyCashDate,
+  comparePettyCashShifts,
+  getExpenseTimestamp,
+  getPettyCashSummary,
+  getShiftDateKey,
+} from "./pettyCash.js";
 
 // Helper to get category label from key
 const getCategoryLabel = (catKey, categories = []) => {
@@ -55,60 +64,149 @@ function csvByDay(trxs, header, rowFn, at) {
   return sections.join("\n");
 }
 
-const TRX_HEADER = "No.Trx,Hari,Tanggal,Jam,Metode,Nama Item,Kategori,Qty,Harga Jual,Modal,Subtotal Jual,Subtotal Modal,Laba Item,Subtotal Trx,Total Trx,Bayar,Kembalian,Status,Alasan Void,Waktu Unduh";
-function trxRow(t, at, categories = [], paymentMethods = []) {
-  const {total}=calcPrice(t.subtotal);
+const TRX_HEADER = "No.Trx,Hari,Tanggal,Jam,Metode,Nama Item,Kategori,Qty,Harga Jual,Modal,Subtotal Jual,Subtotal Modal,Laba Item,Subtotal Trx,Hasil Bersih (Subtotal),Total Biaya Service,Total Biaya Pajak,Total Trx,Bayar,Kembalian,Status,Alasan Void,Waktu Unduh";
+function modalForItem(item, hppForItem = null) {
+  const manual = Number(item.modal) || 0;
+  if (manual > 0 || !hasRecipeEffects(item.modifierSnapshot) || !hppForItem) return manual;
+  return Number(hppForItem(item)?.hpp) || 0;
+}
+
+function trxRow(t, at, categories = [], paymentMethods = [], hppForItem = null) {
+  const total = Number(t.total ?? calcPrice(t.subtotal).total);
+  const netSubtotal = Number(t.subtotal || 0) - Number(t.discount || 0);
   const isVoid = t.status === "voided" || t.voided === true;
   const statusLabel = isVoid ? "VOID" : "LUNAS";
   const voidReason = isVoid ? (t.voidReason || "") : "";
   return t.items.map(item=>{
-    const subJ=item.harga*item.qty; const subM=(item.modal||0)*item.qty;
+    const modal = modalForItem(item, hppForItem);
+    const subJ=item.harga*item.qty; const subM=modal*item.qty;
     const metodeLabel = getPaymentMethodLabel(t.metodeBayar || "cash", paymentMethods, t.metodeBayarLabel);
     const catLabel = getCategoryLabel(item.kategori, categories);
-    return [t.id,t.hari,`${t.tgl} ${t.bln} ${t.thn}`,`${t.jam}:${t.mnt}:${t.dtk}`,metodeLabel,`"${item.nama}"`,catLabel,item.qty,item.harga,item.modal||0,subJ,subM,subJ-subM,t.subtotal,total,t.bayar||0,t.kembalian||0,statusLabel,voidReason,at].join(",");
+    return [t.id,t.hari,`${t.tgl} ${t.bln} ${t.thn}`,`${t.jam}:${t.mnt}:${t.dtk}`,metodeLabel,`"${item.nama}"`,catLabel,item.qty,item.harga,modal,subJ,subM,subJ-subM,t.subtotal,netSubtotal,t.service||0,t.pajak||0,total,t.bayar||0,t.kembalian||0,statusLabel,voidReason,at].join(",");
   });
 }
 
-const LAP_HEADER = "Hari,Tanggal,Jumlah Trx,Pendapatan Kotor (Rp),Total Bersih (Rp),Total Modal Item (Rp),Laba Kotor (Rp),Kas Awal (Rp),Total Pengeluaran (Rp),Kas Akhir (Rp),Laba Bersih (Rp),Keterangan,Waktu Unduh";
+const LAP_HEADER = "Hari,Tanggal,Jumlah Trx,Pendapatan Kotor (Rp),Total Bersih (Rp),Total Modal Item (Rp),Laba Kotor (Rp),Petty Cash Awal (Rp),Total Pengeluaran (Rp),Sisa Petty Cash (Rp),Laba Bersih (Rp),Keterangan,Waktu Unduh";
 function lapRow(t) { return [t]; } // placeholder, grouped below
 
 function csvLaporan(trxs, at, meta = {}) {
+  const modalOf = (item) => modalForItem(item, meta.hppForItem);
   const byDay={};
-  const openingCash = Number(meta.openingCash || 0);
-  const totalExpenses = Number(meta.totalExpenses || 0);
+  const shiftTotals = new Map((meta.shifts || []).map((shift) => [shift.id, shift]));
 
   trxs.forEach(t=>{
     const k=`${t.hari}||${t.tgl} ${t.bln} ${t.thn}`;
-    if(!byDay[k]) byDay[k]={hari:t.hari,tgl:`${t.tgl} ${t.bln} ${t.thn}`,trx:0,pendapatan:0,modal:0};
+    if(!byDay[k]) byDay[k]={hari:t.hari,tgl:`${t.tgl} ${t.bln} ${t.thn}`,trx:0,pendapatan:0,modal:0,shifts:new Set()};
     byDay[k].trx++;
-    byDay[k].pendapatan+=t.total;
-    t.items.forEach(i=>{byDay[k].modal+=(i.modal||0)*i.qty;});
+    byDay[k].pendapatan+=Number(t.total)||0;
+    if (t.shiftId != null) byDay[k].shifts.add(t.shiftId);
+    t.items.forEach(i=>{byDay[k].modal+=modalOf(i)*i.qty;});
   });
 
   const rows=Object.values(byDay).map(d=>{
     const totalRevenue = d.pendapatan;
     const grossProfit = totalRevenue - d.modal;
-    const cashFinal = openingCash + grossProfit - totalExpenses;
-    const ket = d.modal === 0 ? "Modal belum diinput" : cashFinal >= 0 ? "LABA" : "RUGI";
+    const shifts = [...d.shifts].map((id) => shiftTotals.get(id)).filter(Boolean).sort(comparePettyCashShifts);
+    const summaries = shifts.map(getPettyCashSummary);
+    const openingCash = summaries.reduce((sum, summary) => sum + summary.openingCash, 0);
+    const totalExpenses = summaries.reduce((sum, summary) => sum + summary.totalExpenses, 0);
+    const cashFinal = summaries.length
+      ? summaries[summaries.length - 1].remaining
+      : openingCash - totalExpenses;
+    const ket = d.modal === 0 ? "Modal belum diinput" : grossProfit - totalExpenses >= 0 ? "LABA" : "RUGI";
     return [d.hari,d.tgl,d.trx,d.pendapatan,totalRevenue,d.modal,grossProfit,openingCash,totalExpenses,cashFinal,grossProfit-totalExpenses,ket,at].join(",");
   });
 
   const tot={trx:0,pend:0,mod:0};
-  trxs.forEach(t=>{tot.trx++;tot.pend+=t.total;t.items.forEach(i=>{tot.mod+=(i.modal||0)*i.qty;});});
+  trxs.forEach(t=>{tot.trx++;tot.pend+=Number(t.total)||0;t.items.forEach(i=>{tot.mod+=modalOf(i)*(Number(i.qty)||0);});});
+  const allShifts = [...new Set(trxs.map((t) => t.shiftId).filter((id) => id != null))].map((id) => shiftTotals.get(id)).filter(Boolean).sort(comparePettyCashShifts);
+  const allSummaries = allShifts.map(getPettyCashSummary);
+  const openingCash = allSummaries.length ? allSummaries.reduce((sum, summary) => sum + summary.openingCash, 0) : Number(meta.openingCash) || 0;
+  const totalExpenses = allSummaries.length ? allSummaries.reduce((sum, summary) => sum + summary.totalExpenses, 0) : Number(meta.totalExpenses) || 0;
   const totGross = tot.pend;
   const totGrossProfit = totGross - tot.mod;
-  const totCashFinal = openingCash + totGrossProfit - totalExpenses;
+  const totCashFinal = allSummaries.length
+    ? allSummaries[allSummaries.length - 1].remaining
+    : openingCash - totalExpenses;
   const totNetProfit = totGrossProfit - totalExpenses;
   rows.push(["TOTAL","",tot.trx,tot.pend,totGross,tot.mod,totGrossProfit,openingCash,totalExpenses,totCashFinal,totNetProfit,tot.mod===0?"Modal belum diinput":totCashFinal>=0?"LABA":"RUGI",at].join(","));
   return [LAP_HEADER,...rows].join("\n");
 }
 
-function csvSalesRate(trxs, menuList, at) {
+const PETTY_CASH_HEADER = "Tanggal,Shift,Waktu,Jenis,Keterangan,Jumlah (Rp),Sisa Petty Cash (Rp)";
+
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^\s*[=+@-]\S/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function csvPettyCashReport(shifts = [], dateRange = {}) {
+  const from = String(dateRange?.from || "");
+  const to = String(dateRange?.to || "");
+  const selectedShifts = (Array.isArray(shifts) ? shifts : [])
+    .filter((shift) => {
+      const dateKey = getShiftDateKey(shift);
+      return (!from || (dateKey && dateKey >= from)) && (!to || (dateKey && dateKey <= to));
+    })
+    .sort(comparePettyCashShifts);
+  const rows = [PETTY_CASH_HEADER];
+
+  for (const shift of selectedShifts) {
+    const summary = getPettyCashSummary(shift);
+    const shiftDate = getShiftDateKey(shift);
+    const startedAt = shift?.startTime ? new Date(shift.startTime) : null;
+    const openingTime = shift?.startJam || (
+      startedAt && !Number.isNaN(startedAt.getTime())
+        ? startedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        : "-"
+    );
+    const shiftLabel = shift?.shiftNum ? `Shift ${shift.shiftNum}` : "Shift -";
+    const openingDescription = summary.carryIn
+      ? `Modal awal termasuk sisa shift sebelumnya ${summary.carryIn}`
+      : "Modal awal shift";
+    let remaining = summary.openingCash;
+
+    rows.push([
+      csvCell(shiftDate || formatPettyCashDate(null, shift)),
+      csvCell(shiftLabel),
+      csvCell(openingTime),
+      csvCell("Modal awal"),
+      csvCell(openingDescription),
+      remaining,
+      remaining,
+    ].join(","));
+
+    const shiftStart = startedAt && !Number.isNaN(startedAt.getTime()) ? startedAt.getTime() : 0;
+    const expenses = (Array.isArray(shift?.expenses) ? shift.expenses : [])
+      .map((expense, index) => ({ expense, index, timestamp: getExpenseTimestamp(expense) }))
+      .sort((a, b) => (a.timestamp?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.timestamp?.getTime() ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
+
+    for (const { expense, timestamp } of expenses) {
+      const amount = Number(expense?.jumlah) || 0;
+      remaining -= amount;
+      rows.push([
+        csvCell(formatPettyCashDate(timestamp, shift) || shiftDate),
+        csvCell(shiftLabel),
+        csvCell(timestamp ? timestamp.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-"),
+        csvCell("Pengeluaran"),
+        csvCell(expense?.deskripsi || expense?.keterangan || "Catatan pengeluaran"),
+        amount,
+        remaining,
+      ].join(","));
+    }
+  }
+
+  return rows.join("\n");
+}
+
+function csvSalesRate(trxs, menuList, at, hppForItem = null) {
   const map={};
   menuList.forEach(m=>{ map[m.nama]={nama:m.nama,qty:0,rev:0,modal:0}; });
   trxs.forEach(t=>{t.items.forEach(i=>{
     if(!map[i.nama]) map[i.nama]={nama:i.nama,qty:0,rev:0,modal:0};
-    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=(i.modal||0)*i.qty;
+    const modal = modalForItem(i, hppForItem);
+    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=modal*i.qty;
   });});
   const sorted=Object.values(map).sort((a,b)=>b.qty-a.qty);
   const h="Peringkat,Nama Menu,Total Qty,Pendapatan (Rp),Modal (Rp),Laba (Rp),Status,Waktu Unduh";
@@ -122,25 +220,57 @@ function csvSalesRate(trxs, menuList, at) {
   ].join("\n");
 }
 
-function csvPerMenu(trxs, menuList, at, categories = []) {
+function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hppForItem = null) {
   const h="Nama Menu,Kategori,Harga Jual,Modal,Total Qty,Pendapatan,Total Modal,Laba,Margin (%),Status,Waktu Unduh";
   const map={};
   trxs.forEach(t=>{t.items.forEach(i=>{
     if(!map[i.nama]) map[i.nama]={qty:0,rev:0,modal:0};
-    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=(i.modal||0)*i.qty;
+    const modal = modalForItem(i, hppForItem);
+    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=modal*i.qty;
   });});
-  const rows=menuList.map(m=>{
+  const rowOf = (m) => {
     const d=map[m.nama]||{qty:0,rev:0,modal:0};
     const laba=d.rev-d.modal; const margin=d.rev>0?((laba/d.rev)*100).toFixed(1):"N/A";
     const status=d.qty===0?"Belum Terjual":"Terjual";
     const catLabel = getCategoryLabel(m.kategori, categories);
     return [`"${m.nama}"`,catLabel,m.harga,m.modal||0,d.qty,d.rev,d.modal,laba,margin,status,at].join(",");
+  };
+  // Segmented rows memakai HARGA AKTUAL dari transaksi, bukan harga katalog:
+  // modifier dan tier harga sudah masuk ke item.harga, jadi memakai harga
+  // katalog akan membuat "Harga Satuan" tidak cocok dengan "Total".
+  const soldRowOf = (row) => {
+    const d = map[row.nama] || { qty: 0, rev: 0, modal: 0 };
+    const laba = d.rev - d.modal;
+    const margin = d.rev > 0 ? ((laba / d.rev) * 100).toFixed(1) : "N/A";
+    const unitPrice = d.qty > 0 ? Math.round(d.rev / d.qty) : row.hargaSatuan;
+    const unitModal = d.qty > 0 ? Math.round(d.modal / d.qty) : 0;
+    return [`"${row.nama}"`,row.kategori,unitPrice,unitModal,d.qty,d.rev,Math.round(d.modal),laba,margin,"Terjual",at].join(",");
+  };
+  const subtotalTotal = trxs.reduce((sum, trx) => sum + Number(trx.subtotal || 0) - Number(trx.discount || 0), 0);
+  const serviceTotal = trxs.reduce((sum, trx) => sum + (Number(trx.service) || 0), 0);
+  const pajakTotal = trxs.reduce((sum, trx) => sum + (Number(trx.pajak) || 0), 0);
+  const ringkasan = ["","RINGKASAN TRANSAKSI","Komponen,Total (Rp)",`Hasil Bersih (Subtotal),${subtotalTotal}`,`Total Biaya Service,${serviceTotal}`,`Total Biaya Pajak,${pajakTotal}`];
+
+  // Segmentasi per tag: menu dikelompokkan menurut tag kategorinya, urut
+  // sesuai registry. Menu tanpa kategori dikenal masuk Lainnya. Bila
+  // categoryTags tidak diberikan, format lama dipakai apa adanya.
+  if (!categoryTags) return [h,...menuList.map(rowOf),...ringkasan].join("\n");
+  const sections = buildTagSections(trxs, categories, categoryTags);
+  if (!sections.length) return [h,...menuList.map(rowOf),...ringkasan].join("\n");
+  const out = [];
+  sections.forEach((section) => {
+    out.push(`=== TAG: ${section.label} ===`);
+    out.push(`No,${h}`);
+    out.push(...(section.rows || []).map((row, index) => `${index + 1},${soldRowOf(row)}`));
+    out.push(`TOTAL,${section.label},,,,${section.qty},${section.total},,,,,`);
+    out.push("");
   });
-  return [h,...rows].join("\n");
+  out.push(...ringkasan);
+  return out.join("\n");
 }
 
 // Stock Report CSV - Laporan Stok
-function csvStok(menuList, categories = [], at) {
+function csvStok(menuList, categories = [], at, bahanRows = null) {
   const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Status,Waktu Unduh";
   const rows = menuList.map(m => {
     const catLabel = getCategoryLabel(m.kategori, categories);
@@ -148,7 +278,16 @@ function csvStok(menuList, categories = [], at) {
     const status = m.stok === null ? "Tidak Dibatasi" : (m.stok <= 0 ? "HABIS" : m.stok <= 5 ? "RENDAH" : "TERSEDIA");
     return [`"${m.nama}"`, catLabel, m.harga, m.modal || 0, stok, status, at].join(",");
   });
-  return [h, ...rows].join("\n");
+    const out = [h, ...rows];
+  if (bahanRows && bahanRows.length) {
+    out.push("", "STOK BAHAN BAKU (RESEP HPP)",
+      "Nama Bahan,Satuan,Stok Tersedia,Stok Minimum,Harga Satuan,Nilai Stok,Dipakai di Menu,Status,Waktu Unduh");
+    bahanRows.forEach(b => {
+      const status = b.stok <= 0 ? "HABIS" : (b.minStok > 0 && b.stok <= b.minStok) ? "RENDAH" : "TERSEDIA";
+      out.push([`"${b.nama}"`, b.satuan, b.stok, b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, `"${b.dipakai.join("|")}"`, status, at].join(","));
+    });
+  }
+  return out.join("\n");
 }
 
 function csvMetodeBayar(trxs, at, paymentMethods = []) {
@@ -228,4 +367,4 @@ function csvRestock(restockRows = [], at) {
   return [h, ...rows].join("\n");
 }
 
-export {csvByDay,TRX_HEADER, LAP_HEADER, csvLaporan, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};
+export {csvByDay,TRX_HEADER, LAP_HEADER, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};

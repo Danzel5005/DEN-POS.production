@@ -1,25 +1,29 @@
-# Kasir Warung
+![DENPOS Logo](DenPosIcons/DENPOS-LOGO.png)
+
+# DEN POS
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.2.1` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.5` untuk Windows 10 ke atas.
 
-Selain fungsi kasir inti, aplikasi menyediakan sekumpulan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan, fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan secara terpisah dari Settings pada tab Fitur Lanjutan.
+Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
 ## Ruang Lingkup Fitur
 
 ### Kasir dan transaksi
 
 - Login pengguna dan pemilihan operator aktif.
-- Shift kerja dengan nomor shift, uang kas awal, pengeluaran, status aktif/tertutup, dan ringkasan penutupan.
+- Shift kerja dengan nomor shift, Petty Cash awal dan pengeluaran, status aktif/tertutup, serta ringkasan saldo saat shift ditutup.
 - Pencarian menu, filter kategori, keranjang, ubah kuantitas, hapus item, dan drawer keranjang.
 - Dukungan barcode melalui keyboard wedge. Pada Windows, aplikasi juga mencoba membaca scanner USB HID secara langsung melalui `node-hid`.
 - Harga menu, harga modal, stok terbatas atau stok tanpa batas.
 - Diskon bertingkat berdasarkan kuantitas item.
 - Diskon loyalty tier yang dapat ditumpuk dengan diskon bertingkat ketika fitur pelanggan tambahan aktif.
 - Pajak dan service yang dapat diaktifkan serta dikonfigurasi dari Settings.
+- Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Resi.
 - Field tambahan checkout dan struk yang dapat dibuat, diubah, diwajibkan, disembunyikan, atau dihapus.
 - Data pelanggan atau member yang dipilih dari pemilih pelanggan, lalu disimpan pada transaksi dan ditampilkan di struk.
+- Modal pembayaran menampilkan ringkasan subtotal, diskon, pajak, service, total, serta informasi pelanggan/Table/Pax sesuai pengaturan.
 - Open bill untuk menyimpan pesanan yang belum dibayar, melanjutkan pesanan, menambah atau menghapus item, membayar, serta membatalkan dengan pengembalian stok.
 - Pembayaran tunai, QRIS, metode debit, transfer, dan metode custom yang dikelola dari Settings.
 - Perhitungan kembalian untuk pembayaran tunai.
@@ -42,29 +46,33 @@ Selain fungsi kasir inti, aplikasi menyediakan sekumpulan fitur lanjutan yang di
 - Transaksi void dikeluarkan dari seluruh total laporan keuangan dan dari seluruh ekspor CSV, termasuk laporan keuangan, sales rate, rangkuman per item, dan rincian transaksi.
 - Ekspor transaksi menambahkan kolom `Status` dan `Alasan Void`.
 
-### Minuman dan kategori
+### Tag kategori dan modifier
 
-Kategori dapat diberi tag `Drinks`. Item pada kategori tersebut meminta pilihan tambahan saat dimasukkan ke keranjang:
+Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
-- Ukuran cup: Small, Medium, atau Large.
-- Gula: Less, Normal, atau More.
-- Suhu: Ice dengan tingkat Less, Normal, atau More, atau Hot.
-
-Pilihan tambahan tidak mengubah harga dan item dengan pilihan berbeda menjadi baris keranjang yang berbeda. Data tambahan ditampilkan di keranjang, preview, dan struk.
+- Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
+- Opsi **Multi Opsi** mengizinkan beberapa opsi dalam grup yang sama dipilih sekaligus. Harga dan efek resep/bahan baku dari semua opsi terpilih dijumlahkan.
+- Modifier dan sub-opsi dapat memiliki penyesuaian harga serta efek resep, seperti mengurangi bahan tertentu atau menambahkan pemakaian bahan.
+- Pilihan modifier disimpan sebagai snapshot pada item transaksi/open bill agar label, harga, dan efek resep tetap mengikuti pilihan saat pesanan dibuat.
+- Rincian tag dan modifier tampil pada keranjang dan struk.
 
 ### Riwayat, laporan, dan ekspor
 
 - Riwayat transaksi dengan filter tanggal, filter shift, pengurutan, pagination, dan tampilan per hari atau per shift.
-- Tampilan per shift dapat dipilih melalui pemilih shift dan dikelompokkan per shift. Ketika terdapat lebih dari lima shift, daftar ditampilkan secara ringkas dengan opsi menampilkan semua shift.
+- Tampilan per shift dapat dipilih melalui pemilih shift dan dikelompokkan per shift. Shift aktif diberi penanda hijau serta ditampilkan di atas shift terbaru hingga terlama. Ketika terdapat lebih dari lima shift, daftar ditampilkan secara ringkas dengan opsi menampilkan semua shift.
 - Detail transaksi dan penghapusan transaksi individual.
 - Penghapusan seluruh transaksi dengan buffer undo selama 9 detik.
+- Tempat sampah transaksi di Settings → Tempat Sampah: transaksi yang dihapus (satu per satu atau seluruhnya) disimpan 30 hari, dapat dipulihkan bersama stoknya, atau dihapus permanen lebih awal. Bila nomor transaksinya sudah dipakai transaksi baru, nomor yang dipulihkan digeser otomatis (+100, lalu +1000, dan seterusnya) sampai tidak bentrok.
 - Laporan keuangan per shift atau seluruh shift: pendapatan, modal, laba/rugi, dan margin.
+- Total Pax dan rata-rata belanja per Pax hanya ditampilkan jika fitur Pax pada Settings → Resi aktif.
+- Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
 - Laporan stok.
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
+- Log aktivitas mencatat klik **Unduh CSV Per Item** pada kartu Sales Report, termasuk aktor, shift, nama file, dan jumlah transaksi. Log juga mencatat hasil sukses/gagal dari setiap pembukaan Cash Drawer manual. Pencatatan ekspor bersifat best-effort; kegagalan mencatat log tidak membatalkan ekspor. Belum tersedia halaman viewer log di UI.
 
 ### Laporan lanjutan
 
@@ -74,6 +82,17 @@ Fitur laporan lanjutan aktif ketika grup "Laporan Tambahan" dinyalakan dari tab 
 - Cash flow: analitik arus kas yang menggabungkan pendapatan transaksi dan pengeluaran shift, dikelompokkan per hari beserta grafik arus kas.
 - Ekspor laporan ke PDF melalui dialog penyimpanan Windows, dihasilkan dari HTML laporan yang dirender oleh aplikasi.
 - Seluruh perhitungan laporan lanjutan menggunakan kode murni di `src/utilities/insights.js` dan `src/utilities/cashflow.js`, dengan transaksi void dikeluarkan dari total.
+
+### Presensi Web-App
+
+Fitur Presensi dapat dinyalakan atau dimatikan melalui Settings → Fitur Lanjutan. Saat mati, sinkronisasi presensi, peringatan presensi saat tutup shift, dan Log Presensi di halaman Laporan tidak ditampilkan.
+
+- Saat fitur aktif, DEN POS mengirim lokasi perangkat ketika membuka shift agar pengguna Web-App dapat melakukan presensi dalam radius yang ditentukan.
+- Login shift tetap dapat dilanjutkan jika lokasi atau layanan presensi tidak tersedia; aplikasi memberi informasi bahwa presensi Web-App tidak tercatat.
+- Admin DEN POS dapat mengatur jarak maksimum presensi (default 20 meter, rentang 1–1000 meter), mengubah role pengguna Web-App (Kasir, Bar, Purchasing, Manager, atau Admin), dan mencabut akses.
+- Pengguna Web-App hanya dapat presensi masuk pada shift yang sudah dibuka. Ketika masih ada pengguna yang belum presensi keluar, DEN POS menampilkan peringatan saat shift akan ditutup dan menyediakan opsi untuk menutup shift dengan menandai mereka keluar.
+- Log presensi per shift tampil pada halaman Laporan dan dapat diekspor sebagai PDF.
+- Pengaturan pengguna Web-App dan presensi hanya tersedia bagi admin DEN POS, pada Settings → Fitur Lanjutan setelah fitur Presensi diaktifkan.
 
 ### Loyalty tier dan diskon pelanggan
 
@@ -139,6 +158,7 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 
 - Preview struk sebelum transaksi dicetak.
 - Printer thermal melalui ESC/POS dan `node-thermal-printer`.
+- Baris item menampilkan total di sisi kanan, harga dasar di bawah nama, lalu rincian modifier. Total baris tetap mencakup penyesuaian modifier.
 - Printer sistem atau printer PDF melalui API print Electron.
 - Lebar kertas yang dapat diatur. Kode printer membatasi nilai ke rentang 30 sampai 210 mm, dengan default 80 mm.
 - Kompatibilitas format 58 mm dan 80 mm melalui jumlah karakter per baris yang disesuaikan.
@@ -148,6 +168,9 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 - Gambar QRIS yang diunggah pengguna pada pengaturan QRIS tampil pada struk ketika pembayaran memakai metode QRIS.
 - Pajak dan service hanya muncul pada struk ketika diaktifkan di Settings.
 - Printer dipilih dari Settings. Printer PDF tidak diproses sebagai printer thermal ESC/POS.
+- **Cash Drawer (desktop):** perintah RAW ESC/POS dikirim ke nama printer Windows yang dipilih; tidak bergantung pada fitur drawer dari driver vendor. Pembukaan otomatis hanya terjadi setelah pembayaran berhasil jika label metode pembayaran adalah tepat `Cash` atau `Tunai` (tanpa membedakan kapitalisasi). Admin juga dapat membuka laci secara manual dari layar Kasir.
+- Pengaturan Cash Drawer menyediakan pin 2/pin 5 dan mode ESC/POS standar/real-time alternatif. Tombol tes hanya memastikan perintah terkirim, bukan mendeteksi laci terbuka.
+- Aplikasi tidak dapat mendeteksi port RJ11/RJ12, kabel, atau laci. Pastikan printer memiliki port DRAWER/DK/CD, tegangan laci 12V/24V sesuai printer, dan kabel terhubung ke port printer (bukan ke PC). Fitur ini tidak tersedia pada Android.
 
 ### Settings
 
@@ -156,6 +179,7 @@ Settings ditampilkan sebagai modal dengan tab berikut:
 | Tab | Isi |
 | --- | --- |
 | `Printer` | Daftar printer, pemilihan printer, dan lebar kertas struk. |
+| `Tag & Modifier` | Mengelola tag kategori dan grup modifier, termasuk opsi wajib dan **Multi Opsi**. |
 | `Nama Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
 | `Metode Bayar` | Metode pembayaran beserta kategori cash, QRIS, atau custom. |
 | `QRIS` | Gambar QRIS per metode pembayaran yang sesuai. |
@@ -163,21 +187,23 @@ Settings ditampilkan sebagai modal dengan tab berikut:
 | `Harga` | Diskon bertingkat, pajak dan service, serta ambang batas stok menipis. |
 | `Backup` | Backup, restore, dan pemeriksaan data. |
 | `Kelola Pengguna` | Menambah dan menghapus pengguna, serta mengubah password. |
-| `Fitur Lanjutan` | Master switch fitur lanjutan dan pengaturan per grup: laporan tambahan, fitur pelanggan tambahan, serta bahan baku, supplier, dan harga. |
+| `Fitur Lanjutan` | Master switch dan saklar tiap fitur: laporan tambahan (Insight, PDF, Cash Flow, Presensi), Loyalty Tier, serta fitur bahan baku, supplier, resep, dan HPP. |
 
 Catatan:
 
 - Nama warung memakai nilai yang diisi pengguna, sehingga struk menampilkan nama tempat usaha dan bukan label umum.
 - Metode pembayaran dapat ditambah dan dihapus, dengan minimal satu metode aktif.
 - Field struk dapat ditambah, diubah, diwajibkan, atau dihapus, termasuk field bawaan seperti nomor meja dan jumlah pax.
+- Fitur Table, Pax, dan nama pelanggan mengatur informasi yang ditampilkan pada checkout dan modal resi; metrik Pax pada Laporan hanya muncul saat fitur Pax aktif.
 - Diskon bertingkat dan kategori pengeluaran shift tetap dikelola dari Settings.
 - Basis tier loyalty (`Transaksi` atau `Lifetime`) diatur dari tab Harga.
-- Tab Fitur Lanjutan mengatur master switch dan tiap grup fitur lanjutan; halaman Fitur Lanjutan dan tab ini hanya dapat diakses oleh admin.
+- Tab Fitur Lanjutan mengatur master switch dan tiap fitur lanjutan; halaman Fitur Lanjutan dan pengaturan Presensi hanya dapat diakses oleh admin.
+- Cash Drawer desktop dikonfigurasi pada tab Printer; konfirmasi port RJ11/RJ12 wajib sebelum tes, pembukaan otomatis, atau tombol manual tersedia.
 
 ### Backup dan restore
 
 - Backup dibuat dari panel pada tab Backup dan disimpan sebagai file JSON dengan format `kasir-warung-backup`.
-- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, dan logo.
+- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo.
 - File backup dapat divalidasi dan diringkas sebelum dipulihkan.
 - Pemulihan menulis snapshot pengaman sebelum perubahan, menutup database, menulis ulang penyimpanan JSON, menghapus `kasir.db` beserta `-wal` dan `-shm`, lalu menjalankan ulang inisialisasi dan migrasi.
 - Snapshot internal dibuat otomatis dan dibatasi hingga 20 file terbaru.
@@ -192,6 +218,49 @@ Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke ha
 - License key dibuat untuk hardware ID tertentu menggunakan HMAC-SHA256 pada modul generator internal.
 - Lisensi yang aktif disimpan sebagai payload JSON yang di-encode Base64 di file `.ykk_lic` pada direktori user-data Electron.
 - Kunci lisensi dan `electron/license-secret.cjs` adalah artefak sensitif. Seharusnya jangan menaruh secret produksi di repository publik, tapi gapapalah.
+
+### Sync Cloud (Web Sync)
+
+Sync Cloud menghubungkan aplikasi kasir desktop (POS) dengan sebuah backend cloud berbasis Supabase, sehingga transaksi yang terjadi di warung dapat dipantau dari web-app terpisah. Fitur ini bersifat opsional: tanpa URL backend dan tanpa pairing, aplikasi tetap berjalan normal secara lokal.
+
+Cara kerja singkat:
+
+- Setiap perangkat memiliki **identitas perangkat** sendiri (`deviceId` + `deviceSecret`) yang dibuat otomatis dan disimpan secara lokal.
+- Perangkat **dipasangkan (pairing)** ke sebuah store pada web-app menggunakan **kode pairing** sekali pakai. Kode ditampilkan oleh POS pada tab Sync Cloud dan dimasukkan pada halaman "Hubungkan Perangkat" di web-app.
+- Setelah terpasang, POS **mengirim transaksi yang belum tersinkron secara otomatis setiap 5 menit** (auto-sync). Pengiriman manual juga tersedia.
+- Transaksi yang sudah berhasil dikirim ditandai `synced_at` pada database lokal, sehingga tidak dikirim ulang. Transaksi yang gagal **tidak** ditandai, dan akan dicoba lagi pada siklus berikutnya.
+- Setiap request ditandatangani dengan **HMAC-SHA256** (`timestamp.nonce.rawBody`) memakai kunci turunan dari device secret; server memverifikasi tanda tangan, batas waktu (300 detik), dan mencegah pengiriman ulang (replay) melalui tabel nonce.
+
+Komponen sisi POS:
+
+| Lokasi | Isi dan fungsi |
+| --- | --- |
+| `electron/device-identity.cjs` | Membuat, membaca, dan menandatangani identitas perangkat. Credential disimpan base64-JSON di `userData/.pos_device` (di luar `data/`, sehingga tidak ikut backup bisnis). |
+| `electron/device-sync-client.cjs` | Klien HTTP (fetch) bertanda tangan untuk register, status, heartbeat, dan upload transaksi. |
+| `electron/device-sync-service.cjs` | Menggabungkan identitas + klien, menyimpan `baseUrl` di `userData/device-sync.json`, menjalankan timer auto-sync 5 menit, dan mendaftarkan IPC. |
+| `electron/main.cjs` | Membuat `deviceIdentity` + `deviceSync`, menyuntikkan helper database dan `notify`, serta menghentikan auto-sync saat keluar. |
+| `src/hooks/useDeviceSync.js` | State + aksi UI (register, cek pairing, push manual, ubah URL) dan langganan notifikasi sync. |
+| `src/components/modals/settings-tabs/CloudSyncSettingsTab.jsx` | Tab admin "Sync Cloud" pada modal Settings. |
+
+Komponen sisi cloud (folder `supabase/`):
+
+- `supabase/migrations/0001_init.sql` — tabel `stores`, `devices`, `pairing_codes`, `store_users`, `synced_transactions`, `device_nonces`, beserta RLS dan RPC `pair_device(code)`.
+- `supabase/migrations/0002_device_management.sql` — RPC `revoke_device(text)` dan `activate_device(text)`.
+- `supabase/migrations/0003_fix_search_path.sql` — perbaikan `search_path` (`public, extensions`) untuk fungsi security definer (pgcrypto).
+- `supabase/migrations/0005_kds.sql` — tiket KDS, station, RLS, state machine, rate limit, audit status, dan RPC retensi.
+- `supabase/functions/` — Edge Function `devices-register`, `devices-status`, `devices-heartbeat`, dan `sync-upload`.
+- `supabase/functions/kds-create-ticket` dan `kds-cancel-tickets` — endpoint KDS bertanda tangan HMAC.
+- `supabase/config.toml` — konfigurasi `verify_jwt=false` untuk fungsi mesin.
+
+Web-app pemantau ada di folder `monitoring-frontend/` (React + Vite) dan memakai Supabase Auth + RLS pada project yang sama. Halaman utamanya mencakup Laporan, Riwayat, Data Tersinkron, Perangkat (pairing/revoke), dan Akun.
+
+Panduan operasional: `supabase/PANDUAN-PHASE-B.md` (setup backend), `monitoring-frontend/PANDUAN-WEBAPP-SYNC.md` (integrasi web-app), serta `updates/PLAN-WEBSYNC.md` dan `updates/PLAN-WEBSYNC-UI-CLOUD.md` (dokumen desain).
+
+Catatan:
+
+- Endpoint Edge Function **tidak** diperbarui otomatis. Deploy `kds-create-ticket` dan `kds-cancel-tickets` saat mengaktifkan KDS.
+- Perubahan pada `electron/*.cjs` memerlukan restart aplikasi POS.
+- Rotasi credential perangkat mengubah `deviceId` + secret dan melepas pairing, sehingga perangkat harus dipasangkan ulang.
 
 ## Teknologi dan Dependensi
 
@@ -281,6 +350,9 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
 | `update-check.cjs` | Pemeriksaan versi terbaru dari feed update dan perbandingan versi semantik. |
+| `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
+| `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
+| `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
 | `dev-runner.cjs` | Runner development yang memantau perubahan pada `electron/` dan me-restart main process secara otomatis. Tidak digunakan pada build produksi. |
 | `free-port.cjs` | Utilitas development untuk membebaskan port yang tertahan sebelum menjalankan Vite/Electron. |
 | `kill-electron.cjs` | Utilitas development untuk menghentikan proses Electron yang masih berjalan. |
@@ -294,11 +366,29 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `assets/` | Ikon dan aset statis, termasuk ikon aplikasi. |
 | `components/` | Komponen UI bersama seperti detail bill, jam, loader, badge stok, panel peringatan stok, pemilih pelanggan, panel backup/restore, panel data lanjutan, grafik cash flow, error boundary, dan tag. |
 | `components/modals/` | Modal item, kategori, additionals minuman, pembayaran, struk, printer, settings, pengguna, konfirmasi, dan tutup shift. |
-| `components/modals/settings-tabs/` | Implementasi panel tiap tab Settings: printer, warung, pembayaran, QRIS, receipt, pricing, backup, pengguna, dan fitur lanjutan, dengan `index.js` sebagai barrel. |
+| `components/modals/settings-tabs/` | Implementasi panel tiap tab Settings: printer, warung, pembayaran, QRIS, receipt, pricing, backup, pengguna, fitur lanjutan, dan Sync Cloud, dengan `index.js` sebagai barrel. |
 | `constants/` | Konfigurasi kategori, menu, pembayaran, additionals, receipt fields, fitur lanjutan (`advancedFeatures.js`), dan design tokens. `design.js` adalah sumber token visual utama saat ini. |
-| `hooks/` | Domain state dan operasi untuk auth/shift, barcode, bills, cart, customers, history, license, menu, settings, users, data lanjutan, impor Excel, dan toast/undo. |
+| `hooks/` | Domain state dan operasi untuk auth/shift, barcode, bills, cart, customers, history, license, menu, settings, users, data lanjutan, impor Excel, Sync Cloud (`useDeviceSync.js`), dan toast/undo. |
 | `utilities/` | Logika murni dan adapter untuk barcode, kalkulasi harga, kategori, CSV, i18n, printer, receipt, shift, stock, user, backup, ipc guard, IPC API, loyalty, pencarian pelanggan, bahan baku, supplier, resep dan HPP, cash flow, insight, report HTML, dan impor Excel. Banyak utilitas memiliki file test berdekatan. |
 | `views/` | Layar Kasir, Open Bill, Riwayat, Laporan, Kelola Menu/Kategori, dan Fitur Lanjutan. |
+
+### `supabase/`
+
+Backend cloud (Supabase) untuk Sync Cloud. Berisi migration, Edge Function, konfigurasi, dan panduan:
+
+- `migrations/` — skema tabel (`stores`, `devices`, `pairing_codes`, `store_users`, `synced_transactions`, `device_nonces`), RLS, dan RPC (`pair_device`, `revoke_device`, `activate_device`).
+- `functions/` — Edge Function `devices-register`, `devices-status`, `devices-heartbeat`, dan `sync-upload`.
+- `config.toml` — konfigurasi project Supabase.
+- `PANDUAN-PHASE-B.md` — panduan setup backend.
+- `sync-parity.test.mjs` — tes keccocokan skema/parity sinkronisasi.
+
+### `monitoring-frontend/` dan `monitoring-backend/`
+
+Web-app pemantau (React + Vite) di `monitoring-frontend/` memakai Supabase Auth + RLS pada project yang sama dengan POS. Halaman utamanya: Laporan, Riwayat, Data Tersinkron, Perangkat (pairing/revoke), dan Akun. Panduan integrasi ada di `monitoring-frontend/PANDUAN-WEBAPP-SYNC.md`. Folder `monitoring-backend/` berisi layanan backend tambahan untuk pemantauan.
+
+### `scripts/`
+
+Skrip bantu untuk pengujian integrasi Sync Cloud: `sign-request.mjs` (menandatangani request), `test-register.mjs` (registrasi perangkat), dan `test-status.mjs` (cek status perangkat).
 
 ### `updates/`
 
@@ -326,14 +416,14 @@ Lokasi aktual dapat dilihat dari aplikasi melalui API `getDataPath`.
 
 | Path | Isi |
 | --- | --- |
-| `kasir.db` | Database SQLite untuk tabel `transactions` dan `shifts`. SQLite menggunakan journal mode WAL. |
+| `kasir.db` | Database SQLite untuk tabel transaksi, shift, dan log aktivitas. SQLite menggunakan journal mode WAL. |
 | `transactions.json` | Format lama atau fallback transaksi ketika database tidak tersedia. |
 | `shifts.json` | Format lama atau fallback shift ketika database tidak tersedia. |
 | `menu.json` | Daftar menu, harga, harga modal, stok, barcode, kategori, dan metadata menu. |
 | `categories.json` | Kategori menu dan tags, termasuk tag `Drinks`. |
 | `open-bills.json` | Open bill yang belum dibayar. |
 | `customers.json` | Daftar pelanggan atau member untuk pemilih pelanggan. |
-| `settings.json` | Identitas warung, printer, payment methods, QRIS, receipt fields, pricing, dan expense categories. |
+| `settings.json` | Identitas warung, printer/Cash Drawer, payment methods, QRIS, receipt fields, tag dan modifier, pricing, serta expense categories. |
 | `users.json` | Akun pengguna dan role. |
 | `resep.json` | Resep per menu beserta daftar bahan baku dan jumlah pemakaiannya untuk perhitungan HPP. |
 | `bahan-baku.json` | Daftar bahan baku dengan satuan, harga beli, dan stok. |
@@ -345,6 +435,8 @@ Lokasi aktual dapat dilihat dari aplikasi melalui API `getDataPath`.
 | `backups/` | Backup harian transaksi dengan retensi maksimal 30 file. |
 | `json-backups/` | Salinan `transactions.json` dan `shifts.json` saat migrasi ke SQLite. |
 | `receipt-print.html` | HTML sementara yang digunakan alur print HTML/PDF. |
+| `.pos_device` | Identitas perangkat (`deviceId` + secret) untuk Sync Cloud, disimpan dengan permission ketat. |
+| `device-sync.json` | State Sync Cloud: URL backend, status pairing, kode pairing, dan waktu sync terakhir. |
 
 Penulisan JSON menggunakan file temporary, `fsync`, lalu rename. Saat startup, urutannya adalah inisialisasi SQLite, migrasi JSON lama, recovery WAL, backup harian, lalu pembuatan window.
 
@@ -400,7 +492,7 @@ npm run test:watch
 npm run build
 ```
 
-Test unit renderer berada di `src/utilities/` dan `src/hooks/`, mencakup barcode, kalkulasi, category management, CSP, CSV, printer, receipt, stock, backup, ipc guard, pemulihan sesi login, utilitas IPC, data fitur lanjutan, cash flow, insight penjualan, report HTML, dan impor Excel.
+Test unit renderer berada di `src/utilities/` dan `src/hooks/`, mencakup barcode, kalkulasi, category management, CSP, CSV, printer, receipt, stock, backup, ipc guard, pemulihan sesi login, utilitas IPC, data fitur lanjutan, cash flow, insight penjualan, report HTML, impor Excel, resep/HPP, dan Sync Cloud.
 
 Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`:
 
@@ -412,6 +504,9 @@ Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`
 | `electron/backup-restore.test.cjs` | `stats`, `createBackup`, `previewBackup`, `restoreBackup` (termasuk safety snapshot), `listInternalBackups`, registrasi handler. |
 | `electron/license.test.cjs` | `generateKey`, aktivasi, penolakan key perangkat lain, lisensi rusak, hardware ID tidak terbaca. |
 | `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, dan jaminan tidak melempar saat offline. |
+| `electron/device-identity.test.cjs` | Pembuatan/pembacaan identity perangkat, penyimpanan secret dengan permission ketat, dan `rotate()` yang mengganti `deviceId` + secret. |
+| `electron/device-sync-client.test.cjs` | Penandatanganan request HMAC (header `ts`/`nonce`/`sign`), pemanggilan Edge Function, dan penanganan respons gagal. |
+| `electron/device-sync-service.test.cjs` | Orkestrasi pairing, heartbeat, dan push transaksi bertanda `synced_at`, termasuk retry saat offline. |
 
 Catatan penting saat menambah test baru di `electron/`:
 

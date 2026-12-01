@@ -3,6 +3,18 @@ const path = require("path");
 const ThermalPrinter = require("node-thermal-printer").printer;
 const PrinterTypes = require("node-thermal-printer").types;
 const { getCategoryLabel } = require("./category-label.cjs");
+// modifier-format.js is ESM (shared with the browser receipt), so it cannot be
+// require()d from this CJS main process. Loaded on first print; a failure throws
+// into the handler's catch instead of silently printing receipts without modifiers.
+let formatSnapshotLine = null;
+let receiptBasePrice = null;
+
+function createCashDrawerCommand(pin = 0, command = "escp") {
+  if (pin !== 0 && pin !== 1) throw new RangeError("Pin cash drawer harus 0 atau 1");
+  if (command === "escp") return Buffer.from([0x1b, 0x70, pin, 0x13, 0xfa]);
+  if (command === "dle") return Buffer.from([0x10, 0x14, 0x01, pin, 0x03]);
+  throw new RangeError("Mode perintah cash drawer tidak valid");
+}
 
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
@@ -84,6 +96,7 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
 
   const charsPerLineForWidth = (width) => width <= 58 ? 32 : width >= 80 ? 42 : Math.round(32 + ((width - 58) / 22) * 10);
   const fmtRp = (number) => `Rp ${Number(number || 0).toLocaleString("id-ID")}`;
+  const fmtAverageRp = (number) => fmtRp(Math.floor(Number(number) || 0));
   const cashPaymentNote = (paid, total) => {
     const difference = Number(paid || 0) - Number(total || 0);
     if (difference > 0) return `Kembalian Rp. ${Math.abs(difference).toLocaleString("id-ID")}`;
@@ -91,7 +104,90 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     return "";
   };
   const kvLine = (printer, label, value) => printer.leftRight(label, value);
-  const buildEscPosReceipt = (printer, trx, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true) => {
+  const wrapText = (text, width) => {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [""];
+    const lines = [];
+    let line = "";
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (candidate.length <= width) {
+        line = candidate;
+      } else {
+        if (line) lines.push(line);
+        if (word.length <= width) line = word;
+        else {
+          for (let i = 0; i < word.length; i += width) lines.push(word.slice(i, i + width));
+          line = "";
+        }
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const buildEscPosOmsetReport = (printer, summary, shiftLabel, printedDay, printedDate, cashier, cols) => {
+    const printWrapped = (text) => wrapText(text, cols).forEach((line) => printer.println(line));
+    const kvReportLine = (label, value) => {
+      if (String(label).length + String(value).length + 1 <= cols) {
+        kvLine(printer, label, value);
+      } else {
+        printWrapped(label);
+        printWrapped(value);
+      }
+    };
+    printer.alignCenter();
+    printer.bold(true);
+    printer.setTextDoubleHeight();
+    printer.println("LAPORAN OMSET");
+    printer.setTextNormal();
+    printer.resetLineSpacing();
+    printer.bold(false);
+    printer.alignLeft();
+    kvReportLine("Hari", printedDay);
+    kvReportLine("Tanggal", printedDate);
+    kvReportLine("Kasir", cashier);
+    printWrapped(shiftLabel);
+    printer.drawLine();
+    printer.bold(true);
+    printer.println("Metode Pembayaran");
+    printer.bold(false);
+    const methods = Array.isArray(summary?.methods) ? summary.methods : [];
+    if (!methods.length) {
+      kvLine(printer, "-", fmtRp(0));
+    } else {
+      for (const method of methods) {
+        const amount = fmtRp(method.amount);
+        const labelWidth = cols - amount.length - 2;
+        if (labelWidth > 0) {
+          const labelLines = wrapText(method.label || method.key || "-", labelWidth);
+          labelLines.slice(0, -1).forEach((line) => printer.println(line));
+          kvLine(printer, labelLines[labelLines.length - 1] || "-", amount);
+        } else {
+          printWrapped(method.label || method.key || "-");
+          printWrapped(amount);
+        }
+      }
+    }
+    printer.drawLine();
+    kvReportLine("Hasil Bersih (Subtotal)", fmtRp(summary?.netSubtotal));
+    kvReportLine("Total Biaya Service", fmtRp(summary?.service));
+    kvReportLine("Total Biaya Pajak", fmtRp(summary?.pajak));
+    printer.bold(true);
+    kvReportLine("Total", fmtRp(summary?.total));
+    printer.bold(false);
+    printer.drawLine();
+    kvReportLine("Total transaksi", String(Number(summary?.trxCount || 0)));
+    kvReportLine("Total Pax", String(Number(summary?.pax || 0)));
+    kvReportLine("Rata-Rata/Pax", fmtAverageRp(summary?.avgPerPax));
+    kvReportLine("Rata-Rata/Transaksi", fmtAverageRp(summary?.avgPerTrx));
+    printer.drawLine();
+    printer.alignCenter();
+    printWrapped(`Hari cetak : ${printedDay}`);
+    printWrapped(`Tanggal cetak : ${printedDate}`);
+    printWrapped(`Kasir mencetak : ${cashier}`);
+    printer.cut();
+  };
+  const buildEscPosReceipt = (printer, trx, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = []) => {
     const storeName = warungName || trx.warungName || "Warung";
     printer.alignCenter(); printer.bold(true); printer.setTextDoubleHeight(); printer.println(storeName); printer.setTextNormal(); printer.resetLineSpacing(); printer.bold(false);
     if (warungAddress || trx.warungAddress) printer.println(warungAddress || trx.warungAddress);
@@ -103,13 +199,22 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       kvLine(printer, "PELANGGAN", `${trx.customerNama}${phone ? ` (${phone})` : ""}`);
     }
     kvLine(printer, "METODE", trx.metodeBayarLabel || trx.metodeBayar || ""); printer.drawLine();
+    (receiptAdditionals || []).filter(field => field.category === "receipt" && field.visible !== false).forEach(field => {
+      const value = trx?.[field.key];
+      if (value !== undefined && value !== null && String(value) !== "") printer.println(`${field.label}: ${value}`);
+    });
     trx.items.forEach((item) => {
       // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
       const unitTag = item.unitLabel ? ` ${item.unitLabel}` : "";
       kvLine(printer, `${item.qty}x ${getCategoryLabel(item.kategori, cats)} ${item.nama}${unitTag}`, fmtRp(item.harga * item.qty));
-      printer.println(`   ${fmtRp(item.harga)}`);
+      printer.println(`   ${fmtRp(receiptBasePrice(item))}`);
+      // Modifier hanya dicetak untuk transaksi yang punya snapshot. Transaksi
+      // lama (tanpa snapshot) tetap menghasilkan struk identik seperti dulu —
+      // jalur ESC/POS memang belum pernah mencetak additionals.
+      const modifierLine = item.modifierSnapshot ? formatSnapshotLine(item.modifierSnapshot) : "";
+      if (modifierLine) printer.println(`   ${modifierLine}`);
     });
-    printer.drawLine(); kvLine(printer, "SubTotal", fmtRp(trx.subtotal)); printer.bold(true); kvLine(printer, "TOTAL", fmtRp(trx.total || trx.subtotal)); printer.bold(false);
+    printer.drawLine(); kvLine(printer, "SubTotal", fmtRp(trx.subtotal)); printer.bold(true); kvLine(printer, "TOTAL", fmtRp(trx.total ?? trx.subtotal)); printer.bold(false);
     if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
     printer.drawLine(); printer.alignCenter(); printer.println("Barang yang sudah dibeli tidak bisa"); printer.println("dikembalikan"); printer.println("Terimakasih"); printer.cut();
   };
@@ -121,14 +226,17 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     for (let offset = 0; offset < buffer.length; offset += 512) { await printDirect(driver, printerName, buffer.subarray(offset, Math.min(offset + 512, buffer.length))); if (offset + 512 < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
   };
   
-ipcMain.handle("export-report-pdf", async (_e, { html, defaultName }) => {
+ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm, paperFormat }) => {
     ensureDir();
+    const paperW = normalizePaperWidthMm(paperWidthMm);
+    const reportHeightMm = 210;
+    const receiptFormat = paperFormat === "receipt";
     const reportFile = path.join(dataDir, "report-print.html");
     fs.writeFileSync(reportFile, html || "", "utf-8");
     const win = new BrowserWindow({
       show: false,
-      width: PAGE_WIDTH_MM * 3.78,
-      height: PAGE_HEIGHT_MM * 3.78,
+      width: receiptFormat ? paperW * 3.78 : PAGE_WIDTH_MM * 3.78,
+      height: receiptFormat ? reportHeightMm * 3.78 : PAGE_HEIGHT_MM * 3.78,
       webPreferences: { offscreen: true, javascript: false },
     });
     win.loadFile(reportFile);
@@ -139,7 +247,7 @@ ipcMain.handle("export-report-pdf", async (_e, { html, defaultName }) => {
             const pdfBuffer = await win.webContents.printToPDF({
               printBackground: true,
               preferCSSPageSize: true,
-              pageSize: "A4",
+              pageSize: receiptFormat ? { width: paperW * 1000, height: reportHeightMm * 1000 } : "A4",
               scale: 1,
               margins: { top: 0, bottom: 0, left: 0, right: 0 },
             });
@@ -166,19 +274,74 @@ ipcMain.handle("export-report-pdf", async (_e, { html, defaultName }) => {
       });
     });
   });
-ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidthMm, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true }) => {
+ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidthMm, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = [] }) => {
     const selectedName = printerName || "auto";
     try {
       const paperW = normalizePaperWidthMm(paperWidthMm);
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
-      buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled);
+      if (!formatSnapshotLine) ({ formatSnapshotLine, receiptBasePrice } = await import("./modifier-format.js"));
+      buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals);
       await printer.execute();
       console.log("[ESC/POS] Print successful to:", selectedName);
       return { ok: true };
     } catch (err) { const message = err?.message || String(err); console.error("[ESC/POS] Print failed for:", selectedName, message); const looksHardware = /not found|not connected|timeout|offline|printer|device/i.test(message); return { ok: false, error: looksHardware ? `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` : message }; }
   });
+
+  ipcMain.handle("open-cash-drawer", async (_e, request) => {
+    if (!request || typeof request !== "object" || Array.isArray(request)) {
+      return { ok: false, error: "Konfigurasi perintah buka laci tidak valid" };
+    }
+    const { printerName, pin = 0, command = "escp" } = request;
+    if (printerName !== undefined && printerName !== null && typeof printerName !== "string") {
+      return { ok: false, error: "Nama printer tidak valid" };
+    }
+    const selectedName = typeof printerName === "string" && printerName.trim() ? printerName.trim() : "auto";
+    try {
+      if (/pdf/i.test(selectedName)) return { ok: false, error: "Printer PDF tidak mendukung buka cash drawer." };
+      const raw = createCashDrawerCommand(pin, command);
+      const printer = new ThermalPrinter({
+        type: PrinterTypes.EPSON,
+        interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`,
+        ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}),
+        options: { timeout: 5000 },
+      });
+      const notFound = () => ({ ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` });
+      try {
+        if (!await printer.isPrinterConnected()) return notFound();
+      } catch (err) {
+        const message = err?.message || String(err);
+        if (err === false || /not found|not connected|offline|printer|device/i.test(message)) return notFound();
+        throw err;
+      }
+      await printer.raw(raw);
+      return { ok: true };
+    } catch (err) {
+      const message = err?.message || String(err);
+      console.error("[Cash drawer] Open failed for:", selectedName, message);
+      return { ok: false, error: message };
+    }
+  });
+
+  ipcMain.handle("print-report-escpos", async (_e, { summary, shiftLabel, printedDay, printedDate, cashier, printerName, paperWidthMm }) => {
+    const selectedName = printerName || "auto";
+    try {
+      const paperW = normalizePaperWidthMm(paperWidthMm);
+      if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
+      const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
+      if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
+      buildEscPosOmsetReport(printer, summary, shiftLabel || "Semua Shift", printedDay || "", printedDate || "", cashier || "", charsPerLineForWidth(paperW));
+      await printer.execute();
+      console.log("[ESC/POS] Omset report print successful to:", selectedName);
+      return { ok: true };
+    } catch (err) {
+      const message = err?.message || String(err);
+      console.error("[ESC/POS] Omset report print failed for:", selectedName, message);
+      const looksHardware = /not found|not connected|timeout|offline|printer|device/i.test(message);
+      return { ok: false, error: looksHardware ? `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` : message };
+    }
+  });
 }
 
-module.exports = { createPrintingService };
+module.exports = { createPrintingService, createCashDrawerCommand };

@@ -33,6 +33,7 @@ const LABELS = {
   bahanBaku: "Bahan Baku",
   supplier: "Supplier",
   loyaltyTiers: "Tier Loyalty",
+  activityLog: "Log Aktivitas",
 };
 
 const describeCounts = (counts = {}) =>
@@ -158,7 +159,7 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
       noteResult(res);
       if (res?.needsRestart) { notify(res.error, "err"); return; }
       if (res?.ok) {
-        notify(`Data dipulihkan: ${describeCounts(res.restored).join(", ") || "kosong"}`, "ok");
+        notify(`Data dipulihkan: ${describeCounts(res.restored).join(", ") || "kosong"}${res.warning ? `. ${res.warning}` : ""}`, res.warning ? "err" : "ok");
         setRestartNeeded(true);
         onRestored?.();
         await refresh();
@@ -175,7 +176,7 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
       noteResult(res);
       if (res?.needsRestart) { notify(res.error, "err"); return; }
       if (res?.ok) {
-        notify("Data dipulihkan dari backup internal", "ok");
+        notify(`Data dipulihkan dari backup internal${res.warning ? `. ${res.warning}` : ""}`, res.warning ? "err" : "ok");
         setRestartNeeded(true);
         onRestored?.();
         await refresh();

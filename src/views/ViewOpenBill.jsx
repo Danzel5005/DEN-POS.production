@@ -4,6 +4,7 @@ import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, BG, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
 import BillDetailModal from "../components/BillDetailModal.jsx";
+import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // ViewOpenBill — daftar tagihan terbuka dengan UX modern
 function ViewOpenBill({
@@ -60,7 +61,7 @@ function ViewOpenBill({
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", background: W }}>
       {/* Header */}
-      <div style={{
+      <div className="page-toolbar" style={{
         padding: `${SPACING.md} ${SPACING.lg}`,
         background: W,
         borderBottom: `1px solid ${BD}`,
@@ -91,7 +92,7 @@ function ViewOpenBill({
               fontWeight: 600,
               display: "flex",
               alignItems: "center",
-              gap: SPACING.xs
+              gap: 14
             }}
           >
             Hapus Semua
@@ -113,14 +114,15 @@ function ViewOpenBill({
               Tidak ada tagihan terbuka
             </div>
             <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
-              Tagihan baru akan muncul di sini saat pelanggan memesan
+              Tagihan baru akan muncul di sini saat pelanggan membuat pesanan
             </div>
           </div>
         ) : (
           <div style={{ display: "grid", gap: SPACING.md }}>
             {openBills.map((bill, index) => {
-              const sub = bill.items?.reduce((s, i) => s + (i.harga || 0) * (i.qty || 0), 0) || 0;
-              const { pajak: p, service: s, total: tot } = calcPrice(sub, { ...pricingConfig, items: bill.items || [] });
+              const billItems = (bill.items || []).map(priceOpenBillItem);
+              const sub = billItems.reduce((sum, item) => sum + (item.harga || 0) * (item.qty || 0), 0);
+              const { pajak: p, service: s, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
               const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
 
               return (
@@ -155,7 +157,7 @@ function ViewOpenBill({
                   <div style={{ ...row, justifyContent: "space-between", alignItems: "flex-start", marginBottom: SPACING.sm }}>
                     <div style={{ display: "flex", alignItems: "center", gap: SPACING.sm, flex: 1, minWidth: 0 }}>
                       <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" size="sm" />
-                      {bill.tableNum && (
+                      {(bill.tableNumber || bill.tableNum) && (
                         <span style={{
                           fontSize: TYPOGRAPHY.body.fontSize,
                           fontWeight: 700,
@@ -165,7 +167,20 @@ function ViewOpenBill({
                           borderRadius: RADIUS.md,
                           border: "1px solid #a8d5b8"
                         }}>
-                          Meja {bill.tableNum}
+                          Meja {(bill.tableNumber || bill.tableNum).toString().trim()}
+                        </span>
+                      )}
+                      {customerEnabled && bill.customerNama && (
+                        <span style={{
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: G,
+                          background: "#f0fdf4",
+                          padding: `${SPACING.xs} ${SPACING.sm}`,
+                          borderRadius: RADIUS.md,
+                          border: "1px solid #a8d5b8"
+                        }}>
+                         {String(bill.customerNama).trim()}
                         </span>
                       )}
                     </div>
@@ -197,13 +212,13 @@ function ViewOpenBill({
                   <div style={{ ...row, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: SPACING.sm }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 120 }}>
                       <span style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>Subtotal</span>
-                      <span style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 600, color: G }}>
+                      <span style={{ fontSize: 16, fontWeight: 700, color: G }}>
                         {fmt(sub)}
                       </span>
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 120, textAlign: "right" }}>
                       <span style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>Total</span>
-                      <span style={{ fontSize: TYPOGRAPHY.h3.fontSize, fontWeight: 700, color: OR }}>
+                      <span style={{ fontSize: 20, fontWeight: 800, color: OR }}>
                         {fmt(tot)}
                       </span>
                     </div>
@@ -301,3 +316,4 @@ function ViewOpenBill({
 }
 
 export default memo(ViewOpenBill);
+

@@ -20,10 +20,21 @@ license-key-generator-android/
 .env.development.local
 .env.test.local
 .env.production.local
+.env.example
 *.pem
 generator*
 API-Keys.md
 menuandcat.json
+
+# Supabase — jangan commit state lokal & secret.
+# (migrations/ dan functions/ TETAP di-commit.)
+supabase/.temp/
+supabase/.branches/
+supabase/functions/**/.env
+supabase/functions/deno.lock
+monitoring-backend.rar
+monitoring-frontend
+
 
 # Logs
 logs

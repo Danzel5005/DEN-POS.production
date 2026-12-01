@@ -43,6 +43,7 @@ function makeFiles(dir) {
 function makeHarness({ saveDialog, openDialog } = {}) {
   const registry = {};
   const events = [];
+  const activityLog = [];
   let closed = 0;
   let inited = 0;
   let migrated = 0;
@@ -63,12 +64,15 @@ function makeHarness({ saveDialog, openDialog } = {}) {
     closeDB: () => { closed += 1; },
     initDB: () => { inited += 1; },
     migrateJSONToSQLite: () => { migrated += 1; },
+    loadActivityLog: () => activityLog,
+    restoreActivityLog: (entries) => { activityLog.splice(0, activityLog.length, ...entries); return entries.length; },
   });
 
   return {
     svc,
     registry,
     events,
+    activityLog,
     getClosed: () => closed,
     getInited: () => inited,
     getMigrated: () => migrated,
@@ -100,6 +104,27 @@ describe("backup-restore.cjs: STORES", () => {
       "qris", "bills", "shifts", "transactions", "logo",
       "resep", "bahanBaku", "supplier", "loyaltyTiers",
     ]);
+  });
+
+  it("mencakup log SQLite pada backup dan mempertahankan semua log saat restore", async () => {
+    const savedLog = { id: 1, ts: "2026-12-01T10:00:00.000Z", actor: "admin", action: "sales_report_export", detail: { filename: "Sales.csv" } };
+    harness.activityLog.push(savedLog);
+    const target = path.join(dir, "activity-backup.json");
+    await harness.svc.createBackup(target, { keepInternal: false });
+    expect(JSON.parse(fs.readFileSync(target, "utf-8")).data.activityLog).toEqual([savedLog]);
+    const preview = await harness.svc.previewBackup(target);
+    expect(preview.counts.activityLog).toBe(1);
+
+    harness.activityLog.push({ ...savedLog, id: 2, action: "cash_drawer_manual_open" });
+    const restored = await harness.svc.restoreBackup(target);
+    expect(restored.ok).toBe(true);
+    expect(harness.activityLog).toHaveLength(2);
+    expect(harness.activityLog.map((entry) => entry.action)).toEqual(["sales_report_export", "cash_drawer_manual_open"]);
+
+    const oldBackup = path.join(dir, "old-backup.json");
+    fs.writeFileSync(oldBackup, JSON.stringify({ menu: [] }), "utf-8");
+    await harness.svc.restoreBackup(oldBackup);
+    expect(harness.activityLog).toHaveLength(2);
   });
 });
 

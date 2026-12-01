@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 
-import { hppFromResep, hppForMenus, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
+import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
+import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
+import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
 import {
   DEFAULT_BAHAN_BAKU,
@@ -122,6 +124,125 @@ describe("resepHpp.js", () => {
     it("restores stock with sign +1", () => {
       const d = bahanDeltasFromItems([{ id: "m1", qty: 2 }], resepMap, 1);
       expect(d).toEqual({ b1: 40, b2: 20 });
+    });
+
+    it("applies frozen modifier recipe effects for hot, multiply, and extra ingredients", () => {
+      const recipe = { americano: [{ bahanId: "es", qty: 30 }, { bahanId: "kopi", qty: 18 }] };
+      const hot = {
+        id: "americano", qty: 2,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "es", mode: "exclude", qty: 0 }], subOptions: [] }] },
+      };
+      const iced = { id: "americano", qty: 1, modifierSnapshot: { groups: [] } };
+      const half = {
+        id: "americano", qty: 2,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "kopi", mode: "multiply", qty: 0.5 }], subOptions: [] }] },
+      };
+      const extraShot = {
+        id: "americano", qty: 1,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [], subOptions: [{ recipeEffects: [{ bahanId: "shot", mode: "add", qty: 8 }] }] }] },
+      };
+      expect(bahanDeltasFromItems([hot], recipe)).toEqual({ kopi: -36 });
+      expect(bahanDeltasFromItems([iced], recipe)).toEqual({ es: -30, kopi: -18 });
+      expect(bahanDeltasFromItems([half], recipe)).toEqual({ es: -60, kopi: -18 });
+      expect(bahanDeltasFromItems([extraShot], recipe)).toEqual({ es: -30, kopi: -18, shot: -8 });
+    });
+
+    it("combines prices and recipe effects from multiple options in one modifier group", () => {
+      const config = normalizeConfig({
+        modifiers: {
+          minuman: [{
+            key: "topping",
+            label: "Topping",
+            multi: true,
+            options: [
+              {
+                key: "cream",
+                label: "Cream",
+                price: 2000,
+                recipeEffects: [{ bahanId: "susu", mode: "add", qty: 5 }],
+                subOptions: [{ key: "extra", label: "Extra", price: 500, recipeEffects: [{ bahanId: "susu", mode: "add", qty: 2 }] }],
+              },
+              {
+                key: "jelly",
+                label: "Jelly",
+                price: 1000,
+                recipeEffects: [{ bahanId: "jelly", mode: "add", qty: 10 }],
+                subOptions: [{ key: "extra", label: "Extra", price: 300, recipeEffects: [{ bahanId: "jelly", mode: "add", qty: 3 }] }],
+              },
+            ],
+          }],
+        },
+      });
+      const modifierSnapshot = buildSnapshot({
+        config,
+        tag: { key: "minuman" },
+        selection: {
+          topping: ["jelly", "cream"],
+          "topping.cream.sub": ["extra"],
+          "topping.jelly.sub": ["extra"],
+        },
+      });
+      const item = { id: "americano", qty: 1, modifierSnapshot };
+
+      expect(modifierSnapshot.totalAdjustment).toBe(3800);
+      expect(bahanDeltasFromItems([item], { americano: [{ bahanId: "susu", qty: 20 }] }))
+        .toEqual({ susu: -27, jelly: -13 });
+    });
+
+    it("restores exactly the same recipe usage on void and open-bill replacement", () => {
+      const oldLine = {
+        id: "m1", qty: 2,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "b1", mode: "exclude" }], subOptions: [] }] },
+      };
+      const newLine = {
+        id: "m1", qty: 2,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [
+          { bahanId: "b1", mode: "exclude" },
+          { bahanId: "b2", mode: "multiply", qty: 0.5 },
+        ], subOptions: [] }] },
+      };
+      const oldUsage = bahanDeltasFromItems([oldLine], resepMap);
+      expect(bahanDeltasFromItems([oldLine], resepMap, 1)).toEqual({ b2: 20 });
+      expect({
+        ...bahanDeltasFromItems([oldLine], resepMap, 1),
+        ...bahanDeltasFromItems([newLine], resepMap),
+      }).toEqual({ b2: -10 });
+      expect(oldUsage).toEqual({ b2: -20 });
+    });
+
+    it("uses the same modifier-adjusted ingredients for HPP", () => {
+      const recipe = { americano: [{ bahanId: "es", qty: 30 }, { bahanId: "kopi", qty: 18 }] };
+      const bahan = [
+        { id: "es", hargaSatuan: 3 },
+        { id: "kopi", hargaSatuan: 20 },
+        { id: "shot", hargaSatuan: 50 },
+      ];
+      const hot = { id: "americano", modifierSnapshot: { groups: [
+        { optionRecipeEffects: [{ bahanId: "es", mode: "exclude" }], subOptions: [] },
+      ] } };
+      const extraShot = { id: "americano", modifierSnapshot: { groups: [
+        { optionRecipeEffects: [], subOptions: [{ recipeEffects: [{ bahanId: "shot", mode: "add", qty: 8 }] }] },
+      ] } };
+      expect(hppForItem(hot, recipe, bahan).hpp).toBe(360);
+      expect(hppForItem(extraShot, recipe, bahan).hpp).toBe(850);
+      expect(hppForItem(extraShot, recipe, bahan.filter((entry) => entry.id !== "shot")).missing).toEqual(["shot"]);
+    });
+
+    it("keeps legacy snapshots unchanged and tolerates deleted bahan ids", () => {
+      expect(bahanDeltasFromItems([{ id: "m1", qty: 1, modifierSnapshot: { groups: [] } }], resepMap))
+        .toEqual({ b1: -20, b2: -10 });
+      expect(applyBahanDelta([{ id: "b1", stok: 5 }], { deleted: -10 })).toMatchObject({ changed: false });
+    });
+
+    it("resolves recipe effect conflicts in the documented order", () => {
+      const item = {
+        id: "m1", qty: 1,
+        modifierSnapshot: { groups: [
+          { optionRecipeEffects: [{ bahanId: "b1", mode: "multiply", qty: 0.5 }], subOptions: [] },
+          { optionRecipeEffects: [{ bahanId: "b1", mode: "exclude" }, { bahanId: "b1", mode: "add", qty: 3 }], subOptions: [] },
+        ] },
+      };
+      expect(bahanDeltasFromItems([item], resepMap)).toEqual({ b1: -3, b2: -10 });
     });
 
     it("prefers baseQty over qty", () => {

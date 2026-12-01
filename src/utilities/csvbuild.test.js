@@ -96,6 +96,32 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       expect(rows[0]).toContain(timeDownload);
     });
 
+    it("includes subtotal, service, and tax amounts in transaction export", () => {
+      const trx = { ...sampleTrx1, discount: 2000, service: 2400, pajak: 5040 };
+      const values = trxRow(trx, timeDownload, [], [])[0].split(",");
+      const headers = TRX_HEADER.split(",");
+
+      expect(values[headers.indexOf("Hasil Bersih (Subtotal)")]).toBe("48000");
+      expect(headers).not.toContain("Diskon Trx");
+      expect(values[headers.indexOf("Total Biaya Service")]).toBe("2400");
+      expect(values[headers.indexOf("Total Biaya Pajak")]).toBe("5040");
+      expect(values[headers.indexOf("Total Trx")]).toBe(String(trx.total));
+    });
+
+    it("uses modifier-adjusted recipe HPP in report CSVs", () => {
+      const item = {
+        id: "coffee", nama: "Kopi Black", kategori: "Minuman", qty: 1, harga: 18000,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "shot", mode: "add", qty: 1 }], subOptions: [] }] },
+      };
+      const trx = { ...sampleTrx1, items: [item] };
+      const hppForItem = () => ({ hpp: 2500 });
+      const values = trxRow(trx, timeDownload, [], [], hppForItem)[0].split(",");
+      const headers = TRX_HEADER.split(",");
+      expect(values[headers.indexOf("Modal")]).toBe("2500");
+      expect(csvSalesRate([trx], mockMenuList, timeDownload, hppForItem)).toContain(",2500,");
+      expect(csvPerMenu([trx], mockMenuList, timeDownload, [], null, hppForItem)).toContain(",2500,");
+    });
+
     it("should handle trxRow with missing modal, pax, bayar, or kembalian gracefully", () => {
       const minimalTrx = {
         id: "TRX-MIN",
@@ -182,10 +208,21 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         openingCash: 150000,
         totalExpenses: 25000,
       });
-      expect(csv).toContain("Kas Awal");
+      expect(csv).toContain("Petty Cash Awal");
       expect(csv).toContain("Total Pengeluaran");
       expect(csv).toContain("150000");
       expect(csv).toContain("25000");
+    });
+
+    it("does not add sales revenue to the Petty Cash ending balance", () => {
+      const csv = csvLaporan([sampleTrx1], timeDownload, {
+        openingCash: 1000,
+        totalExpenses: 100,
+      });
+      const totalRow = csv.split("\n").find((row) => row.startsWith("TOTAL,"));
+      const endingBalanceColumn = LAP_HEADER.split(",").indexOf("Sisa Petty Cash (Rp)");
+
+      expect(Number(totalRow.split(",")[endingBalanceColumn])).toBe(900);
     });
 
     it("should handle zero pax without divide-by-zero error", () => {
@@ -269,6 +306,14 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       expect(csv).toContain('"Kopi Black",Minuman,20000,8000,1,20000,8000,12000');
       expect(csv).toContain('"Teh Manis",Minuman,10000,3000,0,0,0,0,N/A,Belum Terjual');
     });
+
+    it("includes total service and tax charges in the Sales Report CSV", () => {
+      const csv = csvPerMenu([{ ...sampleTrx1, discount: 3000, service: 2400, pajak: 5040 }], mockMenuList, timeDownload, []);
+      expect(csv).toContain("Hasil Bersih (Subtotal),47000");
+      expect(csv).not.toContain("Total Diskon");
+      expect(csv).toContain("Total Biaya Service,2400");
+      expect(csv).toContain("Total Biaya Pajak,5040");
+    });
   });
 
   describe("csvMetodeBayar", () => {
@@ -309,6 +354,12 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
   });
 
   describe("csvStok", () => {
+it("appends bahan baku section only when bahanRows given", () => {
+  const rows = [{ nama: "Gula", satuan: "kg", stok: 2, minStok: 5, hargaSatuan: 15000, dipakai: ["Kopi Black"] }];
+  expect(csvStok(mockMenuList, [], timeDownload, rows)).toContain("STOK BAHAN BAKU (RESEP HPP)");
+  expect(csvStok(mockMenuList, [], timeDownload)).not.toContain("BAHAN BAKU");
+});
+
     it("should generate stock report CSV with categories and status", () => {
       const mockCategories = [
         { key: "Minuman", label: "Minuman" },

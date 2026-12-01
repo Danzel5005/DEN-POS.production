@@ -9,6 +9,11 @@ const METODE_LABELS = {
   "qris":        "QRIS BCA",
 };
 
+const isCashPaymentName = (name) => {
+  const normalized = String(name ?? "").trim().toLowerCase();
+  return normalized === "cash" || normalized === "tunai";
+};
+
 globalThis.METODE_LABELS = METODE_LABELS;
 
-export {METODE_LABELS};
+export {METODE_LABELS, isCashPaymentName};

@@ -14,54 +14,75 @@ describe("reportHtml", () => {
     expect(rupiah(undefined)).toBe("Rp 0");
   });
 
-  it("menghasilkan dokumen HTML A4 yang valid", () => {
+  it("membulatkan ke bawah rata-rata yang dicetak", () => {
     const html = buildReportHTML({
-      warungName: "Warung A",
-      shiftLabel: "Semua Shift",
-      rev: 100000,
-      mod: 40000,
-      sub: 100000,
-      netProfit: 50000,
-      totalExpenses: 10000,
-      hasModal: true,
-      showCost: true,
-      transactions: [{}, {}],
+      summary: { avgPerPax: 16666.6667, avgPerTrx: 33333.3333 },
     });
-    expect(html).toContain("<!DOCTYPE html>");
-    expect(html).toContain("size: A4");
-    expect(html).toContain("Warung A");
-    expect(html).toContain("Total Modal");
-    expect(html).toContain("Laba Bersih");
-    expect(html).toContain("Rp 100.000");
-    expect(html).toContain("2 transaksi");
+    expect(html).toContain("Rata-Rata/Pax</span><span class=\"v\">Rp 16.666</span>");
+    expect(html).toContain("Rata-Rata/Transaksi</span><span class=\"v\">Rp 33.333</span>");
+    expect(html).not.toContain(",667");
+    expect(html).not.toContain(",333");
   });
 
-  it("menyembunyikan modal & laba ketika showCost false", () => {
-    const html = buildReportHTML({ warungName: "W", showCost: false, hasModal: true });
-    expect(html).not.toContain("Total Modal");
-    expect(html).not.toContain("Laba Bersih");
-    expect(html).toContain("Total Pendapatan");
-  });
-
-  it("menampilkan bagian analitik saat insights tersedia", () => {
+  it("menghasilkan dokumen HTML format resi", () => {
     const html = buildReportHTML({
-      warungName: "W",
-      insights: {
-        hasData: true,
-        busiest: { hour: 19, count: 5 },
-        average: { average: 25000 },
-        mix: [{ key: "cash", label: "Tunai", count: 3, revenue: 90000 }],
-        top: [{ nama: "Kopi", qty: 10, revenue: 50000 }],
+      shiftLabel: "Semua Shift",
+      cashier: "admin",
+      printedDay: "Minggu",
+      printedDate: "22 November 2026",
+      summary: {
+        methods: [{ key: "cash", label: "Tunai", amount: 100000, count: 2 }],
+        total: 100000,
+        netSubtotal: 82000,
+        service: 5000,
+        pajak: 10000,
+        trxCount: 2,
+        pax: 4,
+        avgPerPax: 25000,
+        avgPerTrx: 50000,
       },
     });
-    expect(html).toContain("Analitik Penjualan");
-    expect(html).toContain("19:00");
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain("size:80mm 210mm");
+    expect(html).toContain("LAPORAN OMSET");
+    expect(html).toContain("Minggu");
+    expect(html).toContain("22 November 2026");
+    expect(html).toContain("admin");
     expect(html).toContain("Tunai");
-    expect(html).toContain("Kopi");
+    expect(html).toContain("Hasil Bersih (Subtotal)");
+    expect(html).toContain("Rp 82.000");
+    expect(html).not.toContain("Total Diskon");
+    expect(html).toContain("Total Biaya Service");
+    expect(html).toContain("Rp 5.000");
+    expect(html).toContain("Total Biaya Pajak");
+    expect(html).toContain("Rp 100.000");
+    expect(html).toContain("Total transaksi");
+    expect(html).not.toContain("Total Modal");
+    expect(html).not.toContain("Laba Bersih");
+    expect(html).not.toContain("Analitik Penjualan");
+    expect(html).toContain("Made by DENPOS");
   });
 
-  it("melewatkan analitik ketika hasData false", () => {
-    const html = buildReportHTML({ warungName: "W", insights: { hasData: false } });
-    expect(html).not.toContain("Analitik Penjualan");
+  it("escape semua data dinamis", () => {
+    const html = buildReportHTML({
+      shiftLabel: "<b>shift</b>",
+      cashier: 'admin"><script>',
+      summary: { methods: [{ key: "x", label: "<QR>", amount: 0, count: 1 }], total: 0, trxCount: 0, pax: 0, avgPerPax: 0, avgPerTrx: 0 },
+    });
+    expect(html).not.toContain("<b>shift</b>");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;QR&gt;");
+  });
+
+  it("mengikuti lebar kertas 58mm dan 80mm untuk cetak laporan", () => {
+    const summary = { methods: [{ key: "cash", label: "Tunai", amount: 100000, count: 1 }], total: 100000, trxCount: 1, pax: 2, avgPerPax: 50000, avgPerTrx: 100000 };
+    const html58 = buildReportHTML({ summary, paperWidthMm: 58 });
+    const html80 = buildReportHTML({ summary, paperWidthMm: 80 });
+    expect(html58).toContain("size:58mm 210mm");
+    expect(html58).toContain("width:58mm");
+    expect(html58).toContain("max-width:65%");
+    expect(html58).toContain("overflow-wrap:anywhere");
+    expect(html80).toContain("size:80mm 210mm");
+    expect(html80).toContain("width:80mm");
   });
 });

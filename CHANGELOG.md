@@ -2,6 +2,76 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.4.5 — Modifier, Cash Drawer, dan audit aktivitas
+
+### Fitur Baru dan Penyempurnaan
+
+- **Cash Drawer desktop:** perintah buka laci dikirim langsung ke printer melalui
+  RAW ESC/POS. Laci dapat dibuka otomatis setelah pembayaran berhasil dengan
+  metode bernama tepat `Cash` atau `Tunai` (tanpa membedakan kapitalisasi), atau
+  secara manual oleh admin dari layar kasir.
+- Pengaturan laci mendukung pin 2/pin 5 dan mode ESC/POS standar/real-time.
+  Aplikasi meminta konfirmasi port RJ11/RJ12 karena keberadaan port, kabel, dan
+  laci tidak dapat dideteksi oleh software.
+- **Tag & Modifier:** grup modifier dapat mengizinkan beberapa opsi dipilih
+  sekaligus. Penyesuaian harga, sub-opsi, dan efek resep/bahan baku mengikuti
+  seluruh opsi yang dipilih.
+- **Log aktivitas:** mencatat tombol **Unduh CSV Per Item** pada kartu Sales
+  Report dan setiap percobaan buka laci manual, termasuk hasilnya. Log disimpan
+  pada database lokal dan disertakan dalam backup/restore.
+- Struk HTML/PDF dan ESC/POS menampilkan harga dasar item terpisah dari
+  modifier, sementara total baris tetap mencakup penyesuaian modifier.
+
+## v1.4.4 — Penyempurnaan sejak v1.4.2
+
+### Fitur Baru dan Penyempurnaan
+
+- **Tempat Sampah transaksi:** transaksi yang dihapus disimpan selama 30 hari
+  dan dapat dipulihkan atau dihapus permanen dari Pengaturan.
+- **Laporan omset harian:** menampilkan data omset per hari dan menyediakan
+  template cetak PDF khusus.
+- **Laporan stok:** mencakup pemakaian bahan baku resep dan tetap menampilkan
+  transaksi dengan diskon 100%.
+- **Modal resi setelah pembayaran:** menampilkan tag kategori dan modifier
+  setiap item agar rincian pesanan mudah diperiksa sebelum mencetak.
+- Input label tag dan modifier kini mempertahankan spasi internal saat mengetik.
+- Referensi tag menerima key maupun label, tetapi kategori tetap menyimpan key;
+  tampilan dan laporan menggunakan label, sementara tag yang sudah dihapus
+  masuk ke Lainnya.
+- Perhitungan **Hasil Bersih** kini memperhitungkan pajak dan service.
+
+### Perbaikan Bug
+
+- Mencegah ID transaksi baru bentrok dengan transaksi yang sudah ada.
+- Memperbaiki label Hasil Bersih, menampilkan transaksi bersubtotal nol pada
+  laporan, dan mengizinkan transaksi saat tanggal laporan berada di masa depan.
+
+## v1.4.2
+
+### Fitur Baru dan Penyempurnaan
+
+- **Kitchen Display System (KDS):** tampilan pesanan dapur dan pengiriman tiket
+  dari kasir ke perangkat KDS melalui pairing Sync Cloud.
+- **Pertukaran stok:** inbox restock untuk menerima atau menolak permintaan
+  stok dari perangkat/toko lain, dengan konfirmasi status ke cloud.
+- **Presensi dan hak akses:** pertukaran data presensi serta kontrol akses
+  berbasis peran.
+- **Monitoring Web:** dashboard web untuk melihat data sinkronisasi dan
+  mengelola perangkat yang terhubung; backend monitoring menggunakan Supabase.
+- **Android POS (uji coba):** wrapper Android untuk POS dengan dukungan printer
+  thermal Bluetooth. Fitur khusus Electron, termasuk backup dan Sync Cloud,
+  belum tersedia pada build Android.
+
+### Perbaikan Bug
+
+- Memperbaiki tampilan kode pairing Sync Cloud agar langsung terlihat setelah
+  pendaftaran berhasil, tanpa bergantung pada status pengiriman transaksi.
+- Kode pairing tetap ditampilkan selama perangkat menunggu persetujuan; polling
+  status "belum dipasangkan" tidak lagi menghapus kode sebelum kedaluwarsa.
+- Memperbaiki pemetaan label status/kategori pada monitoring KDS dan mencegah
+  render ulang berulang pada antrean tiket KDS.
+- Memperbaiki pencetakan struk pada sebagian perangkat Android.
+
 ## v1.2.1-D
 
 Rilis perbaikan kedua dan penyempurnaan setelah v1.2.0. Berfokus pada stabilitas fitur lanjutan, pengalaman pengguna (search bar, dropdown, modal), diskon loyalty tier, kustomisasi resi, serta perbaikan import Excel dan backup.

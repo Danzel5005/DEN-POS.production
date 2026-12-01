@@ -1,16 +1,18 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { METODE_LABELS} from "./constants/payments.js";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
+import { METODE_LABELS, isCashPaymentName } from "./constants/payments.js";
 import { OR, W, LT, BD, TX, MT } from "./constants/design.js";
-import { buildReceiptHTML, buildPreviewHTML, fmt } from "./utilities/receipt.js";
-import { getPrinterSelectionStatus } from "./utilities/printer.js";
 import { api } from "./utilities/utils.js";
 import { AppSkeleton } from "./components/AppSkeleton.jsx";
 import LicenseScreen from "./screens/LicenseScreen.jsx";
 import LoginScreen from "./screens/LoginScreen.jsx";
 import Header from "./screens/Workspace/Header.jsx";
 import ModalStack from "./screens/Workspace/ModalStack.jsx";
+import RestockInbox from "./components/RestockInbox.jsx";
+import ConfirmationModal from "./components/modals/ConfirmationModal.jsx";
 
 import { useToast } from "./hooks/useToast.js";
+import { syncShiftAttendance } from "./utilities/shiftAttendance.js";
+import { normalizeConfig } from "./utilities/categoryTags.js";
 import { useSettings } from "./hooks/useSettings.js";
 import { useLicense } from "./hooks/useLicense.js";
 import { useAuth } from "./hooks/useAuth.js";
@@ -20,6 +22,7 @@ import { useCart } from "./hooks/useCart.js";
 import { useHistory } from "./hooks/useHistory.js";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner.js";
 import { useCustomers } from "./hooks/useCustomers.js";
+import { useReceiptPrinting } from "./hooks/useReceiptPrinting.js";
 import { useAdvancedData } from "./hooks/useAdvancedData.js";
 import { loyalDiscountRules } from "./utilities/loyalty.js";
 import { LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis } from "./constants/advancedFeatures.js";
@@ -27,12 +30,15 @@ import { useShiftCashFlow } from "./hooks/useShiftCashFlow.js";
 import { row } from "./constants/design.js";
 import { canAccessView, isAdmin } from "./utilities/permissions.js";
 
-import ViewOpenBill from "./views/ViewOpenBill.jsx";
-import ViewKasir from "./views/ViewKasir.jsx";
-import ViewRiwayat from "./views/ViewRiwayat.jsx";
-import ViewLaporan from "./views/ViewLaporan.jsx";
-import ViewKelola from "./views/ViewKelola.jsx";
-import ViewFiturLanjutan from "./views/ViewFiturLanjutan.jsx";
+// Views di-lazy-load: hanya satu view yang tampil pada satu waktu, jadi view
+// yang tidak aktif tidak perlu ikut di chunk awal. Ini memangkas bundle
+// startup (khususnya rangkaian laporan/chart di ViewLaporan).
+const ViewOpenBill = lazy(() => import("./views/ViewOpenBill.jsx"));
+const ViewKasir = lazy(() => import("./views/ViewKasir.jsx"));
+const ViewRiwayat = lazy(() => import("./views/ViewRiwayat.jsx"));
+const ViewLaporan = lazy(() => import("./views/ViewLaporan.jsx"));
+const ViewKelola = lazy(() => import("./views/ViewKelola.jsx"));
+const ViewFiturLanjutan = lazy(() => import("./views/ViewFiturLanjutan.jsx"));
 import CustomerPicker from "./components/CustomerPicker.jsx";
 import LanSyncStatus from "./components/LanSyncStatus.jsx";
 
@@ -64,6 +70,7 @@ function KasirWorkspace() {
   // to reload history AND push the menu whose stock was just restored.
   const historyRefreshRef = useRef(null);
   const menuSetRef = useRef(null);
+  const kdsEnabledRef = useRef(false);
   // bahanUsageRef — bahan baku dipotong di renderer (resep+bahan ada di sini),
   // tetapi useCart dibuat SEBELUM useAdvancedData. Ref memutus siklus urutan
   // deklarasi itu (pola sama seperti historyRefreshRef/menuSetRef).
@@ -73,6 +80,7 @@ function KasirWorkspace() {
     toast_: toastH.toast_,
     addUndo: toastH.addUndo,
     applyBahanUsage,
+    kdsEnabledRef,
     onVoided: (_id, menu) => {
       if (Array.isArray(menu) && menu.length) menuSetRef.current?.(menu);
       historyRefreshRef.current?.();
@@ -80,29 +88,46 @@ function KasirWorkspace() {
   });
   const licenseH  = useLicense();
   const authH     = useAuth({ getNow, toast_: toastH.toast_ });
-  const menuH     = useMenu({ toast_: toastH.toast_, addUndo: toastH.addUndo });
+  // useMenu dideklarasikan sebelum useSettings (dependensi useCart), tetapi
+  // deleteTagAndReassign butuh settingsH. Ref diisi tepat setelah useSettings
+  // dibuat — tidak menambah state dan tidak memicu render ulang.
+  const settingsHRef = useRef(null);
+  const menuH     = useMenu({ toast_: toastH.toast_, addUndo: toastH.addUndo, settingsRef: settingsHRef });
   menuSetRef.current = menuH.setMenu;
-  const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage });
+  const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage, kdsEnabledRef });
   const cartH     = useCart({
-    toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu,
+    toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu, categories: menuH.cats,
     applyBahanUsage,
-  });
-  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
+  });  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
   historyRefreshRef.current = historyH.refresh;
-  const customersH = useCustomers({ toast_: toastH.toast_ });
+  // refreshKey = jumlah riwayat transaksi — total belanja kumulatif pelanggan
+  // (basis tier "lifetime") dimuat ulang setiap transaksi bertambah.
+  const customersH = useCustomers({ toast_: toastH.toast_, refreshKey: historyH.history.length });
   const advDataH = useAdvancedData({ toast_: toastH.toast_ });
   bahanUsageRef.current = advDataH.applyBahanUsage;
   // settingsH needs cartH to be defined first for onChange callback
   const settingsH = useSettings({ 
     toast_: toastH.toast_, 
     onChange: (newSettings) => {
+      kdsEnabledRef.current = newSettings.kdsSettings?.enabled === true;
       cartH.setReceiptAdditionals(newSettings.receiptAdditionals || []);
+      cartH.setPaxEnabled(newSettings.receiptPaxEnabled === true);
+      cartH.setTableEnabled(newSettings.receiptTableEnabled === true);
+      cartH.setKdsSettings(newSettings.kdsSettings || { enabled: false, stations: [], unmappedStationId: "" });
+      cartH.setTagConfig(normalizeConfig(newSettings.categoryTags));
       cartH.setPricingConfig({
         discounts: newSettings.discounts || [],
+        manualCartDiscount: newSettings.manualCartDiscount || { enabled: false, required: false, type: "percentage" },
         pajak: newSettings.pajak || { enabled: false, value: 0 },
         service: newSettings.service || { enabled: false, value: 0 },
       });
     }
+  });
+  settingsHRef.current = settingsH;
+
+  // ── Cetak struk & preview tagihan (thermal ESC/POS + PDF/HTML fallback).
+  const { printReceipt, printPreview, printingPreview } = useReceiptPrinting({
+    settingsH, menuH, cartH, toast_: toastH.toast_,
   });
 
   // ── Navigasi (UI-level, tidak dimiliki domain manapun)
@@ -123,10 +148,14 @@ function KasirWorkspace() {
     if (view === "fitur-lanjutan" && !settingsH.settings.advancedFeatures?.enabled) setView("menu");
   }, [authH.currentUser, view]);
 
-  // ── Total belanja kumulatif per pelanggan (untuk basis tier "lifetime").
-  // Dimuat lewat IPC agregat agar tidak perlu memuat seluruh riwayat transaksi.
-  // Dideklarasi SEBELUM efek loyalty di bawah yang memakainya (hindari TDZ).
-  const [customerTotals, setCustomerTotals] = useState({});
+  useEffect(() => {
+    const openSettings = () => {
+      if (isAdmin(authH.currentUser)) settingsH.setSettingsModal(true);
+      else toastH.toast_("Pengaturan hanya tersedia untuk admin", "err");
+    };
+    window.addEventListener("denpos-open-settings", openSettings);
+    return () => window.removeEventListener("denpos-open-settings", openSettings);
+  }, [authH.currentUser, settingsH.setSettingsModal, toastH.toast_]);
 
   // ── Loyalty Tier → Diskon otomatis (Fase 1).
   // Basis tier bisa dipilih di Settings:
@@ -142,7 +171,7 @@ function KasirWorkspace() {
     const customer = customersH.selectedCustomer;
     const basis = normalizeLoyaltyTierBasis(settingsH.settings.loyaltyTierBasis);
     const basisTotal = (basis === LOYALTY_TIER_BASIS.LIFETIME)
-      ? (customerTotals[customer?.id] || 0)
+      ? (customersH.customerTotals[customer?.id] || 0)
       : cartH.subtotal;
     const baseDiscounts = settingsH.settings.discounts || [];
     const loyaltyRules = (loyaltyOn && customer)
@@ -150,6 +179,7 @@ function KasirWorkspace() {
       : [];
     cartH.setPricingConfig({
       discounts: [...baseDiscounts, ...loyaltyRules],
+      manualCartDiscount: settingsH.settings.manualCartDiscount || { enabled: false, required: false, type: "percentage" },
       pajak: settingsH.settings.pajak || { enabled: false, value: 0 },
       service: settingsH.settings.service || { enabled: false, value: 0 },
     });
@@ -157,11 +187,12 @@ function KasirWorkspace() {
   }, [
     settingsH.settings.advancedFeatures?.loyalty,
     settingsH.settings.discounts,
+    settingsH.settings.manualCartDiscount,
     settingsH.settings.pajak,
     settingsH.settings.service,
     settingsH.settings.loyaltyTierBasis,
     customersH.selectedCustomer,
-    customerTotals,
+    customersH.customerTotals,
     advDataH.loyaltyTiers,
     cartH.subtotal,
   ]);
@@ -172,6 +203,10 @@ function KasirWorkspace() {
   // harus tahu tentang domain lain (melanggar constraint "no cross-hook
   // import") — jadi dia tinggal di coordinator level.
   const [confirmDel, setConfirmDel] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
+  const askConfirm = useCallback((message) => new Promise((res) => setConfirmState({ message, res })), []);
+  const closeConfirm = (v) => { confirmState?.res(v); setConfirmState(null); };
+  const [closeShiftWarning, setCloseShiftWarning] = useState([]);
 
   // ── Snake loader state for button actions
   const [showSnakeLoader, setShowSnakeLoader] = useState(false);
@@ -180,9 +215,9 @@ function KasirWorkspace() {
   const [licenseTransitioning, setLicenseTransitioning] = useState(false); // keeps license screen visible during loader
   const [showPw, setShowPw] = useState(false); // hold-to-show password
 
-  // ── Uang kas shift (opening cash) + pengeluaran (expenses)
+  // ── Petty Cash per shift
   const {
-    openingCashModal, setOpeningCashModal,
+    openingCashModal,
     openingCashInput, setOpeningCashInput,
     expenseModal, setExpenseModal,
     expenseForm, setExpenseForm,
@@ -193,14 +228,37 @@ function KasirWorkspace() {
     expenseCategories,
     currentShiftExpenses,
     totalExpenses,
-    openingCash,
+    openingCashCarryIn,
+    pettyCashRemaining,
+    openOpeningCashModal,
+    isSavingExpense,
   } = useShiftCashFlow({ authH, toastH, settingsH });
 
   // ── Shared login handler (button click + Enter key)
   const handleLogin = useCallback(async () => {
     if (!authH.loginForm.username || !authH.loginForm.password || showSnakeLoader) return;
 
-    const ok = await authH.doLogin();
+    const ok = await authH.doLogin(async (shift) => {
+      if (!settingsH.isAdvancedActive("attendance")) return shift;
+      const attendance = await syncShiftAttendance(shift, {
+        getDeviceStatus: () => api.deviceStatus(),
+        getPosition: () => new Promise((resolve, reject) => {
+          if (!navigator.geolocation) { reject(new Error("GPS tidak tersedia")); return; }
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+        }),
+        exchange: (payload) => api.deviceAttendanceExchange(payload),
+      });
+      if (attendance.error) {
+        const error = attendance.error;
+        const reason = error?.code === 1
+          ? "izin lokasi ditolak"
+          : error?.code === 3
+            ? "permintaan lokasi melewati batas waktu"
+            : error?.message || "lokasi atau server tidak tersedia";
+        toastH.toast_(`Shift tetap dimulai, tetapi presensi Web-App tidak tercatat: ${reason}.`, "err");
+      }
+      return attendance.shift;
+    });
     if (!ok) return;
 
     setSnakeLoaderTrigger("login");
@@ -209,13 +267,12 @@ function KasirWorkspace() {
     await new Promise(r => setTimeout(r, 1200));
     setShowSnakeLoader(false);
     setLoginTransitioning(false);
-    setOpeningCashModal(true);
-  }, [authH, showSnakeLoader])
+    openOpeningCashModal();
+  }, [authH, showSnakeLoader, toastH.toast_, settingsH.isAdvancedActive, openOpeningCashModal])
 
   // ── Receipt & Pay modal — UI state yang menjembatani cart+history, tetap di App.jsx
   const [payModal, setPayModal] = useState(false);
   const [receipt, setReceipt]   = useState(null);
-  const [printingPreview, setPrintingPreview] = useState(false);
 
   const [dataPath, setDataPath] = useState("");
 
@@ -250,8 +307,10 @@ function KasirWorkspace() {
         api.loadResep(), api.loadBahanBaku(), api.loadSupplier(), api.loadLoyaltyTiers(),
       ]);
       historyH.loadInitial(trxs, voidH.openVoidModal);
-      menuH.loadInitial(savedMenu, savedCats);
-      settingsH.loadInitial(savedLogo, savedSettings);
+      menuH.loadInitial(savedMenu, savedCats, normalizeConfig(savedSettings?.categoryTags));
+      // savedCats ikut dikirim supaya migrasi modifier drinks hanya berlaku
+      // untuk kategori yang memang memakai tag "drinks".
+      settingsH.loadInitial(savedLogo, savedSettings, savedCats);
       billsH.loadInitial(savedBills);
       authH.loadInitial(savedShifts, savedUsers);
       customersH.loadInitial(savedCustomers);
@@ -259,25 +318,6 @@ function KasirWorkspace() {
       setDataPath(dp);
     })();
   }, []);
-
-  // ── Muat total belanja kumulatif pelanggan (basis tier "lifetime").
-  // Di-refresh setiap jumlah riwayat transaksi bertambah (mis. setelah bayar)
-  // supaya tier pelanggan langsung mengikuti total terbaru.
-  const loadCustomerTotalsMap = useCallback(async () => {
-    try {
-      const rows = (await api.loadCustomerTotals()) || [];
-      const map = {};
-      for (const r of rows) {
-        if (!r?.customerId) continue;
-        map[r.customerId] = Number(r.total) || 0;
-      }
-      setCustomerTotals(map);
-    } catch {
-      /* biarkan kosong — tier basis lifetime jatuh ke 0 / Bronze */
-    }
-  }, []);
-
-  useEffect(() => { loadCustomerTotalsMap(); }, [loadCustomerTotalsMap, historyH.history.length]);
 
   // ── Hotkeys
   useEffect(() => {
@@ -306,12 +346,43 @@ function KasirWorkspace() {
   // baru tiap render App.jsx, dan memo di child jadi tidak efektif.
 
   // saveOpenBill butuh bills/billId/persistBills dari useBills (parameter, bukan import)
-  const saveOpenBill = useCallback(() => cartH.saveOpenBill({
-    bills: billsH.bills, billId: billsH.billId,
-    persistBills: billsH.persistBills, setBillId: billsH.setBillId,
-    applyStockView: menuH.applyStockView, // Langkah 2: patch view dari { stock } IPC
-    customer: customersH.selectedCustomer, // denormalized into the open bill
-  }), [cartH.saveOpenBill, billsH.bills, billsH.billId, billsH.persistBills, billsH.setBillId, menuH.applyStockView, customersH.selectedCustomer]);
+  const saveOpenBill = useCallback(async () => {
+    const table = String(cartH.tableNumber || "").trim();
+    const duplicate = settingsH.settings.receiptTableEnabled === true && table
+      ? billsH.bills.find((bill) => String(bill.id) !== String(cartH.activeBill?.id)
+        && (bill.status === "open" || !bill.status)
+        && String(bill.tableNumber || "").trim().toLocaleLowerCase() === table.toLocaleLowerCase())
+      : null;
+    const options = {
+      bills: billsH.bills, billId: billsH.billId,
+      persistBills: billsH.persistBills, setBillId: billsH.setBillId,
+      applyStockView: menuH.applyStockView,
+      customer: customersH.selectedCustomer,
+      paxEnabled: settingsH.settings.receiptPaxEnabled,
+      tableEnabled: settingsH.settings.receiptTableEnabled,
+    };
+
+    if (duplicate) {
+      const addToExisting = await askConfirm(`Nomor table ${table} sudah ada, apakah ingin menambahkan item ini pada nomor table tersebut?`);
+      if (addToExisting) {
+        const saved = await cartH.saveOpenBill({ ...options, mergeBillId: duplicate.id });
+        if (saved) {
+          customersH.setSelectedCustomerId(null);
+          cartH.setDrawerOpen(true);
+        }
+        return saved;
+      }
+
+      if (!await askConfirm("Apakah ingin membuat openbill baru?")) return false;
+      cartH.setActiveBill(null);
+      cartH.setTableNumber("");
+      cartH.setDrawerOpen(true);
+      toastH.toast_("Nomor Table dikosongkan. Isi data keranjang lalu simpan Open Bill.", "ok");
+      return false;
+    }
+
+    return cartH.saveOpenBill(options);
+  }, [cartH.saveOpenBill, cartH.tableNumber, cartH.activeBill, cartH.setActiveBill, cartH.setTableNumber, cartH.setDrawerOpen, billsH.bills, billsH.billId, billsH.persistBills, billsH.setBillId, menuH.applyStockView, customersH.selectedCustomer, customersH.setSelectedCustomerId, settingsH.settings.receiptPaxEnabled, settingsH.settings.receiptTableEnabled, toastH.toast_, askConfirm]);
 
   // processPayment butuh potongan dari useHistory, useMenu, useAuth, useBills
   // FIX: Use cartH.activeBill?.id directly to avoid race condition with setTimeout
@@ -321,16 +392,35 @@ function KasirWorkspace() {
     applyStockView: menuH.applyStockView, // Langkah 2: patch view dari { stock } IPC
     // clearCart() also clears the customer selection — a finished sale must not
     // leak the member of the previous customer into the next order.
-    appendHistory: (trx) => { historyH.appendHistory(trx); setReceipt(trx); setPayModal(false); cartH.setDrawerOpen(false); cartH.clearCart(); customersH.setSelectedCustomerId(null); },
+    appendHistory: (trx) => {
+      historyH.appendHistory(trx);
+      if (window.kasirAPI && isCashPaymentName(trx.metodeBayarLabel || trx.metodeBayar) && settingsH.settings.cashDrawer?.enabled && settingsH.settings.cashDrawer?.portConfirmed) {
+        void api.openCashDrawer({
+          printerName: settingsH.settings.printerName || "",
+          pin: settingsH.settings.cashDrawer.pin,
+          command: settingsH.settings.cashDrawer.command,
+        }).then((result) => {
+          if (!result?.ok) toastH.toast_(result?.error || "Gagal mengirim perintah buka laci", "err");
+        }).catch((error) => toastH.toast_(error?.message || "Gagal mengirim perintah buka laci", "err"));
+      }
+      setReceipt(trx); setPayModal(false); cartH.setDrawerOpen(false); cartH.clearCart(); customersH.setSelectedCustomerId(null);
+    },
     removeBillLocal: billsH.removeBillLocal,
     billIdToClose: cartH.activeBill?.id,     // Use activeBill directly instead of ref
+    kdsSent: cartH.activeBill?.kdsSent,
+    kdsPreviousItems: cartH.activeBill?.items || [],
     paymentMethods: settingsH.settings.paymentMethods || [], // NEW: payment methods for label resolution
     customer: customersH.selectedCustomer, // GAP 5: denormalized into trx for receipt
+    paxEnabled: settingsH.settings.receiptPaxEnabled,
+    tableEnabled: settingsH.settings.receiptTableEnabled,
   }), [
     cartH.processPayment, historyH.generateTrxId, authH.activeShift,
     menuH.applyStockView, historyH.appendHistory,
     cartH.setDrawerOpen, cartH.clearCart, billsH.removeBillLocal,
     settingsH.settings.paymentMethods, // NEW deps
+    settingsH.settings.cashDrawer, settingsH.settings.printerName, toastH.toast_,
+    settingsH.settings.receiptPaxEnabled, settingsH.settings.receiptTableEnabled,
+    cartH.activeBill?.id, cartH.activeBill?.kdsSent, cartH.activeBill?.items,
     customersH.selectedCustomer, // GAP 5
     customersH.setSelectedCustomerId, // GAP 5
   ]);
@@ -338,56 +428,23 @@ function KasirWorkspace() {
   // confirmCloseShift butuh clearCart saja — clearBills DIHAPUS
   // Open bill TIDAK PERNAH dihapus otomatis saat tutup shift
   // (hanya dihapus jika sudah dibayar via processPayment -> removeBillLocal)
-  const confirmCloseShift = useCallback(() => authH.confirmCloseShift({
-    clearCart: cartH.clearCart,
-  }), [authH.confirmCloseShift, cartH.clearCart]);
-
- // printReceipt(trx) — thermal fisik pakai ESC/POS langsung (bypass driver Windows),
-// printer PDF virtual (mis. "Microsoft Print to PDF") tetap lewat buildReceiptHTML + printToPDF.
-const printReceipt = useCallback(async (trx) => {
-  const printerName = settingsH.settings.printerName || "";
-  const selection = getPrinterSelectionStatus(printerName);
-
-  if (selection.isThermal) {
-    const res = await window.api.printReceiptEscPos({
-      trx,
-      printerName,
-      paperWidthMm: settingsH.settings.receiptPaperWidthMm,
-      warungName: settingsH.settings.warungName,
-      warungAddress: settingsH.settings.warungAddress,
-      warungPhone: settingsH.settings.warungPhone,
-      operatorName: trx.operator,
-      cats: menuH.cats,
-      customerEnabled: settingsH.settings.customerEnabled !== false,
-    });
-    if (res?.ok) toastH.toast_("Selesai Mencetak Resi", "ok");
-    else toastH.toast_(res?.error || "Gagal cetak thermal", "err");
-    return res;
-  }
-
-  if (selection.isPdf) {
-    const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
-    const res = await settingsH.printHTML(html, "Selesai Mencetak Resi");
-    return res;
-  }
-
-  const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
-  const res = await settingsH.printHTML(html, "Selesai Mencetak Resi");
-  return res;
-}, [settingsH.logo, settingsH.printHTML, settingsH.settings.printerName, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, toastH.toast_]);
-
-  // printPreview — depend ke cart (items/receiptAdditionalValues), pakai printHTML generic dari settings
-  // PENTING: membaca cartH.items/receiptAdditionalValues dan settingsH.logo langsung. Semua wajib di deps.
-  const printPreview = useCallback(async () => {
-    if (!cartH.items.length) { toastH.toast_("Isi pesanan dulu", "err"); return; }
-    setPrintingPreview(true);
-    try {
-      const html = buildPreviewHTML(cartH.receiptAdditionalValues, cartH.items, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.receiptPaperWidthMm, cartH.pricingConfig, cartH.paidNum, cartH.metode, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
-      await settingsH.printHTML(html, "Mencetak preview tagihan...");
-    } finally {
-      setPrintingPreview(false);
+  const confirmCloseShift = useCallback(async (overwrite = false) => {
+    const shiftId = authH.activeShift?.attendanceShiftId;
+    if (settingsH.isAdvancedActive("attendance") && shiftId) {
+      const result = await api.deviceAttendanceExchange({ action: "shift-close", shiftId, overwrite });
+      if (result?.data?.code === "CHECKOUTS_PENDING") {
+        setCloseShiftWarning(result.data.pending || []);
+        return false;
+      }
+      if (!result?.ok || !result.data?.ok) {
+        toastH.toast_(result?.error || "Shift gagal ditutup di server presensi.", "err");
+        return false;
+      }
     }
-  }, [cartH.items, cartH.receiptAdditionalValues, cartH.pricingConfig, cartH.paidNum, cartH.metode, toastH.toast_, settingsH.logo, settingsH.printHTML, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.receiptPaperWidthMm, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText]);
+    setCloseShiftWarning([]);
+    await authH.confirmCloseShift({ clearCart: cartH.clearCart });
+    return true;
+  }, [authH.activeShift, authH.confirmCloseShift, cartH.clearCart, toastH.toast_, settingsH.isAdvancedActive]);
 
   // loadBillToCart (wrapped) — selain mengisi cart, juga memulihkan pelanggan
   // yang tersimpan di bill. useCart.loadBillToCart sengaja tetap "murni"
@@ -479,6 +536,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       overflow:"hidden"
       }}>
 
+      <RestockInbox advancedData={advDataH} menuH={menuH} canApprove={isAdmin(authH.currentUser)} toast_={toastH.toast_} />
       <Header
         settingsH={settingsH}
         authH={authH}
@@ -495,21 +553,30 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       {/* ══ BODY ══════════════════════════════════════════════════════════════ */}
       <div style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>
 
+        <Suspense fallback={<AppSkeleton />}>
 
         {/* ══════ MENU VIEW ════════════════════════════════════════════════ */}
         {view==="menu" && (
           <ViewKasir
             allCats={menuH.allCats} kategori={menuH.kategori} setKategori={menuH.setKategori}
             search={menuH.search} setSearch={menuH.setSearch} displayMenu={menuH.displayMenu} cats={menuH.cats}
+            cashDrawer={settingsH.settings.cashDrawer} printerName={settingsH.settings.printerName} currentUser={authH.currentUser}
+            canManualOpenCashDrawer={!!window.kasirAPI && !window.kasirAndroid && isAdmin(authH.currentUser)} toast_={toastH.toast_}
             cart={cartH.cart} drawerOpen={cartH.drawerOpen} setDrawerOpen={cartH.setDrawerOpen}
             receiptAdditionalValues={cartH.receiptAdditionalValues} receiptAdditionals={cartH.receiptAdditionals} updateReceiptAdditionalValue={cartH.updateReceiptAdditionalValue}
+            pax={cartH.pax} setPax={cartH.setPax} tableNumber={cartH.tableNumber} setTableNumber={cartH.setTableNumber}
+            paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true}
+            manualDiscountConfig={cartH.pricingConfig.manualCartDiscount}
+            manualDiscountValue={cartH.manualDiscountValue}
+            setManualDiscountValue={cartH.setManualDiscountValue}
+            checkRequiredManualDiscount={cartH.checkRequiredManualDiscount}
             customerPicker={<CustomerPicker customers={customersH.customers} selectedCustomer={customersH.selectedCustomer} setSelectedCustomerId={customersH.setSelectedCustomerId} upsertCustomer={customersH.upsertCustomer} />}
             customerEnabled={settingsH.settings.customerEnabled !== false}
             loyaltyTier={
               (settingsH.settings.advancedFeatures?.loyalty && customersH.selectedCustomer)
                 ? advDataH.tierForTotal(
                     normalizeLoyaltyTierBasis(settingsH.settings.loyaltyTierBasis) === LOYALTY_TIER_BASIS.LIFETIME
-                      ? (customerTotals[customersH.selectedCustomer?.id] || 0)
+                      ? (customersH.customerTotals[customersH.selectedCustomer?.id] || 0)
                       : cartH.subtotal,
                     advDataH.loyaltyTiers,
                   )
@@ -521,6 +588,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             saveOpenBill={saveOpenBill} printPreview={printPreview} printingPreview={printingPreview} setPayModal={setPayModal}
             searchRef={searchRef}
             checkRequiredAdditionals={cartH.checkRequiredAdditionals}
+            categoryTags={settingsH.settings.categoryTags}
             stockErrors={cartH.stockErrors}
           />
         )}
@@ -580,11 +648,11 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             doCSV={doCSV} at={at}
             loadAllForReport={historyH.loadAllForReport}
             paymentMethods={settingsH.settings.paymentMethods}            expenseCategories={settingsH.settings.expenseCategories || []}
-            openingCash={openingCash}
             totalExpenses={totalExpenses}
             onOpenExpenseModal={() => setExpenseModal(true)}
-            onOpenCashModal={() => setOpeningCashModal(true)} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
-              advancedData={advDataH} />
+            onOpenCashModal={openOpeningCashModal} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} receiptPaxEnabled={settingsH.settings.receiptPaxEnabled === true} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
+              printerName={settingsH.settings.printerName} receiptPaperWidthMm={settingsH.settings.receiptPaperWidthMm} printHTML={settingsH.printHTML}
+              advancedData={advDataH} categoryTags={settingsH.settings.categoryTags} />
         )}
 
         {/* ══════ KELOLA MENU VIEW ════════════════════════════════════════ */}
@@ -599,6 +667,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
               advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive}
               advancedData={advDataH}
               toast_={toastH.toast_}
+              onImported={menuH.refreshFromStore}
             />
         )}
 
@@ -609,21 +678,25 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             advancedData={advDataH}
             settings={settingsH.settings}
             toast_={toastH.toast_}
+            addUndo={toastH.addUndo}
             onImported={menuH.refreshFromStore}
           />
         )}
+        </Suspense>
       </div>
 
       {/* FOOTER */}
       <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
         <span style={{fontSize:9,color:MT}}>Terima kasih berkunjung ke <span style={{color:OR,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
         {dataPath&&<span style={{fontSize:8,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
-        <span style={{fontSize:9,color:MT}}>v3.0.0</span>
+        <span style={{fontSize:9,color:MT}}>v1.4.5</span>
       </footer>
 
       <ModalStack
         payModal={payModal}
         cartH={cartH}
+        advancedData={advDataH}
+        customer={customersH.selectedCustomer}
         processPayment={processPayment}
         setPayModal={setPayModal}
         settingsH={settingsH}
@@ -633,10 +706,15 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         printReceipt={printReceipt}
         setReceipt={setReceipt}
         menuH={menuH}
+        historyH={historyH}
         confirmCloseShift={confirmCloseShift}
+        closeShiftWarning={settingsH.isAdvancedActive("attendance") ? closeShiftWarning : []}
         openingCashModal={openingCashModal}
         openingCashInput={openingCashInput}
         setOpeningCashInput={setOpeningCashInput}
+        openingCashCarryIn={openingCashCarryIn}
+        pettyCashRemaining={pettyCashRemaining}
+        isSavingExpense={isSavingExpense}
         handleSkipOpeningCash={handleSkipOpeningCash}
         handleSaveOpeningCash={handleSaveOpeningCash}
         expenseModal={expenseModal}
@@ -653,6 +731,12 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         toastH={toastH}
         updateInfo={updateInfo}
         setUpdateInfo={setUpdateInfo}
+      />
+      <ConfirmationModal
+        isOpen={!!confirmState}
+        message={confirmState?.message}
+        onConfirm={() => closeConfirm(true)}
+        onCancel={() => closeConfirm(false)}
       />
     </div>
     );

@@ -1,5 +1,6 @@
 import {METODE_LABELS} from "../constants/payments.js";
 import {calcPrice} from "./calculations.js";
+import { formatItemModifiers, receiptBasePrice } from "../../electron/modifier-format.js";
 
 const HARI  = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
 const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -46,21 +47,9 @@ const buildPrintCSS = (paperWidthMm) => {
   `;
 };
 
-// Helper function to format drink additionals (cupsize/sugar/temperature)
-const formatAdditionals = (additionals) => {
-  if (!additionals) return "";
-  const parts = [];
-  if (additionals.cupsize) parts.push(additionals.cupsize);
-  if (additionals.sugar) parts.push(additionals.sugar);
-  if (additionals.temperature) {
-    if (additionals.temperature === "ice" && additionals.ice_level) {
-      parts.push(`${additionals.temperature} (${additionals.ice_level})`);
-    } else {
-      parts.push(additionals.temperature);
-    }
-  }
-  return parts.join(" • ");
-};
+// Baris modifier di bawah nama item: pakai snapshot transaksi kalau ada,
+// kalau tidak fallback ke format additionals lama (transaksi lama).
+const itemModifierText = (item) => formatItemModifiers(item);
 
 // Escape user-supplied text (header/footer notes) before injecting into HTML.
 // Keeps the receipt safe even if the owner types characters like < or &.
@@ -89,7 +78,7 @@ const buildAdditionalFields = (data, receiptAdditionals) => {
     .map(field => {
       const val = data?.[field.key];
       if (val === undefined || val === null || val === "") return "";
-      return `<div class="kv"><span class="k">${field.label.toUpperCase()}</span><span class="v">${val}</span></div>`;
+      return `<div class="kv"><span class="k">${escapeHtml(field.label.toUpperCase())}</span><span class="v">${escapeHtml(val)}</span></div>`;
     })
     .join("");
 };
@@ -151,7 +140,7 @@ function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName,
   const pajak = trx.pajak || 0;
   const service = trx.service || 0;
   const discount = trx.discount || 0;
-  const total = trx.total || trx.subtotal;
+  const total = trx.total ?? trx.subtotal;
   // Use stored label from transaction, fallback to lookup, NEVER show raw key
   const metodeLabel = trx.metodeBayarLabel 
     ?? paymentMethods.find(m => m.key === trx.metodeBayar)?.label 
@@ -175,26 +164,19 @@ function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName,
     : "";
   const addressLine = warungAddress || trx.warungAddress || "";
   const phoneLine = warungPhone || trx.warungPhone || "";
-  const { taggedCategories, untaggedCategories } = buildCategoryTotals(trx.items, cats);
 
   const rows = trx.items.map(i=>{
-    const addStr = formatAdditionals(i.additionals);
-    const catLabel = i.kategori ? getCategoryName(i.kategori, cats) : "";
+    const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
-    const unitPrice = fmt(i.harga);
+    const unitPrice = fmt(receiptBasePrice(i));
     // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
-    const qtyCatName = catLabel ? `${i.qty} ${catLabel} ${i.nama}${unitLabel}` : `${i.qty}x ${i.nama}${unitLabel}`;
     return `<div class="item">
-      <div class="item-row1"><span>${qtyCatName}</span><span>${itemTotal}</span></div>
+      <div class="item-row1"><span>${i.qty}x ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
       <div class="item-row2"><span style="color: white;">_______</span><span>${unitPrice}</span></div>
       ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}
     </div>`
   }).join("");
-
-  const renderCatTotals = (catMap) => Object.entries(catMap)
-    .map(([catKey, qty]) => `<div class="cat-line"><span>TOTAL (${getCategoryName(catKey, cats)}) :</span><span>${qty}</span></div>`)
-    .join("");
 
   // Calculate total quantity of all items for subtotal
   const totalQty = trx.items.reduce((sum, item) => sum + (item.qty || 0), 0);
@@ -249,6 +231,8 @@ ${buildPrintCSS(paperWidthMm)}
         <div class="store-line center">${trx.hari}, ${trx.tgl} ${trx.bln} ${trx.thn} &bull; ${trx.jam}:${trx.mnt}:${trx.dtk}</div>
         <div class="kv"><span class="k">NO TRX</span><span class="v">${trx.id}</span></div>
         ${addFields}
+        ${trx.tableNumber ? `<div class="kv"><span class="k">Table</span><span class="v">${escapeHtml(trx.tableNumber)}</span></div>` : ""}
+        ${Number(trx.pax) > 0 ? `<div class="kv"><span class="k">Pax</span><span class="v">${Math.floor(Number(trx.pax))}</span></div>` : ""}
         <div class="kv"><span class="k">KASIR</span><span class="v">${operatorName}</span></div>
         ${customerLine}
         <div class="kv"><span class="k">METODE</span><span class="v">${metodeLabel}</span></div>
@@ -272,8 +256,6 @@ ${buildPrintCSS(paperWidthMm)}
       <!-- FOOTER -->
       <div class="section footer">
         <div class="cat-line"><span>SUBTOTAL ITEMS :</span><span>${totalQty}</span></div>
-        ${Object.keys(untaggedCategories).length ? `<div class="footer-list">${renderCatTotals(untaggedCategories)}</div>` : ""}
-        ${Object.keys(taggedCategories).length ? `<div class="footer-list"><div class="bold">TAGGED</div>${renderCatTotals(taggedCategories)}</div>` : ""}
         ${footerLine || `<div class="footer-note">Barang yang sudah dibeli tidak bisa<br/>dikembalikan<br/>Terimakasih</div>`}
       </div>
     </div>
@@ -292,25 +274,18 @@ function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditiona
   const footerLine = renderTextBlock(footerText, "footer");
   const addressLine = warungAddress || "";
   const phoneLine = warungPhone || "";
-  const { taggedCategories, untaggedCategories } = buildCategoryTotals(items, cats);
 
   const rows = items.map(i => {
-    const addStr = formatAdditionals(i.additionals);
-    const catLabel = i.kategori ? getCategoryName(i.kategori, cats) : "";
+    const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
-    const unitPrice = fmt(i.harga);
+    const unitPrice = fmt(receiptBasePrice(i));
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
-    const qtyCatName = catLabel ? `${i.qty} ${catLabel} ${i.nama}${unitLabel}` : `${i.qty}x ${i.nama}${unitLabel}`;
     return `<div class="item">
-      <div class="item-row1"><span>${qtyCatName}</span><span>${itemTotal}</span></div>
+      <div class="item-row1"><span>${i.qty}x ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
       <div class="item-row2"><span>${unitPrice}</span></div>
       ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}
     </div>`
   }).join("");
-
-  const renderCatTotals = (catMap) => Object.entries(catMap)
-    .map(([catKey, qty]) => `<div class="cat-line"><span>TOTAL (${getCategoryName(catKey, cats)}) :</span><span>${qty}</span></div>`)
-    .join("");
 
   // Calculate total quantity of all items for subtotal
   const totalQty = items.reduce((sum, item) => sum + (item.qty || 0), 0);
@@ -370,8 +345,6 @@ ${buildPrintCSS(paperWidthMm)}
       </div>
       <div class="section footer">
         <div class="cat-line"><span>SUBTOTAL ITEMS :</span><span>${totalQty}</span></div>
-        ${Object.keys(untaggedCategories).length ? `<div class="footer-list">${renderCatTotals(untaggedCategories)}</div>` : ""}
-        ${Object.keys(taggedCategories).length ? `<div class="footer-list"><div class="bold">TAGGED</div>${renderCatTotals(taggedCategories)}</div>` : ""}
         ${footerLine || `<div class="footer-note">Belum Lunas</div>`}
       </div>
     </div>

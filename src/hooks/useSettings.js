@@ -12,7 +12,10 @@ import {
   createExpenseCategoryHandlers,
   createLogoHandlers,
   createAdvancedFeatureHandlers,
+  createCategoryTagHandlers,
+  migrateDrinksModifiers,
 } from "./settings/index.js";
+import { normalizeConfig } from "../utilities/categoryTags.js";
 
 // Default payment methods — Tunai and Qris always available initially
 const DEFAULT_PAYMENT_METHODS = [
@@ -28,6 +31,16 @@ const DEFAULT_EXPENSE_CATEGORIES = [
   { key: "transport", label: "Transport" },
   { key: "lainnya", label: "Lainnya" },
 ];
+
+function normalizeCashDrawer(value) {
+  const drawer = value && typeof value === "object" ? value : {};
+  return {
+    enabled: drawer.enabled === true,
+    pin: drawer.pin === 1 ? 1 : 0,
+    command: drawer.command === "dle" ? "dle" : "escp",
+    portConfirmed: drawer.portConfirmed === true,
+  };
+}
 
 // useSettings — logo, settings (printer, payment methods), modals.
 // Tidak depend ke hook lain. Expose `printHTML(html)` generik supaya
@@ -48,11 +61,16 @@ function useSettings({ toast_, onChange }) {
     receiptFooterText: "",
     receiptPaperWidthMm: 80,
     discounts: [],
+    manualCartDiscount: { enabled: false, required: false, type: "percentage" },
     pajak: { enabled: false, value: 0 },
     service: { enabled: false, value: 0 },
     customerEnabled: true,
+    receiptPaxEnabled: false,
+    receiptTableEnabled: false,
     advancedFeatures: DEFAULT_ADVANCED_FEATURES,
     loyaltyTierBasis: DEFAULT_LOYALTY_TIER_BASIS,
+    categoryTags: normalizeConfig(null),
+    cashDrawer: { enabled: false, pin: 0, command: "escp", portConfirmed: false },
   });
   const [settingsModal, setSettingsModal] = useState(false);
   const [printerModal, setPrinterModal] = useState(false);
@@ -69,7 +87,7 @@ function useSettings({ toast_, onChange }) {
   const logoRef = useRef();
 
   // deps kosong aman: hanya setter, tidak baca state apapun.
-  const loadInitial = useCallback((savedLogo, savedSettings) => {
+  const loadInitial = useCallback((savedLogo, savedSettings, savedCats = []) => {
     setLogo(savedLogo || null);
     const s = savedSettings || {};
     // Ensure paymentMethods exist; if not, use defaults
@@ -87,6 +105,21 @@ function useSettings({ toast_, onChange }) {
       s.expenseCategories = DEFAULT_EXPENSE_CATEGORIES;
     }
     if (!Array.isArray(s.discounts)) s.discounts = [];
+    s.cashDrawer = normalizeCashDrawer(s.cashDrawer);
+    const kdsSettings = s.kdsSettings && typeof s.kdsSettings === "object" ? s.kdsSettings : {};
+    s.kdsSettings = {
+      enabled: kdsSettings.enabled === true,
+      stations: Array.isArray(kdsSettings.stations) ? kdsSettings.stations
+        .filter((station) => station && typeof station === "object" && station.label)
+        .map((station) => ({ id: String(station.id || ""), label: String(station.label).trim(), categoryKeys: Array.isArray(station.categoryKeys) ? station.categoryKeys.map(String) : [] })) : [],
+      unmappedStationId: String(kdsSettings.unmappedStationId || ""),
+    };
+    if (!s.manualCartDiscount || typeof s.manualCartDiscount !== "object") s.manualCartDiscount = { enabled: false, required: false, type: "percentage" };
+    s.manualCartDiscount = {
+      enabled: s.manualCartDiscount.enabled === true,
+      required: s.manualCartDiscount.required === true,
+      type: s.manualCartDiscount.type === "fixed" ? "fixed" : "percentage",
+    };
     if (!s.pajak || typeof s.pajak !== "object") s.pajak = { enabled: false, value: 0 };
     if (!s.service || typeof s.service !== "object") s.service = { enabled: false, value: 0 };
     // Ensure new fields exist
@@ -99,6 +132,8 @@ function useSettings({ toast_, onChange }) {
     if (typeof s.receiptFooterText !== "string") s.receiptFooterText = "";
     // Customer/member feature — enabled by default, must be a boolean
     if (typeof s.customerEnabled !== "boolean") s.customerEnabled = true;
+    if (typeof s.receiptPaxEnabled !== "boolean") s.receiptPaxEnabled = false;
+    if (typeof s.receiptTableEnabled !== "boolean") s.receiptTableEnabled = false;
     // Fitur Tingkat Lanjut — selalu objek yang sudah dinormalisasi (semua
     // kunci ada, nilai non-boolean diperbaiki). Ini juga jalur migrasi untuk
     // settings lama yang belum punya field ini sama sekali.
@@ -112,8 +147,17 @@ function useSettings({ toast_, onChange }) {
     // Seed the editable header/footer inputs from the saved values.
     setReceiptHeaderInput(s.receiptHeaderText || "");
     setReceiptFooterInput(s.receiptFooterText || "");
+    // Tag registry + konfigurasi modifier. Migrasi idempotent: settings lama
+    // tanpa `categoryTags` diisi default, dan konfigurasi drinks hardcoded
+    // hanya dipindahkan SEKALI untuk kategori yang memang bertag "drinks".
+    const tagsBefore = JSON.stringify(s.categoryTags ?? null);
+    s.categoryTags = migrateDrinksModifiers(s.categoryTags, savedCats);
     setSettings(s);
     onChange?.(s);
+    // Tulis hanya bila hasil migrasi berbeda, supaya boot berikutnya jadi no-op.
+    if (JSON.stringify(s.categoryTags) !== tagsBefore) {
+      api.saveSettings(s).catch(() => {});
+    }
   }, [onChange]);
 
   // Semua handler per-domain dibangun ulang tiap render dengan snapshot
@@ -153,7 +197,8 @@ function useSettings({ toast_, onChange }) {
     ...createWarungHandlers(deps),
     ...createPricingHandlers(deps),
     ...createAdvancedFeatureHandlers(deps),
+    ...createCategoryTagHandlers(deps),
   };
 }
 
-export { useSettings };
+export { useSettings, normalizeCashDrawer };

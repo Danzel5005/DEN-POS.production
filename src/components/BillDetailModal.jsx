@@ -3,6 +3,7 @@ import { calcPrice } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, BG, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
 import { Tag } from "./Tag.jsx";
+import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // BillDetailModal — detail tagihan dengan aksi lengkap
 export default function BillDetailModal({
@@ -36,10 +37,11 @@ export default function BillDetailModal({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [onClose]);
 
-  const sub = bill.items?.reduce((s, i) => s + (i.harga || 0) * (i.qty || 0), 0) || 0;
+  const billItems = (bill.items || []).map(priceOpenBillItem);
+  const sub = billItems.reduce((sum, item) => sum + (item.harga || 0) * (item.qty || 0), 0);
   // Must mirror ViewOpenBill: pass bill.items + pricingConfig, otherwise the
   // modal would show different discount/tax/service/total than the bill card.
-  const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: bill.items || [] });
+  const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
   const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
   const created = new Date(bill.createdAt);
   const timeStr = created.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
@@ -130,7 +132,7 @@ export default function BillDetailModal({
           <div style={{ flex: 1 }}>
             <div style={{ ...row, alignItems: "center", gap: SPACING.sm, marginBottom: SPACING.xs }}>
               <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" size="sm" />
-              {bill.tableNum && (
+              {(bill.tableNumber || bill.tableNum) && (
                 <span style={{
                   fontSize: TYPOGRAPHY.body.fontSize,
                   fontWeight: 700,
@@ -140,12 +142,13 @@ export default function BillDetailModal({
                   borderRadius: RADIUS.md,
                   border: "1px solid #a8d5b8"
                 }}>
-                  Meja {bill.tableNum}
+                  Meja {bill.tableNumber || bill.tableNum}
                 </span>
               )}
             </div>
             <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
               {dateStr} • {timeStr}
+              {Number(bill.pax) > 0 && <> • 👥 {bill.pax} Pax</>}
               {customerEnabled && customerNama && <> • 👤 {customerNama}</>}
             </div>
           </div>
@@ -186,7 +189,7 @@ export default function BillDetailModal({
           </div>
 
           <div style={{ display: "grid", gap: SPACING.sm }}>
-            {bill.items?.map((item, idx) => (
+            {billItems.map((item, idx) => (
               <div
                 key={item.id || idx}
                 style={{

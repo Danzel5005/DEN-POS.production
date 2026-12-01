@@ -42,11 +42,46 @@ const stockDeltasFromTrxBrowser = (trx, sign = 1) => {
   return deltas;
 };
 
+// Nomor transaksi yang dihapus bisa dipakai ulang oleh transaksi baru. Saat
+// dipulihkan, geser nomor urut +100, +1000, ... sampai tidak bentrok.
+// shortcut: +100 bukan skema permanen, ganti ke counter monoton kalau ID
+// harian sudah melewati transaksi ke-100.
+const freeTrxIdBrowser = (trx, isTaken) => {
+  const match = /^TRX-(\d{6})(\d+)$/.exec(String(trx?.id || ""));
+  if (!match) return trx;
+  const prefix = `TRX-${match[1]}`;
+  const sequence = Number(match[2]);
+  let candidate = String(trx.id);
+  for (let bump = 100; isTaken(candidate); bump *= 10) candidate = `${prefix}${sequence + bump}`;
+  const renumbered = { ...trx, id: candidate };
+  if (trx.kdsSourceRef === trx.id) renumbered.kdsSourceRef = candidate;
+  return renumbered;
+};
+
+// Tempat sampah transaksi untuk mode browser (desktop memakai tabel
+// `trx_deleted` di main process). Aturan sama: disimpan 30 hari.
+const TRASH_DAYS = 30;
+const TRASH_KEY = "ykk_trx_trash";
+const trashExpiry = (deletedAt) => new Date(new Date(deletedAt).getTime() + TRASH_DAYS * 86400000).toISOString();
+const readTrash = () => {
+  const cutoff = new Date(Date.now() - TRASH_DAYS * 86400000).toISOString();
+  const rows = LS(TRASH_KEY) || [];
+  const kept = rows.filter((row) => String(row.deletedAt) >= cutoff);
+  if (kept.length !== rows.length) LS(TRASH_KEY, kept);
+  return kept;
+};
+const pushTrash = (trx, stockRestored) => {
+  if (!trx || trx.id === undefined || trx.id === null) return;
+  const rows = readTrash();
+  if (rows.some((row) => String(row.id) === String(trx.id))) return;
+  LS(TRASH_KEY, [{ id: String(trx.id), trx, deletedAt: new Date().toISOString(), stockRestored: !!stockRestored }, ...rows]);
+};
+
 
 
 const api = {
   async loadTrx()         { return window.kasirAPI ? (await window.kasirAPI.loadTrx() || []).map(healVoidedTrx) : (LS("ykk_trx")||[]).map(healVoidedTrx); },
-  async saveTrx(t)        { if(window.kasirAPI) return window.kasirAPI.saveTrx(t); const a=LS("ykk_trx")||[]; a.push(t); LS("ykk_trx",a); },
+  async saveTrx(t)        { if(window.kasirAPI) return window.kasirAPI.saveTrx(t); const a=LS("ykk_trx")||[]; a.push(t); LS("ykk_trx",a); LS(TRASH_KEY, (LS(TRASH_KEY)||[]).filter((row) => String(row.id) !== String(t.id))); },
   // Langkah 2b: opts.restoreStock meminta main menambah stok saat transaksi
   // dihapus. Di mode browser kita hitung sendiri delta positif dari item.
   //Pelunasan (settlement): tandai piutang transaksi jadi lunas (bayar = total).
@@ -71,6 +106,7 @@ async deleteTrx(id, opts) {
       const r = await api.applyStock(stockDeltasFromTrxBrowser(trx, 1), { type: "trx-delete", ref: id });
       applied = r?.stock || {};
     }
+    pushTrash(trx, opts?.restoreStock && !!trx && !isVoided(trx));
     return { ok: true, trx, applied };
   },
   async restoreTrx(list)  { if(window.kasirAPI) return window.kasirAPI.restoreTrx(list); LS("ykk_trx",list); },
@@ -90,6 +126,7 @@ async deleteTrx(id, opts) {
       applied = r?.stock || {};
     }
     LS("ykk_trx", []);
+    for (const t of all) pushTrash(t, opts?.restoreStock && !isVoided(t));
     return { ok: true, backupFile: null, applied, cleared: all };
   },
   // Langkah 2b: baca-saja — jumlah transaksi & unit yang akan dikembalikan,
@@ -114,6 +151,37 @@ async deleteTrx(id, opts) {
   async restoreClearedTrx(backupFile) {
     if (window.kasirAPI) return window.kasirAPI.restoreClearedTrx(backupFile);
     return { ok: false, error: "Tidak tersedia di mode browser" };
+  },
+  // Tempat sampah transaksi: daftar, pulihkan, hapus permanen (30 hari).
+  async loadTrash() {
+    if (window.kasirAPI?.loadTrash) return safeIpc("Tempat sampah", () => window.kasirAPI.loadTrash(), { fallback: { items: [] } });
+    return {
+      ok: true,
+      items: readTrash()
+        .map((row) => ({ id: row.id, trx: row.trx, deletedAt: row.deletedAt, expiresAt: trashExpiry(row.deletedAt), stockRestored: row.stockRestored }))
+        .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))),
+    };
+  },
+  async restoreTrash(id) {
+    if (window.kasirAPI?.restoreTrash) return safeIpc("Pulihkan transaksi", () => window.kasirAPI.restoreTrash(id));
+    const rows = readTrash();
+    const row = rows.find((item) => String(item.id) === String(id));
+    if (!row) return { ok: false, error: "Transaksi tidak ada di tempat sampah" };
+    const all = LS("ykk_trx") || [];
+    const trx = freeTrxIdBrowser(row.trx, (candidate) => all.some((item) => String(item?.id) === candidate));
+    LS("ykk_trx", [trx, ...all]);
+    let applied = {};
+    if (row.stockRestored) {
+      const r = await api.applyStock(stockDeltasFromTrxBrowser(trx, -1), { type: "trx-restore", ref: id });
+      applied = r?.stock || {};
+    }
+    LS(TRASH_KEY, rows.filter((item) => String(item.id) !== String(row.id)));
+    return { ok: true, trx, applied, restored: true, stockRestored: !!row.stockRestored };
+  },
+  async deleteTrash(id) {
+    if (window.kasirAPI?.deleteTrash) return safeIpc("Hapus permanen", () => window.kasirAPI.deleteTrash(id));
+    LS(TRASH_KEY, readTrash().filter((item) => String(item.id) !== String(id)));
+    return { ok: true };
   },
   async voidTrx(id, { reason, actor, note }) {
     if(window.kasirAPI) return window.kasirAPI.voidTrx(id, { reason, actor, note });
@@ -360,8 +428,11 @@ async deleteTrx(id, opts) {
   async getDataPath()     { return window.kasirAPI ? await window.kasirAPI.getDataPath()      : "localStorage"; },
   async saveCSV(data)     {
     if(window.kasirAPI) return window.kasirAPI.saveCSV(data);
+    if(window.kasirAndroid?.saveCSV) return JSON.parse(window.kasirAndroid.saveCSV(data.filename, data.content));
     const blob=new Blob(["\uFEFF"+data.content],{type:"text/csv;charset=utf-8;"}); const url=URL.createObjectURL(blob);
-    const a=document.createElement("a"); a.href=url; a.download=data.filename; a.click(); URL.revokeObjectURL(url); return {ok:true};
+    const a=document.createElement("a"); a.href=url; a.download=data.filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return {ok:true,path:`Unduhan browser/${data.filename}`};
   },
   // Backup & Restore — hanya tersedia di aplikasi desktop (butuh akses folder data)
   isDesktop()             { return !!window.kasirAPI; },
@@ -374,7 +445,23 @@ async deleteTrx(id, opts) {
   async backupOpenFolder(){ return window.kasirAPI?.backupOpenFolder ? safeIpc("Buka folder data", () => window.kasirAPI.backupOpenFolder()) : { ok:false, error:"Hanya tersedia di aplikasi desktop" }; },
   async backupRelaunch()  { return window.kasirAPI?.backupRelaunch ? safeIpc("Muat ulang aplikasi", () => window.kasirAPI.backupRelaunch()) : { ok:false, error:"Hanya tersedia di aplikasi desktop" }; },
   async getPrinters()     { return window.kasirAPI ? await window.kasirAPI.getPrinters()      : []; },
+  async openCashDrawer(data) {
+    return window.kasirAPI?.openCashDrawer
+      ? safeIpc("Buka cash drawer", () => window.kasirAPI.openCashDrawer(data))
+      : { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async appendActivityLog(data) {
+    return window.kasirAPI?.activityLogAppend
+      ? safeIpc("Catat log aktivitas", () => window.kasirAPI.activityLogAppend(data))
+      : { ok: true, skipped: true };
+  },
+  async listActivityLog(limit) {
+    return window.kasirAPI?.activityLogList
+      ? safeIpc("Muat log aktivitas", () => window.kasirAPI.activityLogList(limit), { fallback: { entries: [] } })
+      : { ok: true, entries: [] };
+  },
   async printReceipt(d)   { return window.kasirAPI ? await window.kasirAPI.printReceipt(d)    : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
+  async printReportEscPos(d) { return window.kasirAPI ? await window.kasirAPI.printReportEscPos(d) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
 
   async exportReportPdf(d) { return (window.kasirAPI) ? await window.kasirAPI.exportReportPdf(d) : { ok: false, error: "Hanya tersedia aplikasi desktop" }; },
   async loadShifts()      { return window.kasirAPI ? await window.kasirAPI.loadShifts?.()     : (LS("ykk_shifts")||[]); },
@@ -384,22 +471,106 @@ async deleteTrx(id, opts) {
     if(window.kasirAPI) return window.kasirAPI.processPayment(data);
     // Fallback localStorage (dev browser mode)
     const { trx, activeBillId } = data;
-    const a = LS("ykk_trx")||[]; a.unshift(trx); LS("ykk_trx", a);
+    const a = LS("ykk_trx")||[];
+    const match = /^TRX-(\d{6})\d+$/.exec(String(trx?.id || ""));
+    let savedTrx = trx;
+    if (match) {
+      const prefix = `TRX-${match[1]}`;
+      const maxSequence = a.reduce((max, item) => {
+        const id = String(item?.id || "");
+        const suffix = id.startsWith(prefix) ? id.slice(prefix.length) : "";
+        return /^\d+$/.test(suffix) ? Math.max(max, Number(suffix)) : max;
+      }, 0);
+      const id = `${prefix}${maxSequence + 1}`;
+      savedTrx = { ...trx, id };
+      if (trx.kdsSourceRef === trx.id) savedTrx.kdsSourceRef = id;
+    }
+    a.unshift(savedTrx); LS("ykk_trx", a);
     if(activeBillId) LS("ykk_bills", (LS("ykk_bills")||[]).filter(b=>b.id!==activeBillId));
     // Potong stok kalau bukan dari open bill (stok sudah dipotong saat hold).
     const stock = {};
-    if(!activeBillId && Array.isArray(trx?.items)) {
+    if(!activeBillId && Array.isArray(savedTrx?.items)) {
       const deltas = {};
-      trx.items.forEach(it => {
+      savedTrx.items.forEach(it => {
         if(it?.id === undefined || it?.id === null) return;
         const qty = Number(it.baseQty ?? it.qty) || 0;
         if(!qty) return;
         deltas[String(it.id)] = (deltas[String(it.id)] || 0) - qty;
       });
-      const r = await this.applyStock(deltas, { type: "sale", ref: trx?.id });
+      const r = await this.applyStock(deltas, { type: "sale", ref: savedTrx?.id });
       Object.assign(stock, r?.stock || {});
     }
-    return { ok: true, stock };
+    return { ok: true, stock, trx: savedTrx };
+  },
+  // ── Device identity & cloud sync (PLAN-WEBSYNC) ────────────────────────────
+  // Desktop-only. Di browser semua mengembalikan { ok:false } agar UI bisa
+  // menampilkan pesan "hanya tersedia di aplikasi desktop" tanpa crash.
+  deviceAvailable() { return !!window.kasirAPI?.deviceStatus; },
+  async deviceStatus() {
+    if (window.kasirAPI?.deviceStatus) return safeIpc("Status perangkat", () => window.kasirAPI.deviceStatus());
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop", identity: null, baseUrl: "" };
+  },
+  async deviceSetBaseUrl(url) {
+    if (window.kasirAPI?.deviceSetBaseUrl) return safeIpc("Simpan URL backend", () => window.kasirAPI.deviceSetBaseUrl(url));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async deviceRegister(opts) {
+    if (window.kasirAPI?.deviceRegister) return safeIpc("Daftarkan perangkat", () => window.kasirAPI.deviceRegister(opts));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async deviceCheckPairing(opts) {
+    if (window.kasirAPI?.deviceCheckPairing) return safeIpc("Cek pairing", () => window.kasirAPI.deviceCheckPairing(opts));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async devicePushSync(batch) {
+    if (window.kasirAPI?.devicePushSync) return safeIpc("Kirim data sync", () => window.kasirAPI.devicePushSync(batch));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async devicePendingCount() {
+    if (window.kasirAPI?.devicePendingCount) return safeIpc("Jumlah data tertunda", () => window.kasirAPI.devicePendingCount());
+    return 0;
+  },
+  async deviceAttendanceExchange(payload) {
+    if (window.kasirAPI?.deviceAttendanceExchange) return safeIpc("Sinkronisasi presensi", () => window.kasirAPI.deviceAttendanceExchange(payload));
+    return { ok: false, error: "Sinkronisasi presensi hanya tersedia di aplikasi desktop" };
+  },
+  async kdsSend(tickets) {
+    if (window.kasirAPI?.kdsSend) return safeIpc("Kirim tiket KDS", () => window.kasirAPI.kdsSend(tickets));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async kdsCancel(sourceRef) {
+    if (window.kasirAPI?.kdsCancel) return safeIpc("Batalkan tiket KDS", () => window.kasirAPI.kdsCancel(sourceRef));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async kdsStatus() {
+    if (window.kasirAPI?.kdsStatus) return safeIpc("Status antrean KDS", () => window.kasirAPI.kdsStatus());
+    return { pendingCount: 0, error: null, offline: false };
+  },
+  async kdsRetry() {
+    if (window.kasirAPI?.kdsRetry) return safeIpc("Ulangi pengiriman KDS", () => window.kasirAPI.kdsRetry());
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async devicePushTransactions() {
+    if (window.kasirAPI?.devicePushTransactions) return safeIpc("Kirim transaksi", () => window.kasirAPI.devicePushTransactions());
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  // onDeviceSyncEvent — langganan peringatan hasil auto-sync dari main process.
+  // Return fungsi unsubscribe (no-op di browser).
+  onDeviceSyncEvent(callback) {
+    if (window.kasirAPI?.onDeviceSyncEvent) return window.kasirAPI.onDeviceSyncEvent(callback);
+    return () => {};
+  },
+  async deviceCredential() {
+    if (window.kasirAPI?.deviceCredential) return safeIpc("Kredensial perangkat", () => window.kasirAPI.deviceCredential());
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async deviceRotateCredential() {
+    if (window.kasirAPI?.deviceRotateCredential) return safeIpc("Regenerasi kredensial", () => window.kasirAPI.deviceRotateCredential());
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async deviceSetName(name) {
+    if (window.kasirAPI?.deviceSetName) return safeIpc("Ubah nama perangkat", () => window.kasirAPI.deviceSetName(name));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
   },
   // QRIS — simpan terpisah dari settings supaya tidak bloat settings.json
   async loadQris()        { return window.kasirAPI ? await window.kasirAPI.loadQris?.()       : (LS("ykk_qris")||{}); },
@@ -418,6 +589,7 @@ async deleteTrx(id, opts) {
     const { password: _pw, ...safeUser } = found;
     return { ok: true, user: safeUser, migrated: false };
   },
+  async authSessionClear() { return window.kasirAPI?.authSessionClear?.(); },
   async authCreateUser({ user } = {}) {
     if (window.kasirAPI?.authCreateUser) return safeIpc("Tambah pengguna", () => window.kasirAPI.authCreateUser({ user }));
     const users = LS("ykk_users") || [];

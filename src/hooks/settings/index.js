@@ -7,3 +7,4 @@ export { createPricingHandlers } from "./pricing.js";
 export { createExpenseCategoryHandlers } from "./expenseCategories.js";
 export { createLogoHandlers } from "./logo.js";
 export { createAdvancedFeatureHandlers } from "./advancedFeatures.js";
+export { createCategoryTagHandlers, migrateDrinksModifiers } from "./categoryTags.js";

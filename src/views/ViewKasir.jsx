@@ -1,9 +1,12 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, inp, row } from "../constants/design.js";
 import StockBadge from "../components/StockBadge.jsx";
 import AdditionalsModal from "../components/modals/AdditionalsModal.jsx";
 import { unitOptions } from "../utilities/units.js";
+import { resolveCategoryTag, visibleModifierGroups } from "../utilities/categoryTags.js";
+import { formatSnapshotLine } from "../../electron/modifier-format.js";
+import { api } from "../utilities/utils.js";
 
 // ViewKasir — sidebar kategori, search, grid menu, FAB, dan cart drawer.
 // Props per-field (bukan {menuH, cartH} utuh) supaya React.memo efektif.
@@ -13,6 +16,8 @@ function ViewKasir({
   // dari cartH
   cart, drawerOpen, setDrawerOpen,
   receiptAdditionalValues, receiptAdditionals, updateReceiptAdditionalValue,
+  pax, setPax, tableNumber, setTableNumber, paxEnabled = false, tableEnabled = false,
+  manualDiscountConfig = {}, manualDiscountValue = "", setManualDiscountValue = () => {}, checkRequiredManualDiscount = () => true,
   customerPicker = null,
   customerEnabled = true,
   loyaltyTier = null,
@@ -25,33 +30,58 @@ function ViewKasir({
   stockErrors = [],
   // ref
   searchRef,
+  categoryTags = null,
+  cashDrawer = null,
+  printerName = "",
+  currentUser = null,
+  canManualOpenCashDrawer = false,
+  toast_,
 }) {
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
+  const [openingCashDrawer, setOpeningCashDrawer] = useState(false);
 
-  // Check if item belongs to drinks category
-  const isDrinkItem = (item) => {
-    const itemCat = cats?.find(c => c.key === item.kategori);
-    return itemCat?.tags?.includes("drinks");
+  // Item punya popup modifier hanya kalau tag kategorinya punya grup terlihat.
+  // Di-memo per daftar kategori/config supaya tidak dihitung tiap render grid.
+  const catsByKey = useMemo(() => {
+    const map = new Map();
+    (cats || []).forEach((c) => map.set(String(c.key), c));
+    return map;
+  }, [cats]);
+  const hasModifierGroups = (item) => {
+    const tag = resolveCategoryTag(catsByKey.get(String(item?.kategori)), categoryTags);
+    return visibleModifierGroups(categoryTags, tag.key).length > 0;
   };
+  const isDrinkItem = hasModifierGroups;
 
-  // Handle item click - show additionals modal for drinks, add directly otherwise
+  // Handle item click - tampilkan popup modifier kalau tag punya grup,
+  // selain itu langsung masuk keranjang.
   const handleItemClick = (item) => {
-    if (isDrinkItem(item)) {
+    if (hasModifierGroups(item)) {
       setAdditionalsModal({ open: true, item });
     } else {
       addToCart(item);
     }
   };
 
-  // Handle additionals confirm
-  const handleAdditionalsConfirm = (additionals) => {
+  // Handle additionals confirm — selection (bukan additionals lama) yang
+  // dibekukan jadi snapshot oleh useCart.
+  const handleAdditionalsConfirm = (selection) => {
     if (additionalsModal.item) {
-      addToCart(additionalsModal.item, additionals);
+      addToCart(additionalsModal.item, null, selection);
     }
   };
 
-  // Format additionals for display
-  const formatAdditionals = (additionals) => {
+  // Tombol "+" memakai ulang snapshot yang sudah ada, jadi cartKey-nya sama.
+  const handleRepeat = (item) => {
+    const line = cart[item.cartKey] || item;
+    addToCart(line, line.additionals || null);
+  };
+
+  // Teks modifier baris keranjang: snapshot kalau ada, fallback legacy.
+  const formatAdditionals = (item) => {
+    if (!item) return "";
+    if (item.modifierSnapshot) return formatSnapshotLine(item.modifierSnapshot);
+    const additionals = item.additionals;
     if (!additionals) return "";
     const parts = [];
     if (additionals.cupsize) parts.push(additionals.cupsize);
@@ -66,11 +96,47 @@ function ViewKasir({
     return parts.join(" • ");
   };
 
+  const canOpenDrawer = canManualOpenCashDrawer && cashDrawer?.enabled === true && cashDrawer?.portConfirmed === true;
+  const openCashDrawerManually = async () => {
+    if (!canOpenDrawer || openingCashDrawer) return;
+    setOpeningCashDrawer(true);
+    let result;
+    try {
+      try {
+        result = await api.openCashDrawer({ printerName: printerName || "", pin: cashDrawer.pin, command: cashDrawer.command });
+      } catch (error) {
+        result = { ok: false, error: error?.message || "Gagal mengirim perintah buka laci" };
+      }
+      let logResult;
+      try {
+        logResult = await api.appendActivityLog({
+          actor: currentUser?.username || currentUser?.name || "Kasir",
+          action: "cash_drawer_manual_open",
+          detail: {
+            printerName: printerName || "",
+            pin: cashDrawer.pin,
+            command: cashDrawer.command,
+            success: result?.ok === true,
+            error: result?.ok ? null : result?.error || "Gagal mengirim perintah buka laci",
+          },
+        });
+      } catch {
+        logResult = { ok: false };
+      }
+      const message = result?.ok
+        ? "Perintah buka laci terkirim."
+        : result?.error || "Gagal mengirim perintah buka laci";
+      toast_?.(logResult?.ok ? message : `${message} Log aktivitas gagal dicatat.`, result?.ok ? "ok" : "err");
+    } finally {
+      setOpeningCashDrawer(false);
+    }
+  };
+
   return (
     <>
       <style>{"@keyframes preview-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}"}</style>
       {/* Sidebar kategori */}
-      <aside style={{width:146,background:G,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto"}}>
+      <aside className="kasir-categories" style={{width:146,background:G,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto"}}>
         {allCats.map(k=>(
           <button key={k.key} onClick={()=>setKategori(k.key)} style={{display:"flex",alignItems:"center",padding:"10px 13px",border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:600,textAlign:"left",background:kategori===k.key?"rgba(255,255,255,0.18)":"transparent",color:W,borderLeft:kategori===k.key?"3px solid #fff":"3px solid transparent",transition:"all 0.15s"}}>
             {k.label}
@@ -81,10 +147,13 @@ function ViewKasir({
       <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
         {/* Search */}
         <div style={{padding:"8px 12px",background:W,borderBottom:`1px solid ${BD}`,flexShrink:0}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:7,padding:"6px 10px"}}>
-            <span style={{color:MT,fontSize:13}}>&#128269;</span>
-            <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
-            {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:7,padding:"6px 10px",flex:1,minWidth:0}}>
+              <span style={{color:MT,fontSize:13}}>&#128269;</span>
+              <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
+              {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
+            </div>
+            {canOpenDrawer && <button type="button" disabled={openingCashDrawer} onClick={openCashDrawerManually} style={{flexShrink:0,padding:"8px 10px",border:0,borderRadius:6,background:openingCashDrawer?BD:G,color:W,cursor:openingCashDrawer?"wait":"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>{openingCashDrawer?"Mengirim…":"Buka Laci"}</button>}
           </div>
         </div>
 
@@ -122,7 +191,7 @@ function ViewKasir({
       {drawerOpen&&<div onClick={()=>setDrawerOpen(false)} style={{position:"absolute",inset:0,zIndex:90,background:"rgba(0,0,0,0.3)"}}/>}
 
       {/* ─ Cart Drawer ─ */}
-      <div style={{position:"absolute",top:0,right:0,bottom:0,zIndex:95,width:340,background:W,borderLeft:`1px solid ${BD}`,display:"flex",flexDirection:"column",transform:drawerOpen?"translateX(0)":"translateX(100%)",transition:"transform 0.3s cubic-bezier(.4,0,.2,1)",boxShadow:drawerOpen?"-5px 0 20px rgba(0,0,0,0.1)":"none"}}>
+      <div className="cart-drawer" style={{position:"absolute",top:0,right:0,bottom:0,zIndex:95,width:340,background:W,borderLeft:`1px solid ${BD}`,display:"flex",flexDirection:"column",transform:drawerOpen?"translateX(0)":"translateX(100%)",transition:"transform 0.3s cubic-bezier(.4,0,.2,1)",boxShadow:drawerOpen?"-5px 0 20px rgba(0,0,0,0.1)":"none"}}>
         <div style={{background:G,padding:"10px 13px",...row}}>
           <div>
             <span style={{color:W,fontWeight:700,fontSize:13}}>Pesanan</span>
@@ -144,9 +213,13 @@ function ViewKasir({
           </div>
         )}
 
-        {/* Meja & Pax - Dynamic from receiptAdditionals */}
-        <div style={{padding:"8px 12px",borderBottom:`1px solid ${BD}`,background:"#f9faf9"}}>
+        {/* Order details stay in the cart drawer so they are saved with open bills. */}
+        {drawerOpen && <div className="cart-details" style={{padding:"8px 12px",borderBottom:`1px solid ${BD}`,background:"#f9faf9"}}>
           {customerEnabled && customerPicker}
+          {(paxEnabled || tableEnabled) && <div style={{display:"grid",gridTemplateColumns:paxEnabled&&tableEnabled?"1fr 1fr":"1fr",gap:7,marginBottom:7}}>
+            {tableEnabled && <label style={{fontSize:10,color:MT,fontWeight:600}}>Table<input aria-label="Table" type="text" value={tableNumber} onChange={e=>setTableNumber(e.target.value)} placeholder="Nomor meja" style={{...inp,fontSize:12,marginTop:3}} /></label>}
+            {paxEnabled && <label style={{fontSize:10,color:MT,fontWeight:600}}>Pax<input aria-label="Pax" type="number" min="1" step="1" value={pax} onChange={e=>setPax(e.target.value)} placeholder="Jumlah orang" style={{...inp,fontSize:12,marginTop:3}} /></label>}
+          </div>}
           {receiptAdditionals && receiptAdditionals
             .filter(f => f.category === "receipt" && f.visible !== false)
             .map((field) => (
@@ -171,7 +244,14 @@ function ViewKasir({
                 )}
               </div>
             ))}
-        </div>
+          {manualDiscountConfig.enabled && <label style={{display:"block",fontSize:10,color:MT,fontWeight:600,marginTop:8}}>
+            Diskon Manual{manualDiscountConfig.required && <span style={{color:"#e84040"}}> *</span>}
+            <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3}}>
+              <input aria-label="Diskon manual" type="number" min="0" max={manualDiscountConfig.type === "percentage" ? 100 : undefined} step="any" value={manualDiscountValue} onChange={event=>setManualDiscountValue(event.target.value)} placeholder="Isi diskon" style={{...inp,fontSize:12}} />
+              <span>{manualDiscountConfig.type === "fixed" ? "Rp" : "%"}</span>
+            </div>
+          </label>}
+        </div>}
 
         {/* Header kolom */}
         {items.length>0&&<div style={{display:"grid",gridTemplateColumns:"1fr 60px 46px 60px 20px",gap:3,padding:"5px 12px",borderBottom:`1px solid ${BD}`,background:LT}}>
@@ -179,17 +259,18 @@ function ViewKasir({
         </div>}
 
         {/* Items */}
-        <div style={{flex:1,overflowY:"auto"}}>
+        <div className="cart-items" style={{flex:1,overflowY:"auto"}}>
           {items.length===0?<div style={{textAlign:"center",color:MT,marginTop:50,fontSize:12}}><div style={{fontSize:32,marginBottom:6}}>&#128722;</div>Belum ada pesanan</div>
           :items.map((item,idx)=>{
             const cartKey = item.cartKey || item.id;
-            const additionalStr = formatAdditionals(item.additionals);
+            const additionalStr = formatAdditionals(item);
+            const hasModifiers = !!additionalStr;
             const uOpts = unitOptions(item);
             const hasUnits = uOpts.length > 1;
             const activeUnit = uOpts.find(o=>String(o.key)===String(item.unit||"")) || uOpts[0];
             return(
-              <div key={`${cartKey}_${idx}`} style={{padding:"7px 12px",borderBottom:`1px solid ${LT}`,background:item.additionals?"#f9faf9":W}}>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 60px 46px 60px 20px",gap:3,alignItems:"center",marginBottom:item.additionals?4:0}}>
+              <div key={`${cartKey}_${idx}`} style={{padding:"7px 12px",borderBottom:`1px solid ${LT}`,background:hasModifiers?"#f9faf9":W}}>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 60px 46px 60px 20px",gap:3,alignItems:"center",marginBottom:hasModifiers?4:0}}>
                   <div style={{display:"flex",alignItems:"center",gap:6}}>
                     <div style={{width:26,height:26,background:"#e8f5ee",borderRadius:4,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{fontSize:7,color:"#5a8a6a",fontWeight:600}}>YKK</span></div>
                     <span style={{fontSize:10,fontWeight:600,lineHeight:1.3}}>{item.nama}</span>
@@ -198,7 +279,7 @@ function ViewKasir({
                   <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:2}}>
                     <button onClick={()=>decCart(cartKey)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>-</button>
                     <span style={{fontSize:10,fontWeight:700,minWidth:13,textAlign:"center"}}>{item.qty}</span>
-                    <button onClick={()=>addToCart(item,item.additionals)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+                    <button onClick={()=>handleRepeat(item)} style={{width:16,height:16,borderRadius:3,border:`1px solid ${BD}`,background:LT,cursor:"pointer",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
                   </div>
                   <div style={{fontSize:10,fontWeight:600,textAlign:"center"}}>{fmt(item.harga*item.qty)}</div>
                   <button onClick={()=>delCart(cartKey)} style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:11}}>&times;</button>
@@ -245,6 +326,8 @@ function ViewKasir({
               </div>
             )}
             {discount > 0 && <div style={{...row,fontSize:11,color:G,marginBottom:3}}><span>Diskon</span><span style={{fontWeight:600}}>-{fmt(discount)}</span></div>}
+            {pajak > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Pajak</span><span style={{fontWeight:600,color:TX}}>{fmt(pajak)}</span></div>}
+            {service > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Service</span><span style={{fontWeight:600,color:TX}}>{fmt(service)}</span></div>}
             <div style={{...row,borderTop:`1px solid ${BD}`,paddingTop:7,marginBottom:9}}>
               <span style={{fontSize:14,fontWeight:700}}>Total</span>
               <span style={{fontSize:15,fontWeight:700,color:OR}}>{fmt(total)}</span>
@@ -261,18 +344,18 @@ function ViewKasir({
             )}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
               <button onClick={saveOpenBill}
-              disabled={!checkRequiredAdditionals(receiptAdditionals) || stockErrors.length>0}
+              disabled={!checkRequiredAdditionals(receiptAdditionals) || !checkRequiredManualDiscount() || stockErrors.length>0}
               style={{padding:"8px 0",
-              border:`2px solid ${checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?"#a8d5b8":BD}`,
+              border:`2px solid ${checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0?"#a8d5b8":BD}`,
               borderRadius:7,
-              background:checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?"#e8f5ee":LT,
-              color:checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?G:MT,
-              cursor:checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?"pointer":"not-allowed",
+              background:checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0?"#e8f5ee":LT,
+              color:checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0?G:MT,
+              cursor:checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0?"pointer":"not-allowed",
               fontFamily:"inherit",fontSize:10,fontWeight:700}}>
                 {activeBill?"Perbarui Open Bill":"Simpan Open Bill"}
               </button>
 
-              <button onClick={printPreview} disabled={!items.length || !checkRequiredAdditionals(receiptAdditionals) || printingPreview}
+              <button onClick={printPreview} disabled={!items.length || !checkRequiredAdditionals(receiptAdditionals) || printingPreview || (paxEnabled&&!(Number(pax)>0))}
                 style={{flex:1,
                 padding:10,
                 border:`1px solid ${G}`,
@@ -284,16 +367,16 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
 {printingPreview ? "Mencetak..." : "Cetak Invoice"}
 </button>
               <button onClick={
-                ()=>checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0&&setPayModal(true)
+                ()=>checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0&&(!paxEnabled||Number(pax)>0)&&setPayModal(true)
               }
-               disabled={!checkRequiredAdditionals(receiptAdditionals) || stockErrors.length>0}
+               disabled={!checkRequiredAdditionals(receiptAdditionals) || !checkRequiredManualDiscount() || stockErrors.length>0 || (paxEnabled&&!(Number(pax)>0))}
                 style={{
                   padding:"8px 0",
                   border:"none",
                   borderRadius:7,
-                  background:checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?OR:"#f0c89a",
+                  background:checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0&&(!paxEnabled||Number(pax)>0)?OR:"#f0c89a",
                   color:W,
-                  cursor:checkRequiredAdditionals(receiptAdditionals)&&stockErrors.length===0?"pointer":"not-allowed",
+                  cursor:checkRequiredAdditionals(receiptAdditionals)&&checkRequiredManualDiscount()&&stockErrors.length===0&&(!paxEnabled||Number(pax)>0)?"pointer":"not-allowed",
                   fontFamily:"inherit",
                   fontSize:10,
                   fontWeight:700}}>
@@ -306,17 +389,20 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
             {!checkRequiredAdditionals(receiptAdditionals)&&<div style={{fontSize:9,color:"#e84040",
               textAlign:"center",marginTop:4}}>
                 Isi field wajib terlebih dahulu</div>}
+            {!checkRequiredManualDiscount()&&<div style={{fontSize:9,color:"#e84040",textAlign:"center",marginTop:4}}>Isi diskon manual terlebih dahulu</div>}
           </div>
         )}
       </div>
 
       {/* Additionals Modal */}
       <AdditionalsModal
+        key={additionalsModal.item?.id || "none"}
         item={additionalsModal.item}
         isOpen={additionalsModal.open}
         onClose={() => setAdditionalsModal({ open: false, item: null })}
         onConfirm={handleAdditionalsConfirm}
         cats={cats}
+        categoryTags={categoryTags}
       />
     </>
   );

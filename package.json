@@ -1,7 +1,7 @@
 {
   "name": "kasir-warung",
-  "version": "1.2.1",
-  "description": "Aplikasi Kasir",
+  "version": "1.4.5",
+  "description": "Aplikasi POS",
   "author": {
     "name": "Danzel Tampilang",
     "email": "danzeltampilang@gmail.com",
@@ -22,6 +22,7 @@
     "electron:build": "vite build && electron-builder --win"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.0",
     "better-sqlite3": "^11.8.1",
     "bonjour-service": "^1.4.4",
     "node-hid": "^2.0.0",

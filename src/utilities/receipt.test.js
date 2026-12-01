@@ -34,6 +34,37 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
   });
 
   describe("buildReceiptHTML", () => {
+    it("prints table number and Pax when present", () => {
+      const html = buildReceiptHTML({ ...mockTrxCash, tableNumber: "4", pax: 4 }, null, [], {});
+      expect(html).toContain("Table</span><span class=\"v\">4");
+      expect(html).toContain("Pax</span><span class=\"v\">4");
+    });
+
+    it("prints the effective modifier price already saved on transaction items", () => {
+      const trx = {
+        ...mockTrxCash,
+        subtotal: 18000,
+        total: 18000,
+        items: [{ nama: "Americano", harga: 18000, qty: 1 }],
+      };
+      const html = buildReceiptHTML(trx, null, [], {});
+      expect(html).toMatch(/Rp\.?\s*18[.,]000/);
+    });
+
+    it("prints modifier base price below the item while keeping the adjusted line total", () => {
+      const trx = {
+        ...mockTrxCash,
+        subtotal: 18000,
+        total: 18000,
+        items: [{ nama: "Americano", harga: 18000, hargaAwal: 15000, qty: 1, modifierSnapshot: { totalAdjustment: 3000 } }],
+      };
+      const html = buildReceiptHTML(trx, null, [], {});
+      expect(html).toContain('<span>1x Americano</span><span>Rp 18.000</span>');
+      expect(html).toContain('<span style="color: white;">_______</span><span>Rp 15.000</span>');
+      const preview = buildPreviewHTML({}, trx.items, null, [], "Warung");
+      expect(preview).toContain('<span>1x Americano</span><span>Rp 18.000</span>');
+      expect(preview).toContain('<span>Rp 15.000</span>');
+    });
     const mockTrxCash = {
       id: "TRX-101",
       hari: "Senin",
@@ -61,7 +92,8 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("TRX-101");
       expect(html).toContain("KASIR");
       expect(html).toContain("METODE");
-      expect(html).toContain("2 Minuman Kopi Susu"); // New format: qty Category Name
+      expect(html).toContain("2x Kopi Susu");
+      expect(html).not.toContain("2 Minuman Kopi Susu");
       expect(html).toContain("Bayar");
       expect(html).toContain("Kembalian");
     });
@@ -86,6 +118,12 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("Kurang Bayar Rp. 8.300");
       expect((html.match(/Kurang Bayar Rp\. 8\.300/g) || [])).toHaveLength(1);
       expect(html).not.toContain("Kembalian Rp. -8.300");
+    });
+
+    it("prints a zero transaction total instead of falling back to the subtotal", () => {
+      const html = buildReceiptHTML({ ...mockTrxCash, subtotal: 50000, discount: 50000, total: 0, bayar: 0 }, null, [], {});
+      expect(html).toContain('<span class="k">TOTAL</span><span class="v">Rp 0</span>');
+      expect(html).toContain('<span class="k">Diskon</span><span class="v">-Rp 50.000</span>');
     });
 
     it("should render QRIS image when provided", () => {
@@ -175,6 +213,15 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("Terima kasih atas kunjungan Anda");
     });
 
+    it("renders custom receipt add-ons by their label and escapes user values", () => {
+      const trx = { ...mockTrxCash, catatan_pesanan: "Gak pake sayur <b>" };
+      const fields = [{ key: "catatan_pesanan", label: "Catatan", category: "receipt", visible: true }];
+      const html = buildReceiptHTML(trx, null, fields, {});
+      expect(html).toContain("CATATAN");
+      expect(html).toContain("Gak pake sayur &lt;b&gt;");
+      expect(html).not.toContain("Gak pake sayur <b>");
+    });
+
     it("should not render receipt-note blocks when header/footer are empty", () => {
       const html = buildReceiptHTML(mockTrxCash, null, [], {}, "Warung Test");
       expect(html).not.toContain('class="receipt-note"');
@@ -219,8 +266,10 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("<!DOCTYPE html>");
       expect(html).toContain("Warung Test");
       expect(html).not.toContain("-- PREVIEW TAGIHAN --");
-      expect(html).toContain("1 Minuman Espresso"); // New format: qty Category Name
-      expect(html).toContain("2 Makanan Croissant"); // New format: qty Category Name
+      expect(html).toContain("1x Espresso");
+      expect(html).toContain("2x Croissant");
+      expect(html).not.toContain("1 Minuman Espresso");
+      expect(html).not.toContain("2 Makanan Croissant");
       expect(html).toContain("Belum Lunas");
     });
 
@@ -250,6 +299,13 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("Header Preview");
       expect(html).toContain("Footer Preview");
       expect(html).toContain('class="receipt-note"');
+    });
+
+    it("renders custom receipt add-ons in the unpaid preview", () => {
+      const fields = [{ key: "catatan_pesanan", label: "Catatan", category: "receipt", visible: true }];
+      const html = buildPreviewHTML({ catatan_pesanan: "Gak pake sayur" }, [], null, fields, "Warung Test");
+      expect(html).toContain("CATATAN");
+      expect(html).toContain("Gak pake sayur");
     });
   });
 });

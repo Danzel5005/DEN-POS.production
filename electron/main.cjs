@@ -1,3 +1,4 @@
+let currentSoftwareUser = null;
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -8,7 +9,12 @@ const { createDatabaseService } = require("./db.cjs");
 const { createPrintingService } = require("./printing.cjs");
 const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { checkForUpdate } = require("./update-check.cjs");
+<<<<<<< HEAD
 const { createNetworkService } = require("./network/network-service.cjs");
+=======
+const { createDeviceIdentity } = require("./device-identity.cjs");
+const { createDeviceSyncService } = require("./device-sync-service.cjs");
+>>>>>>> tags-for-foods
 
 let NodePrinterDriver = null;
 try { NodePrinterDriver = require("electron-printer"); }
@@ -41,6 +47,7 @@ const DATA_DIR = path.join(app.getPath("userData"), "data");
 const FILES = {
   dataDir: DATA_DIR,
   trx: path.join(DATA_DIR, "transactions.json"),
+  trxTrash: path.join(DATA_DIR, "transactions-trash.json"),
   bills: path.join(DATA_DIR, "open-bills.json"),
   menu: path.join(DATA_DIR, "menu.json"),
   logo: path.join(DATA_DIR, "logo.json"),
@@ -63,6 +70,7 @@ const FILES = {
 const backup = createBackupService({ dataDir: DATA_DIR, files: FILES });
 const license = createLicenseService(app);
 const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
+<<<<<<< HEAD
 const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts });
 // Layanan hosting LAN (Fase 1): diteruskan ke semua window yang masih hidup
 // sebagai event `hosting:event` / `discovery:hosts` supaya UI Host/Client
@@ -139,6 +147,46 @@ const network = createNetworkService({
   saveRemoteTransaction: (trx) => {
     if (!trx || !trx.id) return { ok: false, error: "transaksi tidak valid" };
     return database.saveTransactionFromSync ? database.saveTransactionFromSync(trx) : { ok: false, error: "sync transaksi belum tersedia" };
+=======
+const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
+
+// Identitas perangkat untuk cloud sync (PLAN-WEBSYNC). Secret disimpan di
+// userData (.pos_device) — satu level di atas folder data/, jadi tidak ikut
+// ter-backup/ter-restore bersama data bisnis.
+const deviceIdentity = createDeviceIdentity({ app });
+const deviceSync = createDeviceSyncService({
+  app,
+  identity: deviceIdentity,
+  // Sumber data "belum terkirim" + penanda hasil sync (SQLite via db.cjs).
+  pendingCountProvider: () => database.countUnsyncedTransactions(),
+  pendingListProvider: () => database.listUnsyncedTransactions(),
+  markSynced: (ids, at) => database.markTransactionsSynced(ids, at),
+  stockSnapshotProvider: () => {
+    const settings = backup.rJSON(FILES.settings) || {};
+    const ingredientsEnabled = settings.advancedFeatures?.enabled === true && settings.advancedFeatures?.bahanBaku === true;
+    const menuRows = database.loadMenuList().map((item) => ({
+      id: String(item.id), type: "menu", name: String(item.nama || item.name || item.id), unit: "pcs",
+      stock: item.stok === null || item.stok === undefined ? null : Number(item.stok),
+      minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
+    }));
+    const ingredientRows = ingredientsEnabled
+      ? (backup.rJSON(FILES.bahanBaku) || []).map((item) => ({
+        id: String(item.id), type: "ingredient", name: String(item.nama || item.id), unit: item.satuan || null,
+        stock: Number(item.stok || 0), minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
+      }))
+      : [];
+    return { rows: [...menuRows, ...ingredientRows], features: { ingredientsEnabled } };
+  },
+  applyMenuRestockProvider: (event) => database.applyRemoteMenuRestock(event),
+  claimIngredientRestockProvider: (event) => database.claimIngredientRestock(event),
+  completeIngredientRestockProvider: (eventId) => database.completeIngredientRestock(eventId),
+    authorizeAttendanceManagement: () => currentSoftwareUser?.role === "admin" || currentSoftwareUser?.username === "admin",
+  // Peringatan/sukses sync diteruskan ke renderer (toast "gagal kirim" dsb.).
+  notify: (payload) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("device-sync-event", payload);
+    }
+>>>>>>> tags-for-foods
   },
 });
 
@@ -211,6 +259,7 @@ function startRawScannerFallback(win) {
 registerFileHandlers();
 registerAuthHandlers({
   ipcMain,
+<<<<<<< HEAD
   lan: {
     assignment: () => network.hostLicenseStore?.read(),
     disconnect: () => {
@@ -218,6 +267,10 @@ registerAuthHandlers({
       network.hostLicenseStore?.clear();
     },
   },
+=======
+  onAuthenticatedUser: (user) => { currentSoftwareUser = user; },
+  onSessionClear: () => { currentSoftwareUser = null; },
+>>>>>>> tags-for-foods
   store: {
     read: () => backup.rJSON(FILES.users) || [],
     write: (list) => backup.atomicWrite(FILES.users, list),
@@ -227,13 +280,14 @@ database.registerHandlers();
 backupRestore.registerHandlers();
 network.registerHandlers();
 registerLicenseHandlers();
+deviceSync.registerHandlers(ipcMain);
 createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, ensureDir: backup.ensureDir, rJSON: backup.rJSON, files: FILES, nodePrinterDriver: NodePrinterDriver });
 
 function createWindow() {
   console.log("[Main] Creating BrowserWindow...");
   const mainWin = new BrowserWindow({ width: 1400, height: 860, minWidth: 1020, minHeight: 680, title: "Kasir — Warung", webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegration: false, contextIsolation: true } });
   mainWin.setMenuBarVisibility(false);
-  if (isDev) mainWin.loadURL("http://localhost:5173");
+  if (isDev) mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
   else mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
   mainWin.webContents.on("did-finish-load", () => startRawScannerFallback(mainWin));
   mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => console.error("[Main] Failed to load:", errorCode, errorDescription));
@@ -247,8 +301,12 @@ app.whenReady().then(() => {
     database.initDB();
     database.migrateJSONToSQLite();
     database.migrateMenuToProducts();
+    const openShift = database.loadShifts().find((shift) => shift.status === "open");
+    currentSoftwareUser = (backup.rJSON(FILES.users) || []).find((user) => user.username === openShift?.username) || null;
     backup.walRecover();
     backup.dailyBackup();
+    // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.
+    deviceSync.syncAutoSyncState();
     createWindow();
   } catch (err) { console.error("[Main] Error during startup:", err); }
   const updateCheck = checkForUpdate().catch(() => null);
@@ -257,6 +315,7 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  deviceSync.stopAutoSync();
   database.closeDB();
   network.shutdown();
   if (process.platform !== "darwin") app.quit();

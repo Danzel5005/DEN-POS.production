@@ -4,6 +4,7 @@ import { fmt } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS, inp, row } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
+import { compareShiftsActiveFirst, sortShiftsActiveFirst } from "../utilities/shiftState.js";
 
 // Human-readable labels for void reasons (kept in sync with useHistoryVoid.js).
 const VOID_REASON_LABELS = {
@@ -47,16 +48,17 @@ function ViewRiwayat({
   shifts.forEach(s => {
     shiftLabels[s.id] = `Shift ${s.shiftNum} — ${s.hari} ${s.tgl} ${s.bln} ${s.thn} · ${s.operator}`;
   });
+  const shiftsById = new Map(shifts.map((shift) => [shift.id, shift]));
 
   // ── Get sorted shift keys, with collapse for > 5
   const shiftKeys = Object.keys(histByShift).sort((a, b) => {
     // "Tanpa Shift" always last
     if (a === "Tanpa Shift") return 1;
     if (b === "Tanpa Shift") return -1;
-    // sort by shiftNum descending (newest first)
-    const sa = histByShift[a].shift;
-    const sb = histByShift[b].shift;
-    return (sb?.shiftNum || 0) - (sa?.shiftNum || 0);
+    // Keep the active shift above closed shifts, then newest to oldest.
+    const sa = shiftsById.get(a) || histByShift[a].shift;
+    const sb = shiftsById.get(b) || histByShift[b].shift;
+    return compareShiftsActiveFirst(sa, sb);
   });
 
   const displayedShiftKeys = showAllShifts
@@ -88,6 +90,7 @@ function ViewRiwayat({
     const metodeLabel = t.metodeBayarLabel ?? paymentMethods.find(m => m.key === t.metodeBayar)?.label ?? METODE_LABELS[t.metodeBayar] ?? String(t.metodeBayar || "-").replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     return (
       <div key={t.id} onClick={() => setReceipt(t)}
+        className="history-transaction"
         style={{ background:isVoid ? "#fafafa" : W, border:`1px solid ${isVoid ? "#e0d0d0" : BD}`, borderRadius:8, padding:"9px 12px", marginBottom:5, cursor:"pointer", transition:"border 0.15s", opacity:isVoid ? 0.75 : 1 }}
         onMouseEnter={e => e.currentTarget.style.borderColor=isVoid ? "#d8b8b8" : "#a8d5b8"}
         onMouseLeave={e => e.currentTarget.style.borderColor=isVoid ? "#e0d0d0" : BD}
@@ -143,7 +146,11 @@ function ViewRiwayat({
   const handleCSVExport = useCallback(async () => {
     const allTrx = await loadAllForExport();
     if (!allTrx.length) return;
-    doCSV("Transaksi", csvByDay(allTrx, TRX_HEADER, (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()));
+    const saved = await doCSV("Transaksi", csvByDay(allTrx, TRX_HEADER, (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()));
+    if (saved) {
+      setFFrom("");
+      setFTo("");
+    }
   }, [loadAllForExport, doCSV, menuH, paymentMethods]);
 
   // ── Infinite scroll handler
@@ -157,7 +164,7 @@ function ViewRiwayat({
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden" }}>
       {/* ── Filter bar ── */}
-      <div style={{ padding:"8px 16px", background:W, borderBottom:`1px solid ${BD}`, display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", flexShrink:0 }}>
+      <div className="page-toolbar history-toolbar" style={{ padding:"8px 16px", background:W, borderBottom:`1px solid ${BD}`, display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", flexShrink:0 }}>
         <div style={{ fontWeight:700, fontSize:12, color:G }}>Riwayat Transaksi</div>
 
         {/* Toggle view mode */}
@@ -206,7 +213,7 @@ function ViewRiwayat({
               borderRadius:5, cursor:totalCount ? "pointer" : "not-allowed",
               fontFamily:"inherit", fontSize:10, fontWeight:600 }}>Hapus Semua</button>}
         </div>
-        <div style={{ width:"100%", fontSize:10, color:MT }}>
+        <div className="history-summary" style={{ width:"100%", fontSize:10, color:MT }}>
           {totalCount} transaksi total · Menampilkan halaman {currentPage + 1} ({history.length} item) · Total: <b style={{ color:G }}>{fmt(history.reduce((s,t) => s + t.total, 0))}</b>
           {' · '}{history.reduce((s,t) => s + (t.pax||0), 0)} pax halaman ini
         </div>
@@ -222,12 +229,12 @@ function ViewRiwayat({
               cursor:"pointer", fontFamily:"inherit", fontSize:10, fontWeight:600 }}>
             Semua
           </button>
-          {[...shifts].reverse().slice(0, 20).map(s => (
+          {sortShiftsActiveFirst(shifts).slice(0, 20).map(s => (
             <button key={s.id} onClick={() => setShiftIdFilter(s.id)}
               style={{ padding:"3px 8px", border:`1px solid ${shiftIdFilter === s.id ? G : BD}`, borderRadius:5,
                 background:shiftIdFilter === s.id ? "#e8f5ee" : W, color:shiftIdFilter === s.id ? G : TX,
                 cursor:"pointer", fontFamily:"inherit", fontSize:10, fontWeight:600 }}>
-              Shift {s.shiftNum} {s.startJam}
+              Shift {s.shiftNum} {s.startJam} {s.status === "open" && <span>🟢 Aktif</span>}
             </button>
           ))}
         </div>
@@ -270,18 +277,19 @@ function ViewRiwayat({
             : displayedShiftKeys.map((shiftKey, idx) => {
                 const group = histByShift[shiftKey];
                 const isUncategorized = shiftKey === "Tanpa Shift";
+                const shift = shiftsById.get(shiftKey) || group.shift;
                 const shiftTotal = group.trxs.reduce((s,t) => s + t.total, 0);
                 const shiftPax = group.trxs.reduce((s,t) => s + (t.pax||0), 0);
                 const label = isUncategorized
                   ? "Tanpa Shift"
-                  : shiftLabels[shiftKey] || `Shift ${group.shift?.shiftNum || "?"}`;
+                  : shiftLabels[shiftKey] || `Shift ${shift?.shiftNum || "?"}`;
                 const exp = isShiftExpanded(shiftKey, idx);
                 return (
                   <div key={shiftKey} style={{ marginBottom:16 }}>
                     <div onClick={() => toggleShift(shiftKey)}
                       style={{ ...row, padding:"5px 10px", background:isUncategorized ? "#888" : "#2a5a8a", borderRadius:6, marginBottom:6, cursor:"pointer" }}>
                       <span style={{ color:W, fontWeight:700, fontSize:11 }}>
-                        {exp ? "▾" : "▸"} {label}
+                        {exp ? "▾" : "▸"} {label} {shift?.status === "open" && <span>🟢 Aktif</span>}
                       </span>
                       <span style={{ color:"rgba(255,255,255,0.8)", fontSize:10 }}>
                         {group.trxs.length} trx · {shiftPax} pax · <b style={{ color:"#a8ffcc" }}>{fmt(shiftTotal)}</b>
@@ -332,4 +340,3 @@ function ViewRiwayat({
 }
 
 export default memo(ViewRiwayat);
-

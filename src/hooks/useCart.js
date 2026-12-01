@@ -1,7 +1,32 @@
 import { useState, useCallback } from "react";
 import { calcPrice } from "../utilities/calculations.js";
 import { api } from "../utilities/utils.js";
-import { resolveLine, stockQty, cartKeyFor, unitOptions, linePricing, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
+import { resolveLine, stockQty, cartKeyFor, unitOptions, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
+import { buildKdsTickets } from "../utilities/kds.js";
+import { mergeOpenBillItems } from "../utilities/openBills.js";
+import { normalizeConfig, resolveCategoryTag, visibleModifierGroups, buildSnapshot } from "../utilities/categoryTags.js";
+import { baseLineForOpenBill, normalizeOpenBillItem, priceLineWithModifier } from "../utilities/modifierPricing.js";
+
+// snapshotKey — identitas pilihan dari snapshot yang dibekukan. cartKey
+// diturunkan dari sini supaya pilihan yang sama selalu satu baris keranjang
+// (dipakai juga oleh tombol "+" pada baris cart).
+function snapshotKey(snapshot) {
+  return JSON.stringify(snapshot?.groups || []);
+}
+
+function cartLineKey(item, unitKey, additionals, modifierSnapshot) {
+  const key = cartKeyFor(item.id, unitKey);
+  const selectionKey = snapshotKey(modifierSnapshot);
+  return additionals || selectionKey
+    ? `${key}_${additionals ? JSON.stringify(additionals) : ""}${selectionKey ? `#${selectionKey}` : ""}`
+    : key;
+}
+
+// Harga modifier dihitung dari linePricing, bukan dari harga tampilan
+// sebelumnya, sehingga tier, unit, dan reload bill tidak menumpuk adjustment.
+function attachModifierSnapshot(items) {
+  return items.map(priceLineWithModifier);
+}
 
 // lineBaseQty — qty baris keranjang SELALU disimpan dalam SATUAN DASAR.
 // Jadi untuk baris yang sudah tersimpan, qty-nya langsung dipakai (JANGAN
@@ -51,12 +76,18 @@ function withUnitLabel(items) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], applyBahanUsage = null }) {
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null }) {
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
+  const [pax, setPax] = useState("");
+  const [paxEnabled, setPaxEnabled] = useState(false);
+  const [tableEnabled, setTableEnabled] = useState(false);
+  const [tableNumber, setTableNumber] = useState("");
   const [metode, setMetode]     = useState("cash");
   const [paid, setPaid]         = useState("");
+  const [manualDiscountValue, setManualDiscountValue] = useState("");
+  const [manualDiscountType, setManualDiscountType] = useState("");
   const [activeBill, setActiveBill] = useState(null);
   // Fase 4: true saat menunggu konfirmasi stok dari Host (reserve-stock §5.1).
   // Dipakai tombol bayar untuk menampilkan state loading — bagian dari fitur,
@@ -71,6 +102,28 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     pajak: { enabled: false, value: 0 },
     service: { enabled: false, value: 0 },
   });
+  const [kdsSettings, setKdsSettings] = useState({ enabled: false, stations: [], unmappedStationId: "" });
+  // Konfigurasi tag + modifier. Boleh diperbarui belakangan (settings dimuat
+  // async dari main process) tanpa mengubah pilihan yang sudah ada di cart,
+  // karena snapshot sudah dibekukan saat item masuk.
+  const [tagConfig, setTagConfig] = useState(categoryTags);
+
+  const queueKdsTickets = useCallback(async ({ items: ticketItems, prevItems, meta }) => {
+    if (!kdsSettings.enabled) return { ok: false, queued: 0 };
+    try {
+      const deviceStatus = await api.deviceStatus();
+      const tickets = buildKdsTickets({
+        items: ticketItems,
+        prevItems,
+        categories,
+        stations: kdsSettings.stations || [],
+        meta: { ...meta, deviceId: deviceStatus?.identity?.deviceId || "pos", unmappedStationId: kdsSettings.unmappedStationId },
+      });
+      return tickets.length ? { ...(await api.kdsSend(tickets)), ticketCount: tickets.length } : { ok: true, queued: 0, ticketCount: 0 };
+    } catch {
+      return { ok: false, queued: 0 };
+    }
+  }, [categories, kdsSettings]);
 
   // items — baris keranjang dengan harga/modal EFEKTIF per satuan dasar.
   // Harga dihitung ulang setiap render dari qty & satuan aktif lewat
@@ -79,12 +132,14 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   //   - harga satuan tambahan memakai unit.harga/factor (Bug #4)
   // State `cart` TIDAK dimutasi; kita hanya memetakan untuk konsumsi UI &
   // kalkulasi supaya tidak ada harga basi (stale) yang tersimpan.
-  const items    = Object.values(cart).map(line => {
-    const p = linePricing(line);
-    return { ...line, harga: p.harga, modal: p.modal, tierHarga: p.tierHarga };
-  });
+  const items = attachModifierSnapshot(Object.values(cart));
   const subtotal = items.reduce((s, i) => s + i.harga * i.qty, 0);
-  const { pajak, service, discount, total } = calcPrice(subtotal, { ...pricingConfig, items });
+  const manualDiscountConfig = pricingConfig.manualCartDiscount || {};
+  const effectiveManualDiscountType = manualDiscountType || manualDiscountConfig.type || "percentage";
+  const manualDiscount = (manualDiscountConfig.enabled || (activeBill && String(manualDiscountValue).trim() !== ""))
+    ? { type: effectiveManualDiscountType, value: manualDiscountValue }
+    : undefined;
+  const { pajak, service, discount, total } = calcPrice(subtotal, { ...pricingConfig, items, manualDiscount });
   const paidNum   = parseInt(paid.replace(/\D/g, "")) || 0;
   const kembalian = paidNum - total;
 
@@ -112,12 +167,14 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   });
 
   // Use checkRequiredAdditionals to validate all required receipt additionals (not just tableNum)
-  const canPay    = items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(receiptAdditionals) && (metode !== "cash" || paidNum > 0 || total === 0);
+  const checkRequiredManualDiscount = useCallback(() => !manualDiscountConfig.enabled || !manualDiscountConfig.required || String(manualDiscountValue).trim() !== "", [manualDiscountConfig.enabled, manualDiscountConfig.required, manualDiscountValue]);
+  const canPay = items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(receiptAdditionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (metode !== "cash" || paidNum > 0 || total === 0);
+  const getCanPay = useCallback((additionals) => items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(additionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (metode !== "cash" || paidNum > 0 || total === 0), [items, stockErrors, checkRequiredAdditionals, checkRequiredManualDiscount, metode, paidNum, total, paxEnabled, pax]);
 
   // PENTING: pakai functional update setCart(c=>...), TIDAK baca `cart`
   // langsung dari closure — pattern paling stabil. Tapi memanggil toast_,
   // jadi tetap perlu [toast_] di deps (toast_ sendiri stabil/[]).
-  const addToCart = useCallback((item, additionals = null) => {
+  const addToCart = useCallback((item, additionals = null, selection = null) => {
   // Check if stock is depleted
   if (item.stok === 0) { toast_(`Stok "${item.nama}" habis`, "err"); return; }
 
@@ -125,9 +182,22 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // satuan lain → id@unitKey. `additionals` digabung setelahnya supaya
   // varian additionals + satuan tidak bertabrakan.
   const unitKey = item.unit || "";
-  const baseKey = additionals
-    ? `${cartKeyFor(item.id, unitKey)}_${JSON.stringify(additionals)}`
-    : cartKeyFor(item.id, unitKey);
+  // Modifier: pilihan dibekukan jadi snapshot SEKARANG (label + harga), lalu
+  // ikut menentukan cartKey.
+  const itemCat = categories.find((c) => String(c.key) === String(item.kategori));
+  const tag = resolveCategoryTag(itemCat, tagConfig);
+  const hasGroups = visibleModifierGroups(tagConfig, tag.key).length > 0;
+  // Tombol "+" pada baris keranjang memakai ulang snapshot baris itu; kalau ada
+  // selection baru (dari popup), snapshot dibangun ulang dari selection.
+  const modifierSnapshot = selection
+    ? (hasGroups ? buildSnapshot({ config: tagConfig, tag, selection }) : null)
+    : (item.modifierSnapshot || null);
+  // cartKey SELALU diturunkan dari snapshot yang dibekukan, bukan dari bentuk
+  // selection mentah. Kalau tidak, pilihan yang sama bisa menghasilkan dua key
+  // berbeda (mis. saat menekan "+" pada baris keranjang) dan pecah jadi dua baris.
+  const baseKey = !selection && item.cartKey && modifierSnapshot
+    ? item.cartKey
+    : cartLineKey(item, unitKey, additionals, modifierSnapshot);
 
   // Satu baris keranjang menyimpan qty dalam SATUAN DASAR supaya
   // `harga * qty` (kalkulasi/struk/laporan) tetap konsisten. Untuk satuan
@@ -148,19 +218,30 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       return c; // Return unchanged cart
     }
 
+    const snapshotIdentity = snapshotKey(modifierSnapshot);
+    const additionalsIdentity = JSON.stringify(additionals || null);
+    const existingKey = Object.keys(c).find((key) => {
+      const current = c[key];
+      return String(current.id) === String(item.id)
+        && String(current.unit || "") === String(unitKey)
+        && snapshotKey(current.modifierSnapshot) === snapshotIdentity
+        && JSON.stringify(current.additionals || null) === additionalsIdentity;
+    });
+    const targetKey = existingKey || baseKey;
     return {
       ...c,
-      [baseKey]: {
+      [targetKey]: {
         ...item,
         id: item.id, // Keep original id for stock tracking
-        cartKey: baseKey, // Store unique cart key
+        cartKey: targetKey, // Store unique cart key
         unit: unitKey, // "" = satuan dasar
-        qty: (c[baseKey]?.qty || 0) + perUnitBaseQty,
+        qty: (c[targetKey]?.qty || 0) + perUnitBaseQty,
         additionals: additionals || undefined,
+        modifierSnapshot: modifierSnapshot || undefined,
       }
     };
   });
-}, [toast_]);
+}, [toast_, categories, tagConfig]);
 
   // Langkah 3: ganti satuan sebuah baris keranjang tanpa kehilangan qty.
   // Qty lama dikonversi ke satuan dasar lalu dibagi factor satuan baru.
@@ -181,7 +262,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       const factor = target.factor || 1;
       const newQty = Math.max(factor, Math.ceil(baseQty / factor) * factor);
 
-      const nextKey = cartKeyFor(line.id, unitKey || "");
+      const nextKey = cartLineKey(line, unitKey || "", line.additionals, line.modifierSnapshot);
       if (c[nextKey]) return c; // jangan gabung paksa, biarkan baris terpisah
 
       const n = { ...c };
@@ -213,7 +294,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
 
   // deps kosong aman: semua setter dengan nilai konstan, tidak baca state.
   const clearCart = useCallback(() => {
-    setCart({}); setPaid(""); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setAdditionalsModal({ open: false, item: null }); setDrawerOpen(false);
+    setCart({}); setPaid(""); setManualDiscountValue(""); setManualDiscountType(""); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setPax(""); setTableNumber(""); setAdditionalsModal({ open: false, item: null }); setDrawerOpen(false);
   }, []);
 
   // Update a single receipt additional field value
@@ -222,12 +303,6 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   }, []);
 
   // Dynamic canPay - includes receipt additionals validation
-  const getCanPay = useCallback((additionals) => {
-    if (items.length === 0) return false;
-    if (stockErrors.length > 0) return false;
-    if (!checkRequiredAdditionals(additionals)) return false;
-    return metode !== "cash" || paidNum > 0 || total === 0;
-  }, [items, stockErrors, checkRequiredAdditionals, metode, paidNum, total]);
   // saveOpenBill & loadBillToCart tinggal di sini (bukan useBills) karena
   // mereka menulis langsung ke state cart/activeBill yang dimiliki hook ini.
   // `bills`/`billId`/`persistBills`/`setBillId` adalah ARGUMEN PANGGILAN
@@ -242,13 +317,27 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   const saveOpenBill = useCallback(async ({ 
     bills, billId, persistBills, setBillId,
     applyStockView,  // NEW (Langkah 2): stok dihitung di main process
-    customer = null, // Selected customer/member snapshot (denormalized into bill)
+    customer = null, paxEnabled = false, tableEnabled = false,
+    mergeBillId = null, tableNumberOverride,
   }) => {
-    if (!items.length || !checkRequiredAdditionals(receiptAdditionals)) { toast_("Isi field wajib dan pesanan dulu", "err"); return; }
-    if (stockErrors.length > 0) {
-      const e = stockErrors[0];
+    if (!items.length || !checkRequiredAdditionals(receiptAdditionals) || !checkRequiredManualDiscount() || (paxEnabled && Number(pax) <= 0)) { toast_("Isi field wajib dan pesanan dulu", "err"); return false; }
+    const mergeTarget = mergeBillId == null ? null : bills.find((bill) => String(bill.id) === String(mergeBillId));
+    if (mergeBillId != null && !mergeTarget) {
+      toast_("Open Bill dengan nomor meja tersebut tidak ditemukan. Muat ulang daftar bill lalu coba lagi.", "err");
+      return false;
+    }
+    const sourceBill = mergeTarget && activeBill && String(mergeTarget.id) !== String(activeBill.id)
+      ? activeBill
+      : null;
+    const billBaseItems = Object.values(cart).map(baseLineForOpenBill);
+    const itemsToSave = mergeTarget ? mergeOpenBillItems(mergeTarget.items || [], billBaseItems) : billBaseItems;
+    const errors = mergeTarget
+      ? computeStockErrors({ menu, cartItems: itemsToSave, heldItems: [...(mergeTarget.items || []), ...(sourceBill?.items || [])], baseQtyOf: lineBaseQty })
+      : stockErrors;
+    if (errors.length > 0) {
+      const e = errors[0];
       toast_(`Stok "${e.nama}" tidak mencukupi: butuh ${e.needed}, tersedia ${e.available}`, "err");
-      return;
+      return false;
     }
     const t = getNow();
     
@@ -259,6 +348,10 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       customerId: customer?.id || null,
       customerNama: customer?.name || "",
       customerTelepon: customer?.phone || "",
+    };
+    const partyData = {
+      ...(paxEnabled ? { pax: Math.max(1, Math.floor(Number(pax) || 1)) } : {}),
+      ...(tableEnabled ? { tableNumber: String(tableNumberOverride ?? tableNumber ?? "").trim() } : {}),
     };
 
     // Build receipt additional values for the bill
@@ -273,17 +366,20 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     
     let updatedBills;
     let stockDelta = null;
-    if (activeBill) {
+    const billToUpdate = mergeTarget || activeBill;
+    if (billToUpdate) {
       // Calculate stock delta: new items - old items.
       // qty baris (bill lama & keranjang) SUDAH dalam SATUAN DASAR → pakai
       // apa adanya lewat lineBaseQty(). JANGAN stockQty() — itu akan
       // mengalikannya dengan factor lagi (sumber bug "50 x 50 = 2500").
-      const oldItemsById = (activeBill.items || []).reduce((acc, item) => {
+      const heldItems = sourceBill ? sourceBill.items || [] : billToUpdate.items || [];
+      const changedItems = sourceBill || mergeTarget ? items : itemsToSave;
+      const oldItemsById = heldItems.reduce((acc, item) => {
         const existing = acc[item.id] || { qty: 0 };
         acc[item.id] = { ...existing, qty: existing.qty + lineBaseQty(item) };
         return acc;
       }, {});
-      const newItemsById = items.reduce((acc, item) => {
+      const newItemsById = changedItems.reduce((acc, item) => {
         const existing = acc[item.id] || { qty: 0 };
         acc[item.id] = { ...existing, qty: existing.qty + lineBaseQty(item) };
         return acc;
@@ -304,16 +400,28 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       // Bahan baku: kembalikan pemakaian bill lama lalu potong sesuai keranjang
       // terkini. Dua langkah agar perubahan komposisi item tetap akurat.
       if (applyBahanUsage) {
-        applyBahanUsage(activeBill.items || [], 1);
-        applyBahanUsage(items, -1);
+        if (sourceBill) {
+          applyBahanUsage(sourceBill.items || [], 1);
+          applyBahanUsage(items, -1);
+        } else if (mergeTarget) {
+          applyBahanUsage(items, -1);
+        } else {
+          applyBahanUsage(billToUpdate.items || [], 1);
+          applyBahanUsage(itemsToSave, -1);
+        }
       }
       
-      updatedBills = bills.map(b =>
-        String(b.id) === String(activeBill.id)
-          ? { ...b, items: withUnitLabel(items), updatedAt: t.timestamp, ...customerData, ...receiptAdditionalData }
+      updatedBills = bills.filter((bill) => !sourceBill || String(bill.id) !== String(sourceBill.id)).map(b =>
+        String(b.id) === String(billToUpdate.id)
+          ? {
+            ...b,
+            items: withUnitLabel(itemsToSave),
+            updatedAt: t.timestamp,
+            ...(mergeTarget ? {} : { manualDiscountValue, manualDiscountType: effectiveManualDiscountType, ...customerData, ...partyData, ...receiptAdditionalData }),
+          }
           : b
       );
-      toast_('Open Bill diperbarui', "ok");
+      toast_(mergeTarget ? `Item ditambahkan ke Open Bill Table ${mergeTarget.tableNumber}` : 'Open Bill diperbarui', "ok");
     } else {
       // New bill - all items are new stock deduction (dalam satuan dasar)
       stockDelta = items.reduce((acc, item) => {
@@ -324,7 +432,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       // Bahan baku: potong sesuai resep untuk seluruh item bill baru.
       if (applyBahanUsage) applyBahanUsage(items, -1);
       
-      const bill = { id: billId, items: withUnitLabel(items), createdAt: t.timestamp, updatedAt: t.timestamp, status: "open", ...customerData, ...receiptAdditionalData };
+      const bill = { id: billId, items: withUnitLabel(items), createdAt: t.timestamp, updatedAt: t.timestamp, status: "open", manualDiscountValue, manualDiscountType: effectiveManualDiscountType, ...customerData, ...partyData, ...receiptAdditionalData };
       updatedBills = [...bills, bill];
       setBillId(n => n + 1);
       toast_('Open Bill dibuat', "ok");
@@ -334,6 +442,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     // Stok dihitung di main process (Langkah 2) dan persist ke SQLite/JSON;
     // view di-patch dari hasil { stock } supaya UI tetap akurat.
     if (stockDelta && Object.keys(stockDelta).length > 0) {
+<<<<<<< HEAD
       // Fase 4: lewat reserve-stock supaya race "stok habis di device lain"
       // bisa dicegah saat app jalan sebagai Client LAN (§5.1). Di standalone,
       // main process meneruskan ini ke applyStock lokal seperti biasa.
@@ -350,20 +459,53 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
         toast_(`Gagal memotong stok${res?.error ? `: ${res.error}` : ""}`, "err");
         return;
       }
+=======
+      const res = await api.applyStock(stockDelta, { type: "openbill", ref: billToUpdate?.id || billId });
+      if (res?.ok && res.stock && applyStockView) applyStockView(res.stock);
+>>>>>>> tags-for-foods
     }
     
     await persistBills(updatedBills);
+    if (sourceBill?.kdsSent) void api.kdsCancel(String(sourceBill.id));
+    try {
+      const priorBill = billToUpdate && (bills.find((bill) => String(bill.id) === String(billToUpdate.id)) || billToUpdate);
+      const billRef = billToUpdate?.id || billId;
+      const kdsResult = await queueKdsTickets({
+        items: itemsToSave,
+        prevItems: priorBill?.kdsSent ? priorBill.items || [] : undefined,
+        meta: {
+          sourceRef: String(billRef),
+          sourceLabel: `Bill #${billRef}`,
+          clientTicketId: `${billRef}:${t.timestamp}`,
+          createdAt: t.timestamp,
+          tableLabel: partyData.tableNumber ? `Meja ${partyData.tableNumber}` : "",
+          extras: receiptAdditionals.filter((field) => field.category === "receipt" && receiptAdditionalData[field.key]).map((field) => ({ label: field.label, value: receiptAdditionalData[field.key] })),
+        },
+      });
+      if (kdsResult.ok && kdsResult.ticketCount > 0) {
+        updatedBills = updatedBills.map((bill) => String(bill.id) === String(billRef) ? { ...bill, kdsSent: true } : bill);
+        await persistBills(updatedBills);
+      }
+    } catch { /* KDS must never block saving an open bill. */ }
     clearCart();
     setDrawerOpen(false);
-  }, [items, receiptAdditionalValues, receiptAdditionals, activeBill, toast_, getNow, clearCart, stockErrors, applyBahanUsage]);
+    return true;
+  }, [cart, items, receiptAdditionalValues, receiptAdditionals, activeBill, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, queueKdsTickets, menu]);
 
   // deps: needs receiptAdditionals to read current receipt additionals config
   const loadBillToCart = useCallback((bill) => {
     const c = {};
     // Langkah 3: pakai cartKey kalau ada, supaya varian satuan/additionals
     // tidak saling menimpa (bug ini sudah ada untuk additionals).
-    bill.items.forEach(i => { c[i.cartKey || i.id] = { ...i }; });
+    bill.items.forEach(i => {
+      const item = normalizeOpenBillItem(i);
+      c[item.cartKey || item.id] = { ...item };
+    });
     setCart(c);
+    setPax(bill.pax == null ? "" : String(bill.pax));
+    setTableNumber(bill.tableNumber || "");
+    setManualDiscountValue(bill.manualDiscountValue == null ? "" : String(bill.manualDiscountValue));
+    setManualDiscountType(bill.manualDiscountType || "");
     // Load receipt additional values from bill
     if (receiptAdditionals) {
       receiptAdditionals
@@ -396,14 +538,19 @@ const processPayment = useCallback(async ({
   billIdToClose,
   paymentMethods = [],
   customer = null, // Selected customer/member snapshot (denormalized into trx)
+  paxEnabled = false,
+  tableEnabled = false,
+  kdsSent = false,
+  kdsPreviousItems = [],
 }) => {
     if (stockErrors.length > 0) {
       const e = stockErrors[0];
       toast_(`Stok "${e.nama}" tidak mencukupi: butuh ${e.needed}, tersedia ${e.available}`, "err");
       return null;
     }
+  if (!checkRequiredManualDiscount()) { toast_("Isi diskon manual terlebih dahulu", "err"); return null; }
   const t = getNow();
-  const { pajak: p, service: s, discount: d, total: tot } = calcPrice(subtotal, { ...pricingConfig, items });
+  const { pajak: p, service: s, discount: d, total: tot } = calcPrice(subtotal, { ...pricingConfig, items, manualDiscount });
   
   // Build receipt additional values for the transaction
   const receiptAdditionalData = {};
@@ -437,6 +584,10 @@ const processPayment = useCallback(async ({
   const trx = {
     id: trxId, ...t, items: withUnitLabel(items),
     subtotal, pajak: p, service: s, discount: d, total: tot,
+    kdsSourceRef: String(billIdToClose || trxId),
+    kdsTicketSent: kdsSettings.enabled || kdsSent,
+    manualDiscountValue,
+    manualDiscountType: effectiveManualDiscountType,
     metodeBayar: metode,
     metodeBayarLabel: metodeLabel, // NEW: store label in transaction
     bayar: metode === "cash" ? paidNum : tot,
@@ -449,6 +600,8 @@ const processPayment = useCallback(async ({
     customerId: customer?.id || null,
     customerNama: customer?.name || "",
     customerTelepon: customer?.phone || "",
+    ...(paxEnabled ? { pax: Math.max(1, Math.floor(Number(pax) || 1)) } : {}),
+    ...(tableEnabled ? { tableNumber: String(tableNumber || "").trim() } : {}),
     ...receiptAdditionalData, // Include receipt additional fields
   };
   // ── Fase 4: reserve stok synchronous sebelum finalisasi (LAN) ───────────
@@ -497,6 +650,7 @@ const processPayment = useCallback(async ({
   // juga melewati deduksi supaya tidak dobel.
   const result = await api.processPayment({ trx, activeBillId: billIdToClose, stockReserved });
 
+<<<<<<< HEAD
   if (!result.ok) { toast_("Gagal menyimpan transaksi", "err"); return null; }
   // Fase 5: Client mengirim transaksi yang sudah tersimpan lokal ke Host.
   // Host memakai INSERT OR IGNORE sehingga retry/reconnect aman dan tidak
@@ -506,32 +660,56 @@ const processPayment = useCallback(async ({
     if (synced?.reason === "offline" || synced?.reason === "timeout") {
       toast_("Transaksi tersimpan lokal — belum tersinkron ke Device A", "warn");
     }
+=======
+  if (!result.ok) { toast_(`Gagal menyimpan transaksi${result.error ? `: ${result.error}` : ""}`, "err"); return null; }
+  const savedTrx = result.trx || trx;
+
+  if (kdsSettings.enabled) {
+    await queueKdsTickets({
+      items,
+      prevItems: billIdToClose && kdsSent ? kdsPreviousItems : undefined,
+      meta: {
+        sourceRef: String(billIdToClose || savedTrx.id),
+        sourceLabel: billIdToClose ? `Bill #${billIdToClose}` : `Transaksi #${savedTrx.id}`,
+        clientTicketId: `${billIdToClose || savedTrx.id}:${t.timestamp}`,
+        createdAt: t.timestamp,
+        tableLabel: savedTrx.tableNumber ? `Meja ${savedTrx.tableNumber}` : "",
+        extras: receiptAdditionals.filter((field) => field.category === "receipt" && receiptAdditionalData[field.key]).map((field) => ({ label: field.label, value: receiptAdditionalData[field.key] })),
+        createdByLabel: savedTrx.operator,
+      },
+    });
+>>>>>>> tags-for-foods
   }
 
   if (result.stock && applyStockView) applyStockView(result.stock); // patch view setelah IPC sukses
   // Bahan baku: potong sesuai resep hanya untuk penjualan langsung (bukan
   // pelunasan open bill — stok bahan sudah dipotong saat bill dibuat).
-  if (applyBahanUsage && !billIdToClose) applyBahanUsage(trx.items, -1);
-  appendHistory(trx);          // setHistory(h=>[trx,...h])
+  if (applyBahanUsage && !billIdToClose) applyBahanUsage(savedTrx.items, -1);
+  appendHistory(savedTrx);          // setHistory(h=>[trx,...h])
   // Remove the paid bill from open bills using explicit billIdToClose
   removeBillLocal(billIdToClose);
   clearCart();
-  if (onSuccess) onSuccess(trx);
-  return trx;
-}, [items, subtotal, pricingConfig, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage]);
+  if (onSuccess) onSuccess(savedTrx);
+  return savedTrx;
+}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets]);
 
   return {
-    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill,
-    items, subtotal, pajak, service, discount, total, pricingConfig, paidNum, kembalian, canPay,
+    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,
+    items, subtotal, pajak, service, discount, total, pricingConfig, manualDiscount, paidNum, kembalian, canPay,
     stockErrors,
     setDrawerOpen, updateReceiptAdditionalValue, setMetode, setPaid,
+    setActiveBill,
     addToCart, decCart, delCart, clearCart,
     setUnit, resolveLine,
-    saveOpenBill, loadBillToCart, processPayment, checkRequiredAdditionals, getCanPay,
+    saveOpenBill, loadBillToCart, processPayment, checkRequiredAdditionals, checkRequiredManualDiscount, getCanPay,
     setReceiptAdditionals,
     setPricingConfig,
+<<<<<<< HEAD
     reservingStock,
+=======
+    setTagConfig,
+>>>>>>> tags-for-foods
   };
 }
 
-export { useCart };
+export { useCart, attachModifierSnapshot };
