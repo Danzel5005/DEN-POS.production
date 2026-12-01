@@ -3,6 +3,7 @@ import { calcPrice } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, BG, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
 import { Tag } from "./Tag.jsx";
+import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // BillDetailModal — detail tagihan dengan aksi lengkap
 export default function BillDetailModal({
@@ -36,10 +37,11 @@ export default function BillDetailModal({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [onClose]);
 
-  const sub = bill.items?.reduce((s, i) => s + (i.harga || 0) * (i.qty || 0), 0) || 0;
+  const billItems = (bill.items || []).map(priceOpenBillItem);
+  const sub = billItems.reduce((sum, item) => sum + (item.harga || 0) * (item.qty || 0), 0);
   // Must mirror ViewOpenBill: pass bill.items + pricingConfig, otherwise the
   // modal would show different discount/tax/service/total than the bill card.
-  const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: bill.items || [], manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
+  const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
   const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
   const created = new Date(bill.createdAt);
   const timeStr = created.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
@@ -187,7 +189,7 @@ export default function BillDetailModal({
           </div>
 
           <div style={{ display: "grid", gap: SPACING.sm }}>
-            {bill.items?.map((item, idx) => (
+            {billItems.map((item, idx) => (
               <div
                 key={item.id || idx}
                 style={{

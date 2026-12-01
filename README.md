@@ -13,7 +13,7 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 ### Kasir dan transaksi
 
 - Login pengguna dan pemilihan operator aktif.
-- Shift kerja dengan nomor shift, uang kas awal, pengeluaran, status aktif/tertutup, dan ringkasan penutupan.
+- Shift kerja dengan nomor shift, Petty Cash awal dan pengeluaran, status aktif/tertutup, serta ringkasan saldo saat shift ditutup.
 - Pencarian menu, filter kategori, keranjang, ubah kuantitas, hapus item, dan drawer keranjang.
 - Dukungan barcode melalui keyboard wedge. Pada Windows, aplikasi juga mencoba membaca scanner USB HID secara langsung melalui `node-hid`.
 - Harga menu, harga modal, stok terbatas atau stok tanpa batas.

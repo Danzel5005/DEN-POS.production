@@ -26,7 +26,7 @@ All notable changes to this project are documented in this file.
 - Memperbaiki label Hasil Bersih, menampilkan transaksi bersubtotal nol pada
   laporan, dan mengizinkan transaksi saat tanggal laporan berada di masa depan.
 
-## v1.4.2 — Perubahan sejak v1.3.0
+## v1.4.2
 
 ### Fitur Baru dan Penyempurnaan
 

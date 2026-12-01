@@ -32,6 +32,16 @@ const DEFAULT_EXPENSE_CATEGORIES = [
   { key: "lainnya", label: "Lainnya" },
 ];
 
+function normalizeCashDrawer(value) {
+  const drawer = value && typeof value === "object" ? value : {};
+  return {
+    enabled: drawer.enabled === true,
+    pin: drawer.pin === 1 ? 1 : 0,
+    command: drawer.command === "dle" ? "dle" : "escp",
+    portConfirmed: drawer.portConfirmed === true,
+  };
+}
+
 // useSettings — logo, settings (printer, payment methods), modals.
 // Tidak depend ke hook lain. Expose `printHTML(html)` generik supaya
 // useCart/useHistory bisa cetak tanpa import hook ini langsung — mereka
@@ -60,6 +70,7 @@ function useSettings({ toast_, onChange }) {
     advancedFeatures: DEFAULT_ADVANCED_FEATURES,
     loyaltyTierBasis: DEFAULT_LOYALTY_TIER_BASIS,
     categoryTags: normalizeConfig(null),
+    cashDrawer: { enabled: false, pin: 0, command: "escp", portConfirmed: false },
   });
   const [settingsModal, setSettingsModal] = useState(false);
   const [printerModal, setPrinterModal] = useState(false);
@@ -94,6 +105,7 @@ function useSettings({ toast_, onChange }) {
       s.expenseCategories = DEFAULT_EXPENSE_CATEGORIES;
     }
     if (!Array.isArray(s.discounts)) s.discounts = [];
+    s.cashDrawer = normalizeCashDrawer(s.cashDrawer);
     const kdsSettings = s.kdsSettings && typeof s.kdsSettings === "object" ? s.kdsSettings : {};
     s.kdsSettings = {
       enabled: kdsSettings.enabled === true,
@@ -189,4 +201,4 @@ function useSettings({ toast_, onChange }) {
   };
 }
 
-export { useSettings };
+export { useSettings, normalizeCashDrawer };

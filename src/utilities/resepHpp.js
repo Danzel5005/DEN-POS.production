@@ -43,6 +43,86 @@ export function marginFromResep(hargaJual = 0, resep = [], bahanList = []) {
   return { hpp, profit, marginPct: jual > 0 ? profit / jual : 0 };
 }
 
+export function recipeEffectsFromSnapshot(snapshot) {
+  const effects = [];
+  for (const group of Array.isArray(snapshot?.groups) ? snapshot.groups : []) {
+    effects.push(...(Array.isArray(group?.optionRecipeEffects) ? group.optionRecipeEffects : []));
+    for (const sub of Array.isArray(group?.subOptions) ? group.subOptions : []) {
+      effects.push(...(Array.isArray(sub?.recipeEffects) ? sub.recipeEffects : []));
+    }
+  }
+  return effects.filter((effect) => effect && String(effect.bahanId || "").trim()
+    && ["exclude", "multiply", "add"].includes(effect.mode));
+}
+
+export function hasRecipeEffects(snapshot) {
+  return recipeEffectsFromSnapshot(snapshot).length > 0;
+}
+
+function effectiveRecipeQuantities(lines, snapshot) {
+  const base = new Map();
+  for (const line of Array.isArray(lines) ? lines : []) {
+    const bahanId = String(line?.bahanId || "").trim();
+    const qty = Number(line?.qty || 0);
+    if (bahanId && Number.isFinite(qty) && qty > 0) base.set(bahanId, (base.get(bahanId) || 0) + qty);
+  }
+
+  const effectsByBahan = new Map();
+  for (const effect of recipeEffectsFromSnapshot(snapshot)) {
+    const bahanId = String(effect.bahanId).trim();
+    const list = effectsByBahan.get(bahanId) || [];
+    list.push(effect);
+    effectsByBahan.set(bahanId, list);
+  }
+
+  const result = new Map();
+  const bahanIds = new Set([...base.keys(), ...effectsByBahan.keys()]);
+  for (const bahanId of bahanIds) {
+    const effects = effectsByBahan.get(bahanId) || [];
+    const hasRecipe = base.has(bahanId);
+    let qty = base.get(bahanId) || 0;
+    // Order is deterministic: exclude clears the recipe baseline, multiply
+    // composes on that baseline, then add contributes extra usage (even if no recipe row exists).
+    if (hasRecipe && effects.some((effect) => effect.mode === "exclude")) qty = 0;
+    if (hasRecipe) {
+      qty *= effects
+        .filter((effect) => effect.mode === "multiply")
+        .reduce((factor, effect) => {
+          const value = Number(effect.qty);
+          return Number.isFinite(value) && value >= 0 ? factor * value : factor;
+        }, 1);
+    }
+    qty += effects
+      .filter((effect) => effect.mode === "add")
+      .reduce((sum, effect) => {
+        const value = Number(effect.qty);
+        return Number.isFinite(value) && value >= 0 ? sum + value : sum;
+      }, 0);
+    if (qty > 0) result.set(bahanId, qty);
+  }
+  return result;
+}
+
+// HPP per sale unit, using the immutable recipe effects stored in the item.
+export function hppForItem(item = {}, resep = {}, bahanList = []) {
+  const menuId = String(item?.id ?? "").trim();
+  const lines = Array.isArray(resep?.[menuId]) ? resep[menuId] : [];
+  const quantities = effectiveRecipeQuantities(lines, item?.modifierSnapshot);
+  const bahanMap = new Map((Array.isArray(bahanList) ? bahanList : [])
+    .map((bahan) => [String(bahan?.id ?? "").trim(), bahan]));
+  let hpp = 0;
+  const missing = [];
+  for (const [bahanId, qty] of quantities) {
+    const bahan = bahanMap.get(bahanId);
+    if (!bahan) {
+      missing.push(bahanId);
+      continue;
+    }
+    hpp += qty * Number(bahan.hargaSatuan || 0);
+  }
+  return { hpp: Math.round(hpp), missing };
+}
+
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep. Untuk tiap item yang punya resep,
 // setiap baris resep (bahanId, qty) dikalikan dengan qty yang terjual (dalam
@@ -61,13 +141,9 @@ export function bahanDeltasFromItems(items = [], resep = {}, sign = -1) {
     const menuId = String(it?.id ?? "").trim();
     if (!menuId) continue;
     const lines = Array.isArray(resepMap[menuId]) ? resepMap[menuId] : null;
-    if (!lines || lines.length === 0) continue;
     const soldQty = Math.abs(Number(it?.baseQty ?? it?.qty) || 0);
     if (soldQty === 0) continue;
-    for (const line of lines) {
-      const bahanId = String(line?.bahanId || "").trim();
-      const perUnit = Number(line?.qty || 0);
-      if (!bahanId || perUnit <= 0) continue;
+    for (const [bahanId, perUnit] of effectiveRecipeQuantities(lines, it?.modifierSnapshot)) {
       deltas[bahanId] = (deltas[bahanId] || 0) + sign * soldQty * perUnit;
     }
   }

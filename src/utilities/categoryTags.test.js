@@ -12,6 +12,8 @@ import {
   modifierGroupsForTag,
   visibleModifierGroups,
   canonicalSelection,
+  toggleModifierOption,
+  toggleModifierSubOption,
   buildSnapshot,
   applyModifierAdjustment,
   FALLBACK_TAG_KEY,
@@ -179,6 +181,50 @@ describe("categoryTags: modifiers", () => {
     expect(snapshot.groups[0].subOptions).toEqual([{ key: "less_ice", label: "Less Ice", price: 1000 }]);
   });
 
+  it("normalizes recipe effects idempotently and freezes effects in snapshots", () => {
+    const config = normalizeConfig({
+      modifiers: {
+        minuman: [{
+          key: "suhu",
+          label: "Suhu",
+          options: [{
+            key: "hot",
+            label: "Hot",
+            recipeEffects: [{ bahanId: "es", mode: "exclude" }, { bahanId: "bad", mode: "unknown", qty: 4 }],
+            subOptions: [{ key: "extra", label: "Extra Shot", recipeEffects: [{ bahanId: "kopi", mode: "add", qty: 8 }] }],
+          }],
+        }],
+      },
+    });
+    expect(normalizeConfig(config)).toEqual(config);
+    const snapshot = buildSnapshot({
+      config,
+      tag: { key: "minuman" },
+      selection: { suhu: "hot", "suhu.sub": ["extra"] },
+    });
+    expect(snapshot.groups[0]).toMatchObject({
+      optionRecipeEffects: [{ bahanId: "es", mode: "exclude", qty: 0 }],
+      subOptions: [{ key: "extra", recipeEffects: [{ bahanId: "kopi", mode: "add", qty: 8 }] }],
+    });
+    const changed = normalizeConfig({
+      modifiers: {
+        minuman: [{
+          key: "suhu",
+          label: "Suhu",
+          options: [{
+            key: "hot",
+            label: "Hot",
+            recipeEffects: [{ bahanId: "es", mode: "multiply", qty: 0.5 }],
+            subOptions: [{ key: "extra", label: "Extra Shot", recipeEffects: [{ bahanId: "kopi", mode: "add", qty: 99 }] }],
+          }],
+        }],
+      },
+    });
+    expect(visibleModifierGroups(changed, "minuman")[0].options[0].recipeEffects[0].qty).toBe(0.5);
+    expect(snapshot.groups[0].optionRecipeEffects[0].mode).toBe("exclude");
+    expect(snapshot.groups[0].subOptions[0].recipeEffects[0].qty).toBe(8);
+  });
+
   it("accepts a tag label and saves its canonical key in the modifier snapshot", () => {
     const snapshot = buildSnapshot({
       config: cfg,
@@ -229,5 +275,18 @@ describe("categoryTags: canonical selection key", () => {
   it("is empty for no selection", () => {
     expect(canonicalSelection(null)).toBe("");
     expect(canonicalSelection({})).toBe("");
+  });
+
+  it("deselects an option and removes its sub-options", () => {
+    expect(toggleModifierOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "hot")).toEqual({});
+    expect(toggleModifierOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "cold"))
+      .toEqual({ g: "cold" });
+  });
+
+  it("toggles sub-options independently and removes an empty sub-selection", () => {
+    expect(toggleModifierSubOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "less_sugar"))
+      .toEqual({ g: "hot" });
+    expect(toggleModifierSubOption({ g: "hot", "g.sub": ["less_sugar"] }, "g", "extra_ice"))
+      .toEqual({ g: "hot", "g.sub": ["less_sugar", "extra_ice"] });
   });
 });

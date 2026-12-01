@@ -6,6 +6,7 @@ import AdditionalsModal from "../components/modals/AdditionalsModal.jsx";
 import { unitOptions } from "../utilities/units.js";
 import { resolveCategoryTag, visibleModifierGroups } from "../utilities/categoryTags.js";
 import { formatSnapshotLine } from "../../electron/modifier-format.js";
+import { api } from "../utilities/utils.js";
 
 // ViewKasir — sidebar kategori, search, grid menu, FAB, dan cart drawer.
 // Props per-field (bukan {menuH, cartH} utuh) supaya React.memo efektif.
@@ -30,8 +31,14 @@ function ViewKasir({
   // ref
   searchRef,
   categoryTags = null,
+  cashDrawer = null,
+  printerName = "",
+  currentUser = null,
+  canManualOpenCashDrawer = false,
+  toast_,
 }) {
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
+  const [openingCashDrawer, setOpeningCashDrawer] = useState(false);
 
   // Item punya popup modifier hanya kalau tag kategorinya punya grup terlihat.
   // Di-memo per daftar kategori/config supaya tidak dihitung tiap render grid.
@@ -66,10 +73,8 @@ function ViewKasir({
 
   // Tombol "+" memakai ulang snapshot yang sudah ada, jadi cartKey-nya sama.
   const handleRepeat = (item) => {
-    const selection = item.modifierSnapshot
-      ? Object.fromEntries(item.modifierSnapshot.groups.map((g) => [g.groupKey, g.optionKey]))
-      : null;
-    addToCart(item, null, selection);
+    const line = cart[item.cartKey] || item;
+    addToCart(line, line.additionals || null);
   };
 
   // Teks modifier baris keranjang: snapshot kalau ada, fallback legacy.
@@ -91,6 +96,42 @@ function ViewKasir({
     return parts.join(" • ");
   };
 
+  const canOpenDrawer = canManualOpenCashDrawer && cashDrawer?.enabled === true && cashDrawer?.portConfirmed === true;
+  const openCashDrawerManually = async () => {
+    if (!canOpenDrawer || openingCashDrawer) return;
+    setOpeningCashDrawer(true);
+    let result;
+    try {
+      try {
+        result = await api.openCashDrawer({ printerName: printerName || "", pin: cashDrawer.pin, command: cashDrawer.command });
+      } catch (error) {
+        result = { ok: false, error: error?.message || "Gagal mengirim perintah buka laci" };
+      }
+      let logResult;
+      try {
+        logResult = await api.appendActivityLog({
+          actor: currentUser?.username || currentUser?.name || "Kasir",
+          action: "cash_drawer_manual_open",
+          detail: {
+            printerName: printerName || "",
+            pin: cashDrawer.pin,
+            command: cashDrawer.command,
+            success: result?.ok === true,
+            error: result?.ok ? null : result?.error || "Gagal mengirim perintah buka laci",
+          },
+        });
+      } catch {
+        logResult = { ok: false };
+      }
+      const message = result?.ok
+        ? "Perintah buka laci terkirim."
+        : result?.error || "Gagal mengirim perintah buka laci";
+      toast_?.(logResult?.ok ? message : `${message} Log aktivitas gagal dicatat.`, result?.ok ? "ok" : "err");
+    } finally {
+      setOpeningCashDrawer(false);
+    }
+  };
+
   return (
     <>
       <style>{"@keyframes preview-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}"}</style>
@@ -106,10 +147,13 @@ function ViewKasir({
       <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
         {/* Search */}
         <div style={{padding:"8px 12px",background:W,borderBottom:`1px solid ${BD}`,flexShrink:0}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:7,padding:"6px 10px"}}>
-            <span style={{color:MT,fontSize:13}}>&#128269;</span>
-            <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
-            {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:7,padding:"6px 10px",flex:1,minWidth:0}}>
+              <span style={{color:MT,fontSize:13}}>&#128269;</span>
+              <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
+              {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
+            </div>
+            {canOpenDrawer && <button type="button" disabled={openingCashDrawer} onClick={openCashDrawerManually} style={{flexShrink:0,padding:"8px 10px",border:0,borderRadius:6,background:openingCashDrawer?BD:G,color:W,cursor:openingCashDrawer?"wait":"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>{openingCashDrawer?"Mengirim…":"Buka Laci"}</button>}
           </div>
         </div>
 
@@ -352,6 +396,7 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
 
       {/* Additionals Modal */}
       <AdditionalsModal
+        key={additionalsModal.item?.id || "none"}
         item={additionalsModal.item}
         isOpen={additionalsModal.open}
         onClose={() => setAdditionalsModal({ open: false, item: null })}

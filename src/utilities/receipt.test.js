@@ -39,6 +39,32 @@ describe("receipt.js - Receipt utilities and HTML builders", () => {
       expect(html).toContain("Table</span><span class=\"v\">4");
       expect(html).toContain("Pax</span><span class=\"v\">4");
     });
+
+    it("prints the effective modifier price already saved on transaction items", () => {
+      const trx = {
+        ...mockTrxCash,
+        subtotal: 18000,
+        total: 18000,
+        items: [{ nama: "Americano", harga: 18000, qty: 1 }],
+      };
+      const html = buildReceiptHTML(trx, null, [], {});
+      expect(html).toMatch(/Rp\.?\s*18[.,]000/);
+    });
+
+    it("prints modifier base price below the item while keeping the adjusted line total", () => {
+      const trx = {
+        ...mockTrxCash,
+        subtotal: 18000,
+        total: 18000,
+        items: [{ nama: "Americano", harga: 18000, hargaAwal: 15000, qty: 1, modifierSnapshot: { totalAdjustment: 3000 } }],
+      };
+      const html = buildReceiptHTML(trx, null, [], {});
+      expect(html).toContain('<span>1x Americano</span><span>Rp 18.000</span>');
+      expect(html).toContain('<span style="color: white;">_______</span><span>Rp 15.000</span>');
+      const preview = buildPreviewHTML({}, trx.items, null, [], "Warung");
+      expect(preview).toContain('<span>1x Americano</span><span>Rp 18.000</span>');
+      expect(preview).toContain('<span>Rp 15.000</span>');
+    });
     const mockTrxCash = {
       id: "TRX-101",
       hari: "Senin",

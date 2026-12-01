@@ -68,4 +68,13 @@ function formatItemModifiers(item, { includeLegacy = true } = {}) {
   return includeLegacy ? formatLegacyAdditionals(item?.additionals) : "";
 }
 
-export { formatSnapshotLine, formatLegacyAdditionals, formatItemModifiers, snapshotParts, fmtNum };
+function receiptBasePrice(item) {
+  if (typeof item?.hargaAwal === "number" && Number.isFinite(item.hargaAwal)) return item.hargaAwal;
+  const price = Number(item?.harga);
+  const harga = Number.isFinite(price) ? price : 0;
+  const adjustment = Number(item?.modifierSnapshot?.totalAdjustment);
+  if (Number.isFinite(adjustment) && adjustment !== 0 && !item?.unit) return Math.max(0, harga - adjustment);
+  return harga;
+}
+
+export { formatSnapshotLine, formatLegacyAdditionals, formatItemModifiers, snapshotParts, fmtNum, receiptBasePrice };

@@ -413,6 +413,21 @@ async deleteTrx(id, opts) {
   async backupOpenFolder(){ return window.kasirAPI?.backupOpenFolder ? safeIpc("Buka folder data", () => window.kasirAPI.backupOpenFolder()) : { ok:false, error:"Hanya tersedia di aplikasi desktop" }; },
   async backupRelaunch()  { return window.kasirAPI?.backupRelaunch ? safeIpc("Muat ulang aplikasi", () => window.kasirAPI.backupRelaunch()) : { ok:false, error:"Hanya tersedia di aplikasi desktop" }; },
   async getPrinters()     { return window.kasirAPI ? await window.kasirAPI.getPrinters()      : []; },
+  async openCashDrawer(data) {
+    return window.kasirAPI?.openCashDrawer
+      ? safeIpc("Buka cash drawer", () => window.kasirAPI.openCashDrawer(data))
+      : { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async appendActivityLog(data) {
+    return window.kasirAPI?.activityLogAppend
+      ? safeIpc("Catat log aktivitas", () => window.kasirAPI.activityLogAppend(data))
+      : { ok: true, skipped: true };
+  },
+  async listActivityLog(limit) {
+    return window.kasirAPI?.activityLogList
+      ? safeIpc("Muat log aktivitas", () => window.kasirAPI.activityLogList(limit), { fallback: { entries: [] } })
+      : { ok: true, entries: [] };
+  },
   async printReceipt(d)   { return window.kasirAPI ? await window.kasirAPI.printReceipt(d)    : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
   async printReportEscPos(d) { return window.kasirAPI ? await window.kasirAPI.printReportEscPos(d) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
 

@@ -51,5 +51,17 @@ export function createPrinterHandlers({ settings, setSettings, toast_, setPrinte
     toast_("Lebar kertas resi disimpan", "ok");
   }, [settings, toast_]);
 
-  return { printHTML, loadPrinters, openPrinterModal, selectPrinter, setPrinterModal, setReceiptPaperWidth };
+  const setCashDrawer = useCallback(async (patch) => {
+    const s = { ...settings, cashDrawer: { ...settings.cashDrawer, ...patch } };
+    try {
+      await api.saveSettings(s);
+    } catch (error) {
+      toast_(error?.message || "Pengaturan cash drawer gagal disimpan", "err");
+      return;
+    }
+    setSettings(s);
+    toast_("Pengaturan cash drawer disimpan", "ok");
+  }, [settings, setSettings, toast_]);
+
+  return { printHTML, loadPrinters, openPrinterModal, selectPrinter, setPrinterModal, setReceiptPaperWidth, setCashDrawer };
 }

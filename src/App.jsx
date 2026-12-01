@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
-import { METODE_LABELS} from "./constants/payments.js";
+import { METODE_LABELS, isCashPaymentName } from "./constants/payments.js";
 import { OR, W, LT, BD, TX, MT } from "./constants/design.js";
 import { api } from "./utilities/utils.js";
 import { AppSkeleton } from "./components/AppSkeleton.jsx";
@@ -214,9 +214,9 @@ function KasirWorkspace() {
   const [licenseTransitioning, setLicenseTransitioning] = useState(false); // keeps license screen visible during loader
   const [showPw, setShowPw] = useState(false); // hold-to-show password
 
-  // ── Uang kas shift (opening cash) + pengeluaran (expenses)
+  // ── Petty Cash per shift
   const {
-    openingCashModal, setOpeningCashModal,
+    openingCashModal,
     openingCashInput, setOpeningCashInput,
     expenseModal, setExpenseModal,
     expenseForm, setExpenseForm,
@@ -227,7 +227,10 @@ function KasirWorkspace() {
     expenseCategories,
     currentShiftExpenses,
     totalExpenses,
-    openingCash,
+    openingCashCarryIn,
+    pettyCashRemaining,
+    openOpeningCashModal,
+    isSavingExpense,
   } = useShiftCashFlow({ authH, toastH, settingsH });
 
   // ── Shared login handler (button click + Enter key)
@@ -263,8 +266,8 @@ function KasirWorkspace() {
     await new Promise(r => setTimeout(r, 1200));
     setShowSnakeLoader(false);
     setLoginTransitioning(false);
-    setOpeningCashModal(true);
-  }, [authH, showSnakeLoader, toastH.toast_, settingsH.isAdvancedActive])
+    openOpeningCashModal();
+  }, [authH, showSnakeLoader, toastH.toast_, settingsH.isAdvancedActive, openOpeningCashModal])
 
   // ── Receipt & Pay modal — UI state yang menjembatani cart+history, tetap di App.jsx
   const [payModal, setPayModal] = useState(false);
@@ -388,7 +391,19 @@ function KasirWorkspace() {
     applyStockView: menuH.applyStockView, // Langkah 2: patch view dari { stock } IPC
     // clearCart() also clears the customer selection — a finished sale must not
     // leak the member of the previous customer into the next order.
-    appendHistory: (trx) => { historyH.appendHistory(trx); setReceipt(trx); setPayModal(false); cartH.setDrawerOpen(false); cartH.clearCart(); customersH.setSelectedCustomerId(null); },
+    appendHistory: (trx) => {
+      historyH.appendHistory(trx);
+      if (window.kasirAPI && isCashPaymentName(trx.metodeBayarLabel || trx.metodeBayar) && settingsH.settings.cashDrawer?.enabled && settingsH.settings.cashDrawer?.portConfirmed) {
+        void api.openCashDrawer({
+          printerName: settingsH.settings.printerName || "",
+          pin: settingsH.settings.cashDrawer.pin,
+          command: settingsH.settings.cashDrawer.command,
+        }).then((result) => {
+          if (!result?.ok) toastH.toast_(result?.error || "Gagal mengirim perintah buka laci", "err");
+        }).catch((error) => toastH.toast_(error?.message || "Gagal mengirim perintah buka laci", "err"));
+      }
+      setReceipt(trx); setPayModal(false); cartH.setDrawerOpen(false); cartH.clearCart(); customersH.setSelectedCustomerId(null);
+    },
     removeBillLocal: billsH.removeBillLocal,
     billIdToClose: cartH.activeBill?.id,     // Use activeBill directly instead of ref
     kdsSent: cartH.activeBill?.kdsSent,
@@ -402,6 +417,7 @@ function KasirWorkspace() {
     menuH.applyStockView, historyH.appendHistory,
     cartH.setDrawerOpen, cartH.clearCart, billsH.removeBillLocal,
     settingsH.settings.paymentMethods, // NEW deps
+    settingsH.settings.cashDrawer, settingsH.settings.printerName, toastH.toast_,
     settingsH.settings.receiptPaxEnabled, settingsH.settings.receiptTableEnabled,
     cartH.activeBill?.id, cartH.activeBill?.kdsSent, cartH.activeBill?.items,
     customersH.selectedCustomer, // GAP 5
@@ -540,6 +556,8 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
           <ViewKasir
             allCats={menuH.allCats} kategori={menuH.kategori} setKategori={menuH.setKategori}
             search={menuH.search} setSearch={menuH.setSearch} displayMenu={menuH.displayMenu} cats={menuH.cats}
+            cashDrawer={settingsH.settings.cashDrawer} printerName={settingsH.settings.printerName} currentUser={authH.currentUser}
+            canManualOpenCashDrawer={!!window.kasirAPI && !window.kasirAndroid && isAdmin(authH.currentUser)} toast_={toastH.toast_}
             cart={cartH.cart} drawerOpen={cartH.drawerOpen} setDrawerOpen={cartH.setDrawerOpen}
             receiptAdditionalValues={cartH.receiptAdditionalValues} receiptAdditionals={cartH.receiptAdditionals} updateReceiptAdditionalValue={cartH.updateReceiptAdditionalValue}
             pax={cartH.pax} setPax={cartH.setPax} tableNumber={cartH.tableNumber} setTableNumber={cartH.setTableNumber}
@@ -626,10 +644,9 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             doCSV={doCSV} at={at}
             loadAllForReport={historyH.loadAllForReport}
             paymentMethods={settingsH.settings.paymentMethods}            expenseCategories={settingsH.settings.expenseCategories || []}
-            openingCash={openingCash}
             totalExpenses={totalExpenses}
             onOpenExpenseModal={() => setExpenseModal(true)}
-            onOpenCashModal={() => setOpeningCashModal(true)} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} receiptPaxEnabled={settingsH.settings.receiptPaxEnabled === true} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
+            onOpenCashModal={openOpeningCashModal} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} receiptPaxEnabled={settingsH.settings.receiptPaxEnabled === true} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
               printerName={settingsH.settings.printerName} receiptPaperWidthMm={settingsH.settings.receiptPaperWidthMm} printHTML={settingsH.printHTML}
               advancedData={advDataH} categoryTags={settingsH.settings.categoryTags} />
         )}
@@ -674,6 +691,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       <ModalStack
         payModal={payModal}
         cartH={cartH}
+        advancedData={advDataH}
         customer={customersH.selectedCustomer}
         processPayment={processPayment}
         setPayModal={setPayModal}
@@ -690,6 +708,9 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         openingCashModal={openingCashModal}
         openingCashInput={openingCashInput}
         setOpeningCashInput={setOpeningCashInput}
+        openingCashCarryIn={openingCashCarryIn}
+        pettyCashRemaining={pettyCashRemaining}
+        isSavingExpense={isSavingExpense}
         handleSkipOpeningCash={handleSkipOpeningCash}
         handleSaveOpeningCash={handleSaveOpeningCash}
         expenseModal={expenseModal}

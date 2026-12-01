@@ -1,6 +1,7 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { api } from "../utilities/utils.js";
 import { resolveShiftTarget } from "../utilities/shiftState.js";
+import { getPettyCashSummary } from "../utilities/pettyCash.js";
 
 function useShiftCashFlow({ authH, toastH, settingsH }) {
   const [openingCashModal, setOpeningCashModal] = useState(false);
@@ -8,6 +9,8 @@ function useShiftCashFlow({ authH, toastH, settingsH }) {
   const [expenseModal, setExpenseModal] = useState(false);
   const [expenseForm, setExpenseForm] = useState({ deskripsi: "", kategori: "operasional", jumlah: "" });
   const [expenseCategoryDraft, setExpenseCategoryDraft] = useState("");
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const isSavingExpenseRef = useRef(false);
 
   const handleSaveOpeningCash = useCallback(async () => {
     try {
@@ -30,10 +33,10 @@ function useShiftCashFlow({ authH, toastH, settingsH }) {
 
       setOpeningCashInput("");
       setOpeningCashModal(false);
-      toastH.toast_("Uang kas berhasil disimpan", "ok");
+      toastH.toast_("Petty Cash awal berhasil disimpan", "ok");
     } catch (err) {
       console.error("[App] save opening cash failed:", err);
-      toastH.toast_("Gagal menyimpan uang kas awal", "err");
+      toastH.toast_("Gagal menyimpan Petty Cash awal", "err");
     }
   }, [authH, openingCashInput, toastH]);
 
@@ -43,8 +46,21 @@ function useShiftCashFlow({ authH, toastH, settingsH }) {
   }, []);
 
   const handleSaveExpense = useCallback(async () => {
+    if (isSavingExpenseRef.current) return;
     if (!authH.activeShift || !expenseForm.deskripsi.trim() || !expenseForm.jumlah) return;
     const amount = Number(String(expenseForm.jumlah).replace(/[^\d]/g, "")) || 0;
+    if (amount <= 0) {
+      toastH.toast_("Jumlah pengeluaran harus lebih dari Rp0", "err");
+      return;
+    }
+    const balance = getPettyCashSummary(authH.activeShift).remaining;
+    if (amount > balance) {
+      toastH.toast_("Pengeluaran melebihi sisa Petty Cash", "err");
+      return;
+    }
+
+    isSavingExpenseRef.current = true;
+    setIsSavingExpense(true);
     const nextExpense = {
       id: `exp_${Date.now()}`,
       deskripsi: expenseForm.deskripsi.trim(),
@@ -53,20 +69,37 @@ function useShiftCashFlow({ authH, toastH, settingsH }) {
       createdAt: new Date().toISOString(),
     };
     const currentExpenses = Array.isArray(authH.activeShift?.expenses) ? authH.activeShift.expenses : [];
-    await authH.updateShift(authH.activeShift.id, { expenses: [...currentExpenses, nextExpense] });
-    setExpenseForm({ deskripsi: "", kategori: "operasional", jumlah: "" });
-    setExpenseModal(false);
-    toastH.toast_("Pengeluaran berhasil ditambahkan", "ok");
+    try {
+      const updated = await authH.updateShift(authH.activeShift.id, { expenses: [...currentExpenses, nextExpense] });
+      if (!updated) {
+        toastH.toast_("Gagal menyimpan pengeluaran", "err");
+        return;
+      }
+      setExpenseForm({ deskripsi: "", kategori: "operasional", jumlah: "" });
+      setExpenseModal(false);
+      toastH.toast_("Pengeluaran Petty Cash berhasil ditambahkan", "ok");
+    } catch (err) {
+      console.error("[App] save petty cash expense failed:", err);
+      toastH.toast_("Gagal menyimpan pengeluaran Petty Cash", "err");
+    } finally {
+      isSavingExpenseRef.current = false;
+      setIsSavingExpense(false);
+    }
   }, [authH, expenseForm, toastH]);
+
+  const openOpeningCashModal = useCallback(() => {
+    const contribution = Number(authH.activeShift?.openingCash || 0);
+    setOpeningCashInput(contribution ? String(contribution) : "");
+    setOpeningCashModal(true);
+  }, [authH.activeShift]);
 
   const expenseCategories = settingsH.settings.expenseCategories || [];
   const currentShiftExpenses = Array.isArray(authH.activeShift?.expenses) ? authH.activeShift.expenses : [];
   const totalExpenses = currentShiftExpenses.reduce((sum, item) => sum + Number(item.jumlah || 0), 0);
-  const openingCash = Number(authH.activeShift?.openingCash || 0);
+  const pettyCashSummary = getPettyCashSummary(authH.activeShift);
 
   return {
     openingCashModal,
-    setOpeningCashModal,
     openingCashInput,
     setOpeningCashInput,
     expenseModal,
@@ -81,7 +114,10 @@ function useShiftCashFlow({ authH, toastH, settingsH }) {
     expenseCategories,
     currentShiftExpenses,
     totalExpenses,
-    openingCash,
+    openingCashCarryIn: pettyCashSummary.carryIn,
+    pettyCashRemaining: pettyCashSummary.remaining,
+    openOpeningCashModal,
+    isSavingExpense,
   };
 }
 

@@ -1,9 +1,11 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { useCart } from "./useCart.js";
+import { attachModifierSnapshot, useCart } from "./useCart.js";
 import { normalizeConfig, buildSnapshot, applyModifierAdjustment } from "../utilities/categoryTags.js";
-import { unitOptions } from "../utilities/units.js";
+import { linePricing } from "../utilities/units.js";
+import { calcPrice } from "../utilities/calculations.js";
+import { baseLineForOpenBill, priceLineWithModifier, priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // Harness: satu item minuman bertag "minuman" dengan satu grup modifier.
 const menu = [{ id: "kopi", nama: "Kopi Susu", harga: 15000, stok: null, satuan: "cup" }];
@@ -63,19 +65,62 @@ describe("useCart modifier integration", () => {
     expect(applyModifierAdjustment(15000, snapshot.totalAdjustment)).toBe(18000);
   });
 
+  it("applies the modifier to the fresh line price exactly once", () => {
+    const snapshot = buildSnapshot({
+      config: categoryTags,
+      tag: { key: "minuman" },
+      selection: { cupsize: "large" },
+    });
+    const line = { ...menu[0], qty: 1, modifierSnapshot: snapshot };
+    const priced = linePricing(line);
+    const effective = attachModifierSnapshot([{ ...line, harga: priced.harga, modal: priced.modal, tierHarga: priced.tierHarga }])[0];
+    expect(effective.harga).toBe(18000);
+    expect(effective.hargaAwal).toBe(15000);
+    expect(calcPrice(0, { items: [effective] }).total).toBe(18000);
+    expect(priceOpenBillItem({ ...line, modifierPriceBase: true }).harga).toBe(18000);
+    expect(baseLineForOpenBill(line).hargaAwal).toBe(15000);
+  });
+
+  it("applies modifier price to the active tier and non-base unit price", () => {
+    const snapshot = buildSnapshot({
+      config: categoryTags,
+      tag: { key: "minuman" },
+      selection: { cupsize: "large" },
+    });
+    const bulkSnapshot = { ...snapshot, totalAdjustment: 24000 };
+    const tiered = { ...menu[0], qty: 10, priceTiers: [{ minQty: 5, harga: 12000 }], modifierSnapshot: snapshot };
+    const nonBase = {
+      ...menu[0],
+      unit: "dus",
+      units: [{ key: "dus", label: "Dus", factor: 24, harga: 360000 }],
+      qty: 24,
+      modifierSnapshot: bulkSnapshot,
+    };
+    const tieredPrice = linePricing(tiered);
+    const nonBasePrice = linePricing(nonBase);
+    expect(attachModifierSnapshot([{ ...tiered, harga: tieredPrice.harga, tierHarga: tieredPrice.tierHarga }])[0].harga).toBe(15000);
+    expect(attachModifierSnapshot([{ ...nonBase, harga: nonBasePrice.harga, tierHarga: nonBasePrice.tierHarga }])[0].harga).toBe(16000);
+  });
+
   it("divides the adjustment by the unit factor for multi-unit sales", () => {
     // 1 dus = 24 pcs; +24.000 per dus == +1.000 per satuan dasar.
-    const line = { ...menu[0], unit: "dus", units: [{ key: "dus", label: "Dus", factor: 24, harga: 360000 }], qty: 24 };
-    const factor = unitOptions(line).find((o) => o.key === "dus").factor;
-    const adjustment = 24000;
-    const perBase = Math.max(0, (360000 / factor) * factor + adjustment) / factor;
-    expect(perBase).toBe(16000);
-    expect(perBase * 24).toBe(384000);
+    const line = {
+      ...menu[0],
+      unit: "dus",
+      units: [{ key: "dus", label: "Dus", factor: 24, harga: 360000 }],
+      qty: 24,
+      modifierSnapshot: { totalAdjustment: 24000 },
+    };
+    expect(priceLineWithModifier(line).harga).toBe(16000);
+    expect(priceLineWithModifier(line).harga * line.qty).toBe(384000);
   });
 
   it("never lets the final unit price go negative", () => {
     expect(applyModifierAdjustment(15000, -50000)).toBe(0);
     expect(applyModifierAdjustment(0, 3000)).toBe(3000);
+    expect(priceLineWithModifier({
+      ...menu[0], qty: 1, modifierSnapshot: { totalAdjustment: -50000 },
+    }).harga).toBe(0);
   });
 
   it("derives one cart key per choice whether it came from the popup or from '+'", () => {
@@ -93,42 +138,5 @@ describe("useCart modifier integration", () => {
     const medium = buildSnapshot({ config: categoryTags, tag: { key: "minuman" }, selection: { cupsize: "medium" } });
     const large = buildSnapshot({ config: categoryTags, tag: { key: "minuman" }, selection: { cupsize: "large" } });
     expect(keyOf(medium)).not.toBe(keyOf(large));
-  });
-});
-
-describe("useCart open-bill pricing idempotency", () => {
-  // Regresi: `harga` yang tersimpan SUDAH termasuk adjustment. Memuat ulang
-  // Open Bill tidak boleh menambahkan adjustment lagi di setiap render.
-  const snapshot = buildSnapshot({
-    config: categoryTags,
-    tag: { key: "minuman", label: "Minuman" },
-    selection: { cupsize: "large" },
-  });
-
-  function priceAfterReloads(line, times) {
-    let current = line;
-    for (let n = 0; n < times; n++) {
-      // Meniru attachModifierSnapshot: kembalikan harga dasar, lalu terapkan sekali.
-      const adjustment = Number(current.modifierSnapshot?.totalAdjustment) || 0;
-      const factor = unitOptions(current).find((o) => String(o.key) === String(current.unit || ""))?.factor || 1;
-      const baseHarga = (Number(current.harga) || 0) - adjustment / factor;
-      current = { ...current, harga: Math.max(0, baseHarga + adjustment / factor) };
-    }
-    return current.harga;
-  }
-
-  it("stays at base + adjustment after repeated reloads", () => {
-    const line = { ...menu[0], qty: 1, harga: 18000, modifierSnapshot: snapshot };
-    expect(priceAfterReloads(line, 1)).toBe(18000);
-    expect(priceAfterReloads(line, 5)).toBe(18000);
-  });
-
-  it("does not drift for multi-unit lines", () => {
-    const line = {
-      ...menu[0], unit: "dus", units: [{ key: "dus", label: "Dus", factor: 24, harga: 360000 }],
-      qty: 24, harga: 16000, modifierSnapshot: { ...snapshot, totalAdjustment: 24000 },
-    };
-    // 360.000 + 24.000 ekstra per dus, dibagi 24 → 16.000 per satuan dasar.
-    expect(priceAfterReloads(line, 3)).toBe(16000);
   });
 });

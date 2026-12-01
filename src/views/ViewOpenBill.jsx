@@ -4,6 +4,7 @@ import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, BG, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
 import BillDetailModal from "../components/BillDetailModal.jsx";
+import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // ViewOpenBill — daftar tagihan terbuka dengan UX modern
 function ViewOpenBill({
@@ -119,8 +120,9 @@ function ViewOpenBill({
         ) : (
           <div style={{ display: "grid", gap: SPACING.md }}>
             {openBills.map((bill, index) => {
-              const sub = bill.items?.reduce((s, i) => s + (i.harga || 0) * (i.qty || 0), 0) || 0;
-              const { pajak: p, service: s, total: tot } = calcPrice(sub, { ...pricingConfig, items: bill.items || [], manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
+              const billItems = (bill.items || []).map(priceOpenBillItem);
+              const sub = billItems.reduce((sum, item) => sum + (item.harga || 0) * (item.qty || 0), 0);
+              const { pajak: p, service: s, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
               const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
 
               return (

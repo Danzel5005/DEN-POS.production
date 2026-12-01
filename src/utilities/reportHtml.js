@@ -20,6 +20,10 @@ function rupiah(n) {
   return "Rp " + Number(n || 0).toLocaleString("id-ID");
 }
 
+function rupiahRoundedDown(n) {
+  return rupiah(Math.floor(Number(n) || 0));
+}
+
 function buildReportHTML(opts = {}) {
   const {
     shiftLabel = "",
@@ -78,8 +82,8 @@ function buildReportHTML(opts = {}) {
     <div class="section totals">
       <div class="kv"><span class="k">Total transaksi</span><span class="v">${escapeHtml(Number(summary.trxCount || 0))}</span></div>
       <div class="kv"><span class="k">Total Pax</span><span class="v">${escapeHtml(Number(summary.pax || 0))}</span></div>
-      <div class="kv"><span class="k">Rata-Rata/Pax</span><span class="v">${escapeHtml(rupiah(summary.avgPerPax))}</span></div>
-      <div class="kv"><span class="k">Rata-Rata/Transaksi</span><span class="v">${escapeHtml(rupiah(summary.avgPerTrx))}</span></div>
+      <div class="kv"><span class="k">Rata-Rata/Pax</span><span class="v">${escapeHtml(rupiahRoundedDown(summary.avgPerPax))}</span></div>
+      <div class="kv"><span class="k">Rata-Rata/Transaksi</span><span class="v">${escapeHtml(rupiahRoundedDown(summary.avgPerTrx))}</span></div>
     </div>
     <div class="section">
       <div class="footer-note">Hari cetak : ${escapeHtml(printedDay)}<br/>Tanggal cetak : ${escapeHtml(printedDate)}<br/>Kasir mencetak : ${escapeHtml(cashier)}</div>

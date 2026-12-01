@@ -7,6 +7,14 @@ const { getCategoryLabel } = require("./category-label.cjs");
 // require()d from this CJS main process. Loaded on first print; a failure throws
 // into the handler's catch instead of silently printing receipts without modifiers.
 let formatSnapshotLine = null;
+let receiptBasePrice = null;
+
+function createCashDrawerCommand(pin = 0, command = "escp") {
+  if (pin !== 0 && pin !== 1) throw new RangeError("Pin cash drawer harus 0 atau 1");
+  if (command === "escp") return Buffer.from([0x1b, 0x70, pin, 0x13, 0xfa]);
+  if (command === "dle") return Buffer.from([0x10, 0x14, 0x01, pin, 0x03]);
+  throw new RangeError("Mode perintah cash drawer tidak valid");
+}
 
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
@@ -88,6 +96,7 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
 
   const charsPerLineForWidth = (width) => width <= 58 ? 32 : width >= 80 ? 42 : Math.round(32 + ((width - 58) / 22) * 10);
   const fmtRp = (number) => `Rp ${Number(number || 0).toLocaleString("id-ID")}`;
+  const fmtAverageRp = (number) => fmtRp(Math.floor(Number(number) || 0));
   const cashPaymentNote = (paid, total) => {
     const difference = Number(paid || 0) - Number(total || 0);
     if (difference > 0) return `Kembalian Rp. ${Math.abs(difference).toLocaleString("id-ID")}`;
@@ -169,8 +178,8 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     printer.drawLine();
     kvReportLine("Total transaksi", String(Number(summary?.trxCount || 0)));
     kvReportLine("Total Pax", String(Number(summary?.pax || 0)));
-    kvReportLine("Rata-Rata/Pax", fmtRp(summary?.avgPerPax));
-    kvReportLine("Rata-Rata/Transaksi", fmtRp(summary?.avgPerTrx));
+    kvReportLine("Rata-Rata/Pax", fmtAverageRp(summary?.avgPerPax));
+    kvReportLine("Rata-Rata/Transaksi", fmtAverageRp(summary?.avgPerTrx));
     printer.drawLine();
     printer.alignCenter();
     printWrapped(`Hari cetak : ${printedDay}`);
@@ -198,7 +207,7 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
       const unitTag = item.unitLabel ? ` ${item.unitLabel}` : "";
       kvLine(printer, `${item.qty}x ${getCategoryLabel(item.kategori, cats)} ${item.nama}${unitTag}`, fmtRp(item.harga * item.qty));
-      printer.println(`   ${fmtRp(item.harga)}`);
+      printer.println(`   ${fmtRp(receiptBasePrice(item))}`);
       // Modifier hanya dicetak untuk transaksi yang punya snapshot. Transaksi
       // lama (tanpa snapshot) tetap menghasilkan struk identik seperti dulu —
       // jalur ESC/POS memang belum pernah mencetak additionals.
@@ -272,12 +281,47 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
-      if (!formatSnapshotLine) ({ formatSnapshotLine } = await import("./modifier-format.js"));
+      if (!formatSnapshotLine) ({ formatSnapshotLine, receiptBasePrice } = await import("./modifier-format.js"));
       buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals);
       await printer.execute();
       console.log("[ESC/POS] Print successful to:", selectedName);
       return { ok: true };
     } catch (err) { const message = err?.message || String(err); console.error("[ESC/POS] Print failed for:", selectedName, message); const looksHardware = /not found|not connected|timeout|offline|printer|device/i.test(message); return { ok: false, error: looksHardware ? `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` : message }; }
+  });
+
+  ipcMain.handle("open-cash-drawer", async (_e, request) => {
+    if (!request || typeof request !== "object" || Array.isArray(request)) {
+      return { ok: false, error: "Konfigurasi perintah buka laci tidak valid" };
+    }
+    const { printerName, pin = 0, command = "escp" } = request;
+    if (printerName !== undefined && printerName !== null && typeof printerName !== "string") {
+      return { ok: false, error: "Nama printer tidak valid" };
+    }
+    const selectedName = typeof printerName === "string" && printerName.trim() ? printerName.trim() : "auto";
+    try {
+      if (/pdf/i.test(selectedName)) return { ok: false, error: "Printer PDF tidak mendukung buka cash drawer." };
+      const raw = createCashDrawerCommand(pin, command);
+      const printer = new ThermalPrinter({
+        type: PrinterTypes.EPSON,
+        interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`,
+        ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}),
+        options: { timeout: 5000 },
+      });
+      const notFound = () => ({ ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` });
+      try {
+        if (!await printer.isPrinterConnected()) return notFound();
+      } catch (err) {
+        const message = err?.message || String(err);
+        if (err === false || /not found|not connected|offline|printer|device/i.test(message)) return notFound();
+        throw err;
+      }
+      await printer.raw(raw);
+      return { ok: true };
+    } catch (err) {
+      const message = err?.message || String(err);
+      console.error("[Cash drawer] Open failed for:", selectedName, message);
+      return { ok: false, error: message };
+    }
   });
 
   ipcMain.handle("print-report-escpos", async (_e, { summary, shiftLabel, printedDay, printedDate, cashier, printerName, paperWidthMm }) => {
@@ -300,4 +344,4 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
   });
 }
 
-module.exports = { createPrintingService };
+module.exports = { createPrintingService, createCashDrawerCommand };

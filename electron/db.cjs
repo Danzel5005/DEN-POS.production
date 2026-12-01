@@ -55,6 +55,13 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           status TEXT NOT NULL,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS activity_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ts TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          action TEXT NOT NULL,
+          detail TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_trx_created ON transactions(created_at);
         CREATE INDEX IF NOT EXISTS idx_shifts_created ON shifts(created_at);
         CREATE INDEX IF NOT EXISTS idx_trx_created_date ON transactions(date(created_at));
@@ -62,6 +69,7 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
         CREATE INDEX IF NOT EXISTS idx_products_kategori ON products(kategori);
         CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_trx_deleted_at ON trx_deleted(deleted_at);
+        CREATE INDEX IF NOT EXISTS idx_activity_log_ts ON activity_log(ts DESC, id DESC);
       `);
       console.log("[Main] Tables created");
       // Migrasi ringan untuk DB lama (file sudah ada sebelum kolom ditambahkan).
@@ -402,6 +410,38 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
   }
 
   function registerHandlers() {
+    ipcMain.handle("activity-log-append", (_e, entry) => {
+      if (!db) return { ok: false, error: "Database tidak tersedia" };
+      const actions = new Set(["sales_report_export", "cash_drawer_manual_open"]);
+      if (!entry || !actions.has(entry.action)) return { ok: false, error: "Aksi log aktivitas tidak valid" };
+      const actor = typeof entry.actor === "string" ? entry.actor.trim() : "";
+      if (!actor || actor.length > 100) return { ok: false, error: "Aktor log aktivitas tidak valid" };
+      try {
+        const detail = entry.detail && typeof entry.detail === "object" && !Array.isArray(entry.detail) ? entry.detail : {};
+        const serialized = JSON.stringify(detail);
+        if (serialized.length > 16000) return { ok: false, error: "Detail log aktivitas terlalu besar" };
+        const result = db.prepare("INSERT INTO activity_log (ts, actor, action, detail) VALUES (?, ?, ?, ?)")
+          .run(new Date().toISOString(), actor, entry.action, serialized);
+        return { ok: true, id: Number(result.lastInsertRowid) };
+      } catch (err) {
+        console.error("[activity-log-append] Error:", err.message);
+        return { ok: false, error: err.message };
+      }
+    });
+    ipcMain.handle("activity-log-list", (_e, requestedLimit) => {
+      if (!db) return { ok: false, error: "Database tidak tersedia", entries: [] };
+      try {
+        const limit = Number.isFinite(Number(requestedLimit))
+          ? Math.max(1, Math.min(200, Math.floor(Number(requestedLimit))))
+          : 200;
+        const entries = db.prepare("SELECT id, ts, actor, action, detail FROM activity_log ORDER BY ts DESC, id DESC LIMIT ?").all(limit)
+          .map((row) => ({ ...row, detail: JSON.parse(row.detail) }));
+        return { ok: true, entries };
+      } catch (err) {
+        console.error("[activity-log-list] Error:", err.message);
+        return { ok: false, error: err.message, entries: [] };
+      }
+    });
     // ── Menu IPC (Langkah 2). Menu kini di tabel `products`; menu.json tetap
     // ditulis sebagai cermin supaya backup lama & fallback browser tetap jalan.
     ipcMain.handle("menu-load", () => {
@@ -1048,6 +1088,28 @@ ipcMain.handle("trx-restore", (_e, list) => {
     try { return db.prepare("SELECT id, data FROM shifts ORDER BY created_at DESC").all().map((row) => JSON.parse(row.data)); }
     catch (err) { console.error("[loadShifts] Error:", err.message); return null; }
   }
+  function loadActivityLog() {
+    if (!db) return null;
+    try {
+      return db.prepare("SELECT id, ts, actor, action, detail FROM activity_log ORDER BY ts ASC, id ASC").all()
+        .map((row) => ({ ...row, detail: JSON.parse(row.detail) }));
+    } catch (err) { console.error("[loadActivityLog] Error:", err.message); return null; }
+  }
+  function restoreActivityLog(entries) {
+    if (!db) throw new Error("Database tidak tersedia");
+    if (!Array.isArray(entries)) throw new Error("Data log aktivitas backup tidak valid");
+    const actions = new Set(["sales_report_export", "cash_drawer_manual_open"]);
+    const rows = entries.map((entry) => {
+      if (!entry || typeof entry.ts !== "string" || typeof entry.actor !== "string" ||
+          !actions.has(entry.action)) throw new Error("Data log aktivitas backup tidak valid");
+      const detail = typeof entry.detail === "string" ? JSON.parse(entry.detail) : entry.detail;
+      if (!detail || typeof detail !== "object" || Array.isArray(detail)) throw new Error("Detail log aktivitas backup tidak valid");
+      return [entry.ts, entry.actor, entry.action, JSON.stringify(detail)];
+    });
+    const insert = db.prepare("INSERT INTO activity_log (ts, actor, action, detail) VALUES (?, ?, ?, ?)");
+    db.transaction((items) => { for (const row of items) insert.run(...row); })(rows);
+    return rows.length;
+  }
 
   // ── Sync helpers (dipakai auto-sync di main process) ──────────────────────
   function countUnsyncedTransactions() {
@@ -1078,7 +1140,7 @@ ipcMain.handle("trx-restore", (_e, list) => {
     } catch (err) { console.error("[markTransactionsSynced] Error:", err.message); return { ok: false, error: err.message, updated: 0 }; }
   }
 
-  return { initDB, migrateJSONToSQLite, migrateMenuToProducts, closeDB, registerHandlers, applyStockDelta, applyRemoteMenuRestock, claimIngredientRestock, completeIngredientRestock, loadMenuList, replaceMenuList, restoreStockFromTrx, loadTrx, loadShifts, countUnsyncedTransactions, listUnsyncedTransactions, markTransactionsSynced };
+  return { initDB, migrateJSONToSQLite, migrateMenuToProducts, closeDB, registerHandlers, applyStockDelta, applyRemoteMenuRestock, claimIngredientRestock, completeIngredientRestock, loadMenuList, replaceMenuList, restoreStockFromTrx, loadTrx, loadShifts, loadActivityLog, restoreActivityLog, countUnsyncedTransactions, listUnsyncedTransactions, markTransactionsSynced };
 }
 
 module.exports = { createDatabaseService };

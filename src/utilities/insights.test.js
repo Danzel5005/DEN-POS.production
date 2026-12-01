@@ -59,6 +59,20 @@ describe("insights.averageOrder", () => {
     expect(average).toBe(20000);
   });
 
+  describe("insights modifier pricing", () => {
+    it("uses the saved effective item and transaction totals", () => {
+      const summary = buildOmsetSummary([
+        trx({
+          subtotal: 18000,
+          total: 18000,
+          items: [{ nama: "Americano", qty: 1, harga: 18000 }],
+        }),
+      ]);
+      expect(summary.total).toBe(18000);
+      expect(summary.netSubtotal).toBe(18000);
+    });
+  });
+
   it("ignores voided and returns zeroes when empty", () => {
     expect(averageOrder([trx({ status: "voided" })])).toEqual({ count: 0, revenue: 0, average: 0 });
     expect(averageOrder([])).toEqual({ count: 0, revenue: 0, average: 0 });

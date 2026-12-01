@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { normalizeGroups, FALLBACK_TAG_KEY } from "../../utilities/categoryTags.js";
+import { BahanSearchSelect } from "../advanced/BahanSearch.jsx";
 
 const btn = (bg, color) => ({ background:bg, color, border:"none", borderRadius:RADIUS.sm, padding:"4px 9px", cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600 });
 const ghost = { background:"none", border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"4px 9px", cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600, color:"#666" };
@@ -18,10 +19,11 @@ const parsePrice = (raw) => {
 // ModifierEditor — editor grup/pilihan/sub-opsi per tag. Semua perubahan
 // disimpan lewat settingsH.setTagModifiers (settings.categoryTags), jadi
 // tidak ada state duplikat di komponen lain.
-export default function ModifierEditor({ settingsH }) {
+export default function ModifierEditor({ settingsH, advancedData }) {
   const registry = (settingsH?.settings?.categoryTags?.registry || []).filter((t) => t.key !== FALLBACK_TAG_KEY);
   const [selectedTag, setActiveTag] = useState(registry[0]?.key || "");
   const [saving, setSaving] = useState(false);
+  const [expandedEffects, setExpandedEffects] = useState({});
   // Keep spaces in the input draft; normalization runs only when editing ends.
   const [labelDrafts, setLabelDrafts] = useState({});
   // Tag aktif bisa ikut terhapus; jatuh ke tag pertama yang tersisa.
@@ -29,6 +31,7 @@ export default function ModifierEditor({ settingsH }) {
 
   const allModifiers = settingsH?.settings?.categoryTags?.modifiers || {};
   const groups = normalizeGroups(allModifiers[activeTag] || []);
+  const bahanBaku = Array.isArray(advancedData?.bahanBaku) ? advancedData.bahanBaku : [];
 
   const labelDraftKey = (...parts) => `${activeTag}:${parts.join(":")}`;
   const draftLabel = (key, savedLabel) => Object.prototype.hasOwnProperty.call(labelDrafts, key) ? labelDrafts[key] : savedLabel;
@@ -114,7 +117,7 @@ export default function ModifierEditor({ settingsH }) {
     const next = groups.map((g, i) => i === groupIndex
       ? { ...g, options:g.options.map((o, oi) => (oi === optionIndex ? { ...o, ...patch } : o)) }
       : g);
-    commit(next);
+    commit(next).catch((error) => settingsH.toast_(`Gagal menyimpan modifier: ${error.message || "kesalahan tidak diketahui"}`, "err"));
   };
 
   const addSub = (groupIndex, optionIndex) => {
@@ -132,7 +135,7 @@ export default function ModifierEditor({ settingsH }) {
         ? { ...o, subOptions:o.subOptions.map((s, si) => (si === subIndex ? { ...s, ...patch } : s)) }
         : o) }
       : g);
-    commit(next);
+    commit(next).catch((error) => settingsH.toast_(`Gagal menyimpan modifier: ${error.message || "kesalahan tidak diketahui"}`, "err"));
   };
 
   const removeSub = (groupIndex, optionIndex, subIndex) => {
@@ -142,6 +145,104 @@ export default function ModifierEditor({ settingsH }) {
         : o) }
       : g);
     commit(next);
+  };
+
+  const renderRecipeEffects = (effects, onChange, editorKey) => {
+    const list = Array.isArray(effects) ? effects : [];
+    const expanded = expandedEffects[editorKey] === true;
+    const patchEffect = (index, patch) => onChange(list.map((effect, effectIndex) =>
+      effectIndex === index ? { ...effect, ...patch } : effect));
+    const addEffect = () => onChange([
+      ...list,
+      { bahanId: bahanBaku[0]?.id || "", mode: "exclude", qty: 0 },
+    ]);
+
+    return (
+      <div style={{ marginTop:8, paddingTop:8, borderTop:`1px solid ${BD}` }}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpandedEffects((current) => ({ ...current, [editorKey]: !expanded }))}
+          style={{ ...ghost, width:"100%", display:"flex", justifyContent:"space-between", alignItems:"center", minHeight:36 }}
+        >
+          <span>Efek resep</span>
+          <span style={{ display:"flex", alignItems:"center", gap:6 }}>
+            <span style={{ minWidth:20, borderRadius:RADIUS.full, padding:"2px 6px", background:list.length ? COLOR_PALETTE.infoLight : LT, color:list.length ? COLOR_PALETTE.info : "#666" }}>
+              {list.length}
+            </span>
+            <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+          </span>
+        </button>
+        {expanded && (
+          <div style={{ display:"grid", gap:8, marginTop:8 }}>
+            {!bahanBaku.length && <div style={{ fontSize:TYPOGRAPHY.small.fontSize, color:"#888" }}>
+              Belum ada bahan baku. Tambahkan bahan baku terlebih dahulu.
+            </div>}
+            {list.map((effect, index) => {
+              const selectedBahan = bahanBaku.find((bahan) => String(bahan.id) === String(effect.bahanId));
+              const setMode = (mode) => patchEffect(index, {
+                mode,
+                qty:mode === "exclude" ? 0 : effect.mode === "exclude" ? 1 : (effect.qty ?? 1),
+              });
+              return (
+                <div key={`${effect.bahanId}:${index}`} style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:8, display:"grid", gap:6 }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                    <div style={{ flex:1, minWidth:0 }}>
+                      {effect.bahanId && !selectedBahan && <div style={{ fontSize:TYPOGRAPHY.caption.fontSize, color:COLOR_PALETTE.warning }}>
+                        Bahan tidak ditemukan ({effect.bahanId})
+                      </div>}
+                      <BahanSearchSelect
+                        value={effect.bahanId}
+                        bahanList={bahanBaku}
+                        onChange={(bahanId) => patchEffect(index, { bahanId })}
+                      />
+                    </div>
+                    <button type="button" onClick={() => onChange(list.filter((_, effectIndex) => effectIndex !== index))}
+                      aria-label="Hapus efek resep" style={{ ...btn(COLOR_PALETTE.dangerLight, COLOR_PALETTE.danger), minHeight:36 }}>✕</button>
+                  </div>
+                  <div role="group" aria-label="Mode efek resep" style={{ display:"flex", border:`1px solid ${BD}`, borderRadius:RADIUS.sm, overflow:"hidden" }}>
+                    {[
+                      ["exclude","Tidak dipotong"],
+                      ["add","Tambah"],
+                      ["multiply","Kali"],
+                    ].map(([mode,label]) => (
+                      <button key={mode} type="button" aria-pressed={effect.mode === mode}
+                        onClick={() => setMode(mode)}
+                        style={{
+                          flex:1, minHeight:36, padding:"4px 6px", border:0, cursor:"pointer",
+                          fontFamily:"inherit", fontSize:TYPOGRAPHY.caption.fontSize,
+                          background:effect.mode === mode ? G : W, color:effect.mode === mode ? W : "#555",
+                          fontWeight:effect.mode === mode ? 700 : 500,
+                        }}>{label}</button>
+                    ))}
+                  </div>
+                  {effect.mode !== "exclude" && (
+                    <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:TYPOGRAPHY.caption.fontSize, color:"#555" }}>
+                      <span>{effect.mode === "multiply" ? "Faktor" : "Tambahan / porsi"}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={effect.qty ?? ""}
+                        onChange={(event) => patchEffect(index, { qty:event.target.value === "" ? "" : Number(event.target.value) })}
+                        style={{ ...inp, width:100, textAlign:"right" }}
+                      />
+                      <span>{effect.mode === "multiply" ? "×" : selectedBahan?.satuan || "satuan"}</span>
+                    </label>
+                  )}
+                  {effect.mode === "exclude" && <div style={{ fontSize:TYPOGRAPHY.caption.fontSize, color:"#666" }}>
+                    Bahan resep ini tidak dipotong untuk pilihan tersebut.
+                  </div>}
+                </div>
+              );
+            })}
+            <button type="button" onClick={addEffect} disabled={!bahanBaku.length} style={{ ...ghost, minHeight:36, justifySelf:"start" }}>
+              + Efek resep
+            </button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   if (!registry.length) {
@@ -199,23 +300,28 @@ export default function ModifierEditor({ settingsH }) {
                 <button onClick={() => removeOption(gi, oi)} style={btn(COLOR_PALETTE.dangerLight, COLOR_PALETTE.danger)}>✕</button>
               </div>
 
+              {renderRecipeEffects(option.recipeEffects, (recipeEffects) => patchOption(gi, oi, { recipeEffects }), labelDraftKey("option-effects", group.key, option.key))}
+
               {option.subOptions.map((sub, si) => (
-                <div key={sub.key} style={{ ...row, gap:6, marginTop:6, paddingLeft:14 }}>
-                  <input
-                    value={draftLabel(labelDraftKey("sub", group.key, option.key, sub.key), sub.label)}
-                    onChange={(e) => updateLabelDraft(labelDraftKey("sub", group.key, option.key, sub.key), e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                    onBlur={(e) => commitLabel(labelDraftKey("sub", group.key, option.key, sub.key), e.currentTarget.value, (current, label) => current.map((g, i) => i === gi ? { ...g, options:g.options.map((o, j) => j === oi ? { ...o, subOptions:o.subOptions.map((s, k) => k === si ? { ...s, label } : s) } : o) } : g))}
-                    style={{ ...inp, flex:1, minWidth:0 }}
-                  />
-                  <input
-                    value={sub.price ? String(sub.price) : ""}
-                    onChange={(e) => patchSub(gi, oi, si, { price:parsePrice(e.target.value) })}
-                    placeholder="0"
-                    style={{ ...inp, width:90, textAlign:"right" }}
-                    title="+2000 / -1000 / kosong = 0"
-                  />
-                  <button onClick={() => removeSub(gi, oi, si)} style={btn(COLOR_PALETTE.dangerLight, COLOR_PALETTE.danger)}>✕</button>
+                <div key={sub.key} style={{ marginTop:6, paddingLeft:14 }}>
+                  <div style={{ ...row, gap:6 }}>
+                    <input
+                      value={draftLabel(labelDraftKey("sub", group.key, option.key, sub.key), sub.label)}
+                      onChange={(e) => updateLabelDraft(labelDraftKey("sub", group.key, option.key, sub.key), e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                      onBlur={(e) => commitLabel(labelDraftKey("sub", group.key, option.key, sub.key), e.currentTarget.value, (current, label) => current.map((g, i) => i === gi ? { ...g, options:g.options.map((o, j) => j === oi ? { ...o, subOptions:o.subOptions.map((s, k) => k === si ? { ...s, label } : s) } : o) } : g))}
+                      style={{ ...inp, flex:1, minWidth:0 }}
+                    />
+                    <input
+                      value={sub.price ? String(sub.price) : ""}
+                      onChange={(e) => patchSub(gi, oi, si, { price:parsePrice(e.target.value) })}
+                      placeholder="0"
+                      style={{ ...inp, width:90, textAlign:"right" }}
+                      title="+2000 / -1000 / kosong = 0"
+                    />
+                    <button onClick={() => removeSub(gi, oi, si)} style={btn(COLOR_PALETTE.dangerLight, COLOR_PALETTE.danger)}>✕</button>
+                  </div>
+                  {renderRecipeEffects(sub.recipeEffects, (recipeEffects) => patchSub(gi, oi, si, { recipeEffects }), labelDraftKey("sub-effects", group.key, option.key, sub.key))}
                 </div>
               ))}
               <button onClick={() => addSub(gi, oi)} style={{ ...ghost, marginTop:6, marginLeft:14 }}>+ Sub-opsi</button>

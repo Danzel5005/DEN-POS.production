@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
+import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js";
@@ -11,6 +11,8 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
+import { hasRecipeEffects, recipeEffectsFromSnapshot } from "../utilities/resepHpp.js";
+import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_ }) {
   const [rows, setRows] = useState([]);
@@ -52,7 +54,6 @@ function ViewLaporan({
   doCSV, at, loadAllForReport,            // historyH
   paymentMethods,                         // settingsH
   expenseCategories = [],
-  openingCash = 0,
   totalExpenses = 0,
   onOpenExpenseModal,
   onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
@@ -63,6 +64,8 @@ function ViewLaporan({
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
   const [shiftTrx, setShiftTrx] = useState([]);
   const [isReportLoading, setIsReportLoading] = useState(true);
+  const [pettyCashFrom, setPettyCashFrom] = useState("");
+  const [pettyCashTo, setPettyCashTo] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -104,11 +107,22 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       : activeShift
         ? [activeShift]
         : [];
-  const reportOpeningCash = selectedShiftList.reduce((sum, shift) => sum + Number(shift?.openingCash || 0), 0) || Number(openingCash || 0);
   const reportTotalExpenses = selectedShiftList.reduce((sum, shift) => sum + Number((shift?.expenses || []).reduce((inner, item) => inner + Number(item.jumlah || 0), 0)), 0) || Number(totalExpenses || 0);
   const netProfit = laba - reportTotalExpenses;
-  // Saldo kas shift mencakup kas awal, pendapatan, dan pengeluaran shift.
-  const cashBalance = reportOpeningCash + rev - reportTotalExpenses;
+  const chronologicalShifts = [...selectedShiftList].sort(comparePettyCashShifts);
+  const pettyCashReportShifts = chronologicalShifts.filter((shift) => {
+    const dateKey = getShiftDateKey(shift);
+    return (!pettyCashFrom || (dateKey && dateKey >= pettyCashFrom))
+      && (!pettyCashTo || (dateKey && dateKey <= pettyCashTo));
+  });
+  const cashSummaryShift = activeShift || (
+    selectedShiftId === "all"
+      ? chronologicalShifts[chronologicalShifts.length - 1]
+      : selShift
+  );
+  const pettyCashSummary = getPettyCashSummary(cashSummaryShift);
+  const cashBalance = pettyCashSummary.remaining;
+  const invalidPettyCashRange = !!pettyCashFrom && !!pettyCashTo && pettyCashFrom > pettyCashTo;
   const advFeatures = advancedFeatures || {};
   const advOn = (key) => (advFeatures.enabled === true) && (advFeatures[key] === true);
   const showPdfReport = advOn("pdfReport");
@@ -122,9 +136,11 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         (t.items||[]).forEach(it=>{
           const manual=Number(it.modal||0);
           if(manual>0)return;
-          const h=advancedData.hppFor(it.id);
-          if(h==null){resepMissingCount.n++;return;}
-          s+=Number(h||0)*Number(it.qty||0);
+          const entry = hasRecipeEffects(it.modifierSnapshot) && advancedData.hppForItem
+            ? advancedData.hppForItem(it)
+            : { hpp: advancedData.hppFor(it.id) };
+          if(entry.hpp==null || (hasRecipeEffects(it.modifierSnapshot) && entry.missing?.length)){resepMissingCount.n++;return;}
+          s+=Number(entry.hpp||0)*Number(it.qty||0);
         });
         return s;
       },0)
@@ -137,6 +153,12 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       const nama = menu.find(m => String(m.id) === String(menuId))?.nama || `Menu ${menuId}`;
       (lines || []).forEach(l => { (used[l.bahanId] ||= []).push(nama); });
     });
+    shiftTrx.forEach((trx) => (trx.items || []).forEach((item) => {
+      const nama = String(item.nama || `Menu ${item.id}`);
+      recipeEffectsFromSnapshot(item.modifierSnapshot).forEach((effect) => {
+        (used[effect.bahanId] ||= []).push(nama);
+      });
+    }));
     return (advancedData?.bahanBaku || [])
       .filter(b => used[b.id])
       .map(b => ({ ...b, dipakai: [...new Set(used[b.id])] }));
@@ -320,12 +342,17 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
   const expenseEntries = selectedShiftList.flatMap((shift) => (shift?.expenses || []).map((item) => {
     const categoryKey = String(item?.kategori || item?.category || "lainnya");
+    const timestamp = getExpenseTimestamp(item);
+    const dateTimeLabel = timestamp
+      ? `${formatPettyCashDate(timestamp, shift)} ${timestamp.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+      : `${getShiftDateKey(shift) || "Tanggal shift tidak tercatat"} · waktu pengeluaran lama tidak tercatat`;
     return {
       ...item,
       categoryKey,
       categoryLabel: getExpenseCategoryLabel(categoryKey),
       shiftLabel: shift?.shiftNum ? `Shift ${shift.shiftNum}` : "Shift aktif",
       operator: shift?.operator || "-",
+      dateTimeLabel,
     };
   }));
 
@@ -343,6 +370,25 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     return acc;
   }, []).filter((item) => item.total > 0);
 
+  const exportSalesReport = async () => {
+    const baseName = `Rangkuman_Per_Menu_${selectedShiftId === "all" ? "Semua" : `Shift${selShift?.shiftNum || ""}`}`;
+    const now = new Date();
+    const dateSuffix = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
+    let logFailed = false;
+    try {
+      const logged = await api.appendActivityLog({
+        actor: currentUser?.username || currentUser?.name || "Kasir",
+        action: "sales_report_export",
+        detail: { selectedShiftId, filename: `${baseName}_${dateSuffix}.csv`, transactionCount: shiftTrx.length },
+      });
+      logFailed = !logged?.ok;
+    } catch {
+      logFailed = true;
+    }
+    await doCSV(baseName, csvPerMenu(shiftTrx, menu, at(), menuH?.cats || [], categoryTags, advancedData?.hppForItem));
+    if (logFailed) toast_?.("Log aktivitas gagal dicatat", "err");
+  };
+
   return (
     <div style={{flex:1,overflowY:"auto",padding:"16px 20px"}}>
       <div className="page-toolbar" style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,marginBottom:12}}>
@@ -351,10 +397,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <div style={{fontSize:11,color:MT}}>CSV diunduh terpisah per hari. Isi harga modal di Kelola Menu untuk laporan laba/rugi.</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",justifyContent:"flex-end"}}>
-          <button onClick={onOpenCashModal} style={{padding:"8px 12px",background:"#e8f5ee",color:G,border:`1px solid #a8d5b8`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
-            Total Kas Shift ini: {fmt(cashBalance)}
+          <button onClick={onOpenCashModal} disabled={!activeShift} style={{padding:"8px 12px",background:"#e8f5ee",color:G,border:`1px solid #a8d5b8`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
+            Sisa Petty Cash Shift {cashSummaryShift?.shiftNum || ""}: {fmt(cashBalance)}
           </button>
-          <button onClick={onOpenExpenseModal} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
+          <button onClick={onOpenExpenseModal} disabled={!activeShift} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
             Masukan Pengeluaran
           </button>        
         {showPdfReport && (
@@ -444,6 +490,35 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           );
         })}
       </div>
+
+      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:20}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
+          <div style={{fontSize:11,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
+          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:10,color:MT}}>
+            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={pettyCashFrom} onChange={(event) => setPettyCashFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={pettyCashTo} onChange={(event) => setPettyCashTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+          </div>
+        </div>
+        {invalidPettyCashRange ? (
+          <div role="alert" style={{fontSize:11,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
+        ) : pettyCashReportShifts.length ? (
+          <div style={{overflowX:"auto"}}>
+            <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:10}}>
+              <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
+              <tbody>{pettyCashReportShifts.map((shift) => {
+                const summary = getPettyCashSummary(shift);
+                return <tr key={shift.id}>
+                  <td style={{padding:"7px 6px"}}>{getShiftDateKey(shift) || "-"}</td>
+                  <td style={{padding:"7px 6px"}}>Shift {shift.shiftNum || "-"}</td>
+                  <td style={{padding:"7px 6px"}}>{fmt(summary.openingCash)}</td>
+                  <td style={{padding:"7px 6px"}}>{fmt(summary.totalExpenses)}</td>
+                  <td style={{padding:"7px 6px",fontWeight:700,color:summary.remaining < 0 ? "#b42318" : G}}>{fmt(summary.remaining)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        ) : <div style={{fontSize:10,color:MT}}>Belum ada data Petty Cash untuk shift atau rentang tanggal ini.</div>}
+      </section>
 
       {detailType && (
         <div style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:20}}>
@@ -622,7 +697,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             <div style={{display:"grid", gap:8, maxHeight:260, overflowY:"auto"}}>
               {(expenseEntries.filter((item) => (item.categoryKey || "lainnya") === selectedExpenseCategory.key) || []).map((entry, idx) => (
                 <div key={`${entry.id || idx}-${entry.createdAt || idx}`} style={{background:"#fff7f7", border:`1px solid #f3d0d0`, borderRadius:8, padding:"10px 12px"}}>
-                  <div style={{fontSize:9,color:MT,marginBottom:4}}>{entry.shiftLabel} · {entry.operator}</div>
+                  <div style={{fontSize:9,color:MT,marginBottom:4}}>{entry.shiftLabel} · {entry.operator} · {entry.dateTimeLabel}</div>
                   <div style={{fontSize:12,fontWeight:700,color:TX}}>{entry.deskripsi || "Catatan pengeluaran"}</div>
                   <div style={{fontSize:11,color:"#e84040", fontWeight:700, marginTop:4}}>{fmt(Number(entry.jumlah || 0))}</div>
                 </div>
@@ -676,16 +751,21 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       {/* CSV cards */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
         {[
+          {title:"Petty Cash Report",
+            desc:"Rincian modal awal, waktu dan keterangan pengeluaran, serta sisa Petty Cash per shift. Gunakan rentang tanggal di atas.",
+            btn:"Unduh Petty Cash Report CSV",
+            canExport:pettyCashReportShifts.length > 0 && !invalidPettyCashRange,
+            fn:()=>doCSV(`Petty_Cash_Report_${selectedShiftId==="all"?"Semua_Shift":`Shift${selShift?.shiftNum||""}`}_${pettyCashFrom||"Awal"}_${pettyCashTo||"Akhir"}`,
+              csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }))},
           {title:"Sales Rate",
             desc:"Top 10 terlaku, top 10 paling sedikit, dan semua menu yang belum terjual sama sekali.",
             btn:"Unduh CSV Sales Rate",
               fn:()=>doCSV(`Sales_Rate_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-                csvSalesRate(shiftTrx,menu,at()))},
+              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem))},
           {title:"Sales Report",
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
             btn:"Unduh CSV Per Item",
-            fn:()=>doCSV(`Rangkuman_Per_Menu_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvPerMenu(shiftTrx,menu,at(), menuH?.cats || [], categoryTags))},
+            fn:exportSalesReport},
           {title:"Laporan Stok",
             desc:"Daftar stok semua menu dengan kategori, harga, dan status ketersediaan.",
             btn:"Unduh CSV Stok",
@@ -695,7 +775,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
               fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvByDay(shiftTrx,TRX_HEADER,(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()))},
+              csvByDay(shiftTrx,TRX_HEADER,(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem), at()))},
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",
@@ -705,7 +785,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <div key={i} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
             <div style={{fontSize:12,fontWeight:700,marginBottom:5}}>{c.title}</div>
             <div style={{fontSize:11,color:MT,marginBottom:12,lineHeight:1.6}}>{c.desc}</div>
-            <button onClick={c.fn} disabled={!shiftTrx.length} style={{width:"100%",padding:"9px 0",background:shiftTrx.length?G:LT,color:shiftTrx.length?W:MT,border:"none",borderRadius:7,cursor:shiftTrx.length?"pointer":"not-allowed",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
+            <button onClick={c.fn} disabled={c.canExport === undefined ? !shiftTrx.length : !c.canExport} style={{width:"100%",padding:"9px 0",background:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?G:LT,color:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?W:MT,border:"none",borderRadius:7,cursor:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?"pointer":"not-allowed",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
               {c.btn}
             </button>
           </div>

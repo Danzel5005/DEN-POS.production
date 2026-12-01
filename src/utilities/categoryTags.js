@@ -136,10 +136,12 @@ function normalizeOptions(options) {
       while (used.has(key)) key = `${key}_${index + 1}`;
       used.add(key);
       const subOptions = normalizeSubOptions(option.subOptions);
+      const recipeEffects = normalizeRecipeEffects(option.recipeEffects);
       return {
         key,
         label: normalizeLabel(option.label) || key,
         price: Number.isFinite(Number(option.price)) ? Number(option.price) : 0,
+        ...(recipeEffects.length ? { recipeEffects } : {}),
         subOptions,
       };
     })
@@ -155,13 +157,29 @@ function normalizeSubOptions(subOptions) {
       let key = slug(sub.key) || slug(sub.label) || `s${index + 1}`;
       while (used.has(key)) key = `${key}_${index + 1}`;
       used.add(key);
+      const recipeEffects = normalizeRecipeEffects(sub.recipeEffects);
       return {
         key,
         label: normalizeLabel(sub.label) || key,
         price: Number.isFinite(Number(sub.price)) ? Number(sub.price) : 0,
+        ...(recipeEffects.length ? { recipeEffects } : {}),
       };
     })
     .filter((sub) => !!sub.label);
+}
+
+function normalizeRecipeEffects(effects) {
+  if (!Array.isArray(effects)) return [];
+  return effects.flatMap((effect) => {
+    if (!effect || typeof effect !== "object") return [];
+    const bahanId = String(effect.bahanId || "").trim();
+    const mode = effect.mode;
+    if (!bahanId || !["exclude", "add", "multiply"].includes(mode)) return [];
+    if (mode === "exclude") return [{ bahanId, mode, qty: 0 }];
+    const qty = Number(effect.qty);
+    if (!Number.isFinite(qty) || qty < 0) return [];
+    return [{ bahanId, mode, qty }];
+  });
 }
 
 // ── Registry CRUD ────────────────────────────────────────────────────────
@@ -261,6 +279,30 @@ function canonicalSelection(selection) {
   }).join("|");
 }
 
+function toggleModifierOption(selection, groupKey, optionKey) {
+  const next = { ...(selection && typeof selection === "object" ? selection : {}) };
+  if (next[groupKey] === optionKey) {
+    delete next[groupKey];
+    delete next[`${groupKey}.sub`];
+  } else {
+    next[groupKey] = optionKey;
+    delete next[`${groupKey}.sub`];
+  }
+  return next;
+}
+
+function toggleModifierSubOption(selection, groupKey, subKey) {
+  const next = { ...(selection && typeof selection === "object" ? selection : {}) };
+  const key = `${groupKey}.sub`;
+  const current = Array.isArray(next[key]) ? next[key] : [];
+  const updated = current.includes(subKey)
+    ? current.filter((entry) => entry !== subKey)
+    : [...current, subKey];
+  if (updated.length) next[key] = updated;
+  else delete next[key];
+  return next;
+}
+
 // buildSnapshot — beku-kan label & harga saat transaksi dibayar. Semua angka
 // diambil per SATU UNIT PENJUALAN (bukan per satuan dasar), sesuai spec.
 function buildSnapshot({ config, tag, selection }) {
@@ -281,7 +323,12 @@ function buildSnapshot({ config, tag, selection }) {
     const subKeys = Array.isArray(chosen[`${group.key}.sub`]) ? chosen[`${group.key}.sub`] : [chosen[`${group.key}.sub`]].filter(Boolean);
     const subOptions = option.subOptions
       .filter((sub) => subKeys.includes(sub.key))
-      .map((sub) => ({ key: sub.key, label: sub.label, price: sub.price }));
+      .map((sub) => ({
+        key: sub.key,
+        label: sub.label,
+        price: sub.price,
+        ...(sub.recipeEffects?.length ? { recipeEffects: sub.recipeEffects.map((effect) => ({ ...effect })) } : {}),
+      }));
 
     const groupAdjustment = Number(option.price || 0) + subOptions.reduce((sum, sub) => sum + Number(sub.price || 0), 0);
     totalAdjustment += groupAdjustment;
@@ -292,6 +339,7 @@ function buildSnapshot({ config, tag, selection }) {
       optionKey: option.key,
       optionLabel: option.label,
       optionPrice: Number(option.price || 0),
+      ...(option.recipeEffects?.length ? { optionRecipeEffects: option.recipeEffects.map((effect) => ({ ...effect })) } : {}),
       subOptions,
     });
   });
@@ -328,6 +376,8 @@ export {
   modifierGroupsForTag,
   visibleModifierGroups,
   canonicalSelection,
+  toggleModifierOption,
+  toggleModifierSubOption,
   buildSnapshot,
   applyModifierAdjustment,
   slug,

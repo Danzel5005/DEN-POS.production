@@ -10,10 +10,10 @@
 // Kept dependency-free on purpose: no React, no window, no fs.
 
 // Canonical store keys. Order mirrors the order data is written in main.
-const BACKUP_KEYS = ["menu", "categories", "settings", "users", "customers", "qris", "bills", "shifts", "transactions", "logo", "resep", "bahanBaku", "supplier", "loyaltyTiers"];
+const BACKUP_KEYS = ["menu", "categories", "settings", "users", "customers", "qris", "bills", "shifts", "transactions", "logo", "resep", "bahanBaku", "supplier", "loyaltyTiers", "activityLog"];
 
 // Keys that are stored as arrays — anything else is treated as an object/blob.
-const ARRAY_KEYS = ["menu", "categories", "users", "customers", "bills", "shifts", "transactions", "bahanBaku", "supplier", "loyaltyTiers"];
+const ARRAY_KEYS = ["menu", "categories", "users", "customers", "bills", "shifts", "transactions", "bahanBaku", "supplier", "loyaltyTiers", "activityLog"];
 
 const BACKUP_FORMAT = "kasir-warung-backup";
 const BACKUP_VERSION = 1;
@@ -107,6 +107,7 @@ function backupSummary(result) {
     bahanBaku: "bahan baku",
     supplier: "supplier",
     loyaltyTiers: "tier loyalty",
+    activityLog: "log aktivitas",
   };
   const parts = BACKUP_KEYS
     .filter((k) => Number(result.counts[k]) > 0)

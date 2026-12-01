@@ -108,6 +108,20 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       expect(values[headers.indexOf("Total Trx")]).toBe(String(trx.total));
     });
 
+    it("uses modifier-adjusted recipe HPP in report CSVs", () => {
+      const item = {
+        id: "coffee", nama: "Kopi Black", kategori: "Minuman", qty: 1, harga: 18000,
+        modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "shot", mode: "add", qty: 1 }], subOptions: [] }] },
+      };
+      const trx = { ...sampleTrx1, items: [item] };
+      const hppForItem = () => ({ hpp: 2500 });
+      const values = trxRow(trx, timeDownload, [], [], hppForItem)[0].split(",");
+      const headers = TRX_HEADER.split(",");
+      expect(values[headers.indexOf("Modal")]).toBe("2500");
+      expect(csvSalesRate([trx], mockMenuList, timeDownload, hppForItem)).toContain(",2500,");
+      expect(csvPerMenu([trx], mockMenuList, timeDownload, [], null, hppForItem)).toContain(",2500,");
+    });
+
     it("should handle trxRow with missing modal, pax, bayar, or kembalian gracefully", () => {
       const minimalTrx = {
         id: "TRX-MIN",
@@ -194,10 +208,21 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         openingCash: 150000,
         totalExpenses: 25000,
       });
-      expect(csv).toContain("Kas Awal");
+      expect(csv).toContain("Petty Cash Awal");
       expect(csv).toContain("Total Pengeluaran");
       expect(csv).toContain("150000");
       expect(csv).toContain("25000");
+    });
+
+    it("does not add sales revenue to the Petty Cash ending balance", () => {
+      const csv = csvLaporan([sampleTrx1], timeDownload, {
+        openingCash: 1000,
+        totalExpenses: 100,
+      });
+      const totalRow = csv.split("\n").find((row) => row.startsWith("TOTAL,"));
+      const endingBalanceColumn = LAP_HEADER.split(",").indexOf("Sisa Petty Cash (Rp)");
+
+      expect(Number(totalRow.split(",")[endingBalanceColumn])).toBe(900);
     });
 
     it("should handle zero pax without divide-by-zero error", () => {

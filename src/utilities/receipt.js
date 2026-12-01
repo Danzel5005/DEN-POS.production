@@ -1,6 +1,6 @@
 import {METODE_LABELS} from "../constants/payments.js";
 import {calcPrice} from "./calculations.js";
-import { formatItemModifiers } from "../../electron/modifier-format.js";
+import { formatItemModifiers, receiptBasePrice } from "../../electron/modifier-format.js";
 
 const HARI  = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
 const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -168,7 +168,7 @@ function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName,
   const rows = trx.items.map(i=>{
     const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
-    const unitPrice = fmt(i.harga);
+    const unitPrice = fmt(receiptBasePrice(i));
     // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
     return `<div class="item">
@@ -278,7 +278,7 @@ function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditiona
   const rows = items.map(i => {
     const addStr = itemModifierText(i);
     const itemTotal = fmt(i.harga * i.qty);
-    const unitPrice = fmt(i.harga);
+    const unitPrice = fmt(receiptBasePrice(i));
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
     return `<div class="item">
       <div class="item-row1"><span>${i.qty}x ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>

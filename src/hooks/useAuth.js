@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { DEFAULT_USERS, isAdminUser } from "../utilities/users.js";
 import { LS, api } from "../utilities/utils.js";
 import { nextShiftNum } from "../utilities/shiftState.js";
+import { getPettyCashCarryIn } from "../utilities/pettyCash.js";
 
 // SESSION_KEY — menyimpan identitas user yang sedang login (hanya username).
 //
@@ -117,6 +118,7 @@ function useAuth({ getNow, toast_ }) {
       operator: u.nama,
       username: u.username,
       status: "open",
+      pettyCashCarryIn: getPettyCashCarryIn(shifts),
       openingCash: 0,
       expenses: [],
     };

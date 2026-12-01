@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { G, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../../constants/design.js";
 import { fieldStyle, SaveButton } from "./shared.jsx";
+import { api } from "../../../utilities/utils.js";
+import { isThermalPrinterName } from "../../../utilities/printer.js";
 
 export function PrinterSettingsTab({ settingsH }) {
   const isAndroid = typeof window !== "undefined" && !!window.kasirAndroid;
+  const isDesktop = typeof window !== "undefined" && !!window.kasirAPI;
+  const cashDrawer = settingsH.settings.cashDrawer || { enabled: false, pin: 0, command: "escp", portConfirmed: false };
   const [paperWidth, setPaperWidth] = useState(settingsH.settings.receiptPaperWidthMm || 80);
+  const [testingDrawer, setTestingDrawer] = useState(false);
 
   useEffect(() => setPaperWidth(settingsH.settings.receiptPaperWidthMm || 80), [settingsH.settings.receiptPaperWidthMm]);
   useEffect(() => {
@@ -17,6 +22,24 @@ export function PrinterSettingsTab({ settingsH }) {
   const selectWidth = (width) => {
     setPaperWidth(width);
     settingsH.setReceiptPaperWidth(width);
+  };
+
+  const testCashDrawer = async () => {
+    setTestingDrawer(true);
+    try {
+      const result = await api.openCashDrawer({
+        printerName: settingsH.settings.printerName || "",
+        pin: cashDrawer.pin,
+        command: cashDrawer.command,
+      });
+      settingsH.toast_?.(result?.ok
+        ? "Perintah buka laci terkirim. Jika laci tidak terbuka: cek kabel RJ11/RJ12, tipe pin (2/5), mode perintah, dan tegangan laci."
+        : result?.error || "Gagal mengirim perintah buka laci", result?.ok ? "ok" : "err");
+    } catch (error) {
+      settingsH.toast_?.(error?.message || "Gagal mengirim perintah buka laci", "err");
+    } finally {
+      setTestingDrawer(false);
+    }
   };
 
   if (isAndroid) return <div>
@@ -52,5 +75,41 @@ export function PrinterSettingsTab({ settingsH }) {
       </div>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 8 }}>Default 80mm. Gunakan 58mm untuk printer thermal mini. Rentang 30-210mm.</div>
     </div>
+    {isDesktop && <div style={{ paddingTop: 12, borderTop: `1px solid ${BD}`, marginTop: 12 }}>
+      <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700, color: G, marginBottom: 8 }}>Cash Drawer</div>
+      <div style={{ padding: 10, border: "1px solid #e8c66a", borderRadius: RADIUS.md, background: "#fff8e0", color: "#614b00", fontSize: TYPOGRAPHY.label.fontSize, lineHeight: 1.5, marginBottom: 10 }}>
+        Aplikasi tidak dapat mendeteksi apakah printer memiliki port RJ11/RJ12 atau laci terpasang. Periksa bagian belakang printer: port modular mirip colokan telepon, biasanya berlabel DRAWER / DK / CD. Printer tanpa port ini tidak dapat membuka laci. Laci harus 12V/24V sesuai printer, dan kabel harus terhubung ke port printer, bukan ke PC.
+      </div>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: TYPOGRAPHY.label.fontSize, marginBottom: 9 }}>
+        <input type="checkbox" checked={cashDrawer.portConfirmed === true} onChange={(event) => settingsH.setCashDrawer({ portConfirmed: event.target.checked, ...(event.target.checked ? {} : { enabled: false }) })} />
+        <span>Printer saya punya port RJ11/RJ12 dan laci sudah terpasang</span>
+      </label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: TYPOGRAPHY.label.fontSize, marginBottom: 9, opacity: cashDrawer.portConfirmed ? 1 : 0.55 }}>
+        <input type="checkbox" checked={cashDrawer.enabled === true} disabled={!cashDrawer.portConfirmed} onChange={(event) => settingsH.setCashDrawer({ enabled: event.target.checked })} />
+        <span>Buka laci otomatis setelah pembayaran tunai berhasil</span>
+      </label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 9 }}>
+        <label style={{ fontSize: TYPOGRAPHY.label.fontSize }}>
+          Pin
+          <select aria-label="Pin cash drawer" value={cashDrawer.pin} onChange={(event) => settingsH.setCashDrawer({ pin: Number(event.target.value) })} style={{ ...fieldStyle, width: 120, marginLeft: 6 }}>
+            <option value={0}>Pin 2 (default)</option>
+            <option value={1}>Pin 5</option>
+          </select>
+        </label>
+        <label style={{ fontSize: TYPOGRAPHY.label.fontSize }}>
+          Mode perintah
+          <select aria-label="Mode perintah cash drawer" value={cashDrawer.command} onChange={(event) => settingsH.setCashDrawer({ command: event.target.value })} style={{ ...fieldStyle, width: 230, marginLeft: 6 }}>
+            <option value="escp">ESC/POS standar</option>
+            <option value="dle">ESC/POS real-time (alternatif)</option>
+          </select>
+        </label>
+      </div>
+      {settingsH.settings.printerName && !isThermalPrinterName(settingsH.settings.printerName) && (
+        <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 8 }}>Nama printer ini tidak dikenali sebagai printer thermal. Perintah RAW tetap akan dikirim; pastikan printer mendukung ESC/POS.</div>
+      )}
+      <button type="button" disabled={!cashDrawer.portConfirmed || testingDrawer} onClick={testCashDrawer} style={{ padding: "8px 12px", border: 0, borderRadius: RADIUS.md, background: !cashDrawer.portConfirmed || testingDrawer ? BD : G, color: W, cursor: !cashDrawer.portConfirmed || testingDrawer ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700 }}>
+        {testingDrawer ? "Mengirim perintah…" : "Tes Buka Laci"}
+      </button>
+    </div>}
   </div>;
 }

@@ -10,7 +10,7 @@ const path = require("path");
 //   • expose the on-disk data folder and quick stats for the settings UI
 //
 // Storage map is derived from `files` so it stays in sync with main.cjs.
-function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJSON, closeDB, initDB, migrateJSONToSQLite, loadTrx, loadShifts }) {
+function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJSON, closeDB, initDB, migrateJSONToSQLite, loadTrx, loadShifts, loadActivityLog, restoreActivityLog }) {
   const FORMAT = "kasir-warung-backup";
   const VERSION = 1;
 
@@ -20,7 +20,7 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
   // baca DUA store ini langsung dari DB lewat reader opsional yang
   // di-inject dari main.cjs (loadTrx/loadShifts dari database service).
   // Opsional supaya modul tetap bisa dites tanpa SQLite (test menyuntik JSON).
-  const DB_READERS = { transactions: loadTrx, shifts: loadShifts };
+  const DB_READERS = { transactions: loadTrx, shifts: loadShifts, activityLog: loadActivityLog };
 
   // The JSON stores that make up "all the data". `db` (SQLite) is handled
   // separately because it must be closed before/after the file copy.
@@ -77,6 +77,12 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
       out[key] = value;
       counts[key] = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 1;
     }
+    let activityLog = null;
+    if (DB_READERS.activityLog) {
+      try { activityLog = DB_READERS.activityLog(); } catch { activityLog = null; }
+    }
+    out.activityLog = Array.isArray(activityLog) ? activityLog : [];
+    counts.activityLog = out.activityLog.length;
     return { stores: out, counts };
   }
 
@@ -237,6 +243,8 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
         const v = stores[key];
         counts[key] = Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : v === undefined || v === null ? 0 : 1;
       }
+      const activityLog = stores.activityLog;
+      counts.activityLog = Array.isArray(activityLog) ? activityLog.length : 0;
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
       return { ok: true, filePath, counts, total, empty: total === 0, exportedAt: parsed.exportedAt || null, version: parsed.version || null };
     } catch (err) {
@@ -307,6 +315,23 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
         if (typeof initDB === "function") initDB();
         if (typeof migrateJSONToSQLite === "function") migrateJSONToSQLite();
       } catch (err) { console.warn("[Restore] DB re-init failed:", err.message); }
+      let activityLogWarning = null;
+      if (typeof restoreActivityLog === "function") {
+        try {
+          const seen = new Set();
+          const activityLog = [...current.stores.activityLog, ...(Array.isArray(stores.activityLog) ? stores.activityLog : [])]
+            .filter((entry) => {
+              const identity = `${entry.ts}\0${entry.actor}\0${entry.action}\0${JSON.stringify(entry.detail)}`;
+              if (seen.has(identity)) return false;
+              seen.add(identity);
+              return true;
+            });
+          restored.activityLog = restoreActivityLog(activityLog);
+        } catch (err) {
+          console.error("[Restore] Gagal memulihkan activity log:", err.message);
+          activityLogWarning = `Log aktivitas gagal dipulihkan: ${err.message}`;
+        }
+      }
 
       // 6. Clear the WAL — the restored state is now authoritative.
       try { if (fs.existsSync(files.wal)) fs.unlinkSync(files.wal); } catch { /* ignore */ }
@@ -319,6 +344,7 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
         safetyPath,
         restored,
         total: Object.values(restored).reduce((a, b) => a + b, 0),
+        ...(activityLogWarning ? { warning: activityLogWarning } : {}),
         dbReopened: dbWasOpen,
         restartRecommended: true,
       };

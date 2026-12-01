@@ -25,7 +25,7 @@ const SHIFT_EXPR = String.raw`json_extract\(data, '\$\.shiftId'\)`;
 const NUM = /^-?\d+(\.\d+)?$/;
 
 class FakeDatabase {
-  constructor() { this.tables = { transactions: [], shifts: [] }; this.closed = false; this.nextRowid = 1; }
+  constructor() { this.tables = { transactions: [], shifts: [], activity_log: [] }; this.closed = false; this.nextRowid = 1; }
   pragma() { return "wal"; }
   exec(sql) {
     for (const stmt of String(sql).split(";").map((s) => s.trim()).filter(Boolean)) {
@@ -86,8 +86,9 @@ class FakeDatabase {
         const av = a.created_at.slice(0, 10); const bv = b.created_at.slice(0, 10);
         return av === bv ? 0 : (av < bv ? -1 : 1);
       }
-      const av = lower === "id" ? a.id : lower === "deleted_at" ? a.deleted_at : a.created_at;
-      const bv = lower === "id" ? b.id : lower === "deleted_at" ? b.deleted_at : b.created_at;
+      const field = lower.includes("ts") ? "ts" : lower === "id" ? "id" : lower === "deleted_at" ? "deleted_at" : a.created_at !== undefined ? "created_at" : "ts";
+      const av = a[field];
+      const bv = b[field];
       return av === bv ? 0 : (av < bv ? -1 : 1);
     });
     return desc ? sorted.reverse() : sorted;
@@ -196,6 +197,10 @@ class FakeDatabase {
       if (wants("kategori")) projection.kategori = (row) => row.kategori;
       if (wants("stok")) projection.stok = (row) => row.stok;
       if (wants("data")) projection.data = (row) => row.data;
+      if (wants("ts")) projection.ts = (row) => row.ts;
+      if (wants("actor")) projection.actor = (row) => row.actor;
+      if (wants("action")) projection.action = (row) => row.action;
+      if (wants("detail")) projection.detail = (row) => row.detail;
       if (wants("created_at")) projection.created_at = (row) => row.created_at;
       if (wants("deleted_at")) projection.deleted_at = (row) => row.deleted_at;
       if (wants("stock_restored")) projection.stock_restored = (row) => row.stock_restored;
@@ -269,6 +274,7 @@ class FakeDatabase {
       const rows = this.tables[table] || (this.tables[table] = []);
       const row = { rowid: this.nextRowid++, created_at: new Date().toISOString() };
       cols.forEach((col, i) => { row[col] = params[i]; });
+      if (table === "activity_log" && row.id === undefined) row.id = row.rowid;
       const uniqueColumn = cols.includes("id") ? "id" : cols.includes("event_id") ? "event_id" : null;
       if (replace && uniqueColumn) {
         const idx = rows.findIndex((r) => r[uniqueColumn] === row[uniqueColumn]);
@@ -281,7 +287,7 @@ class FakeDatabase {
         throw err;
       }
       rows.push(row);
-      return { changes: 1 };
+      return { changes: 1, lastInsertRowid: row.id ?? row.rowid };
     }
 
     const update = /^UPDATE\s+(\w+)\s+SET\s+data\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
@@ -458,7 +464,7 @@ describe("db.cjs: initDB & registerHandlers", () => {
     expect(services.svc.initDB()).toBe(true);
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
-      "apply-stock", "customer-totals",
+      "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
       "stock-in", "stock-movements", "stock-opname", "stock-set",
@@ -487,6 +493,19 @@ describe("db.cjs: CRUD transaksi (jalur SQLite)", () => {
   });
 
   const call = (name, ...args) => services.registry[name](null, ...args);
+
+  it("mencatat action yang diizinkan dan hanya menampilkan 200 catatan terbaru", () => {
+    const first = call("activity-log-append", { actor: "admin", action: "sales_report_export", detail: { filename: "Sales.csv" } });
+    expect(first.ok).toBe(true);
+    expect(call("activity-log-list", 200).entries[0]).toMatchObject({
+      actor: "admin", action: "sales_report_export", detail: { filename: "Sales.csv" },
+    });
+    expect(call("activity-log-append", { actor: "admin", action: "delete_everything", detail: {} }).ok).toBe(false);
+    for (let i = 0; i < 205; i += 1) {
+      call("activity-log-append", { actor: "kasir", action: "cash_drawer_manual_open", detail: { attempt: i } });
+    }
+    expect(call("activity-log-list", 500).entries).toHaveLength(200);
+  });
 
   it("trx-save lalu trx-load mengembalikan transaksi utuh", () => {
     expect(call("trx-save", { id: "t1", total: 25000, shiftId: "s1" })).toEqual({ ok: true });

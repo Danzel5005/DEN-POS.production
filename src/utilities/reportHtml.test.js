@@ -14,6 +14,16 @@ describe("reportHtml", () => {
     expect(rupiah(undefined)).toBe("Rp 0");
   });
 
+  it("membulatkan ke bawah rata-rata yang dicetak", () => {
+    const html = buildReportHTML({
+      summary: { avgPerPax: 16666.6667, avgPerTrx: 33333.3333 },
+    });
+    expect(html).toContain("Rata-Rata/Pax</span><span class=\"v\">Rp 16.666</span>");
+    expect(html).toContain("Rata-Rata/Transaksi</span><span class=\"v\">Rp 33.333</span>");
+    expect(html).not.toContain(",667");
+    expect(html).not.toContain(",333");
+  });
+
   it("menghasilkan dokumen HTML format resi", () => {
     const html = buildReportHTML({
       shiftLabel: "Semua Shift",
