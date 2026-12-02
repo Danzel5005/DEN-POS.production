@@ -2,6 +2,108 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.0 — Lisensi Ed25519, kerapihan CSV, dan backup menyeluruh
+
+### Fitur Baru dan Penyempurnaan
+
+- **Lisensi Ed25519 + epoch:** token lisensi kini ditandatangani Ed25519 dan
+  memuat `hwid`, `epoch`, `tipe`, `licenseId`, `issuedAt`, serta `expiresAt`.
+  Tipe yang tersedia: `week` (7 hari), `month` (30 hari), `year` (365 hari), dan
+  `lifetime`. Masa trial dihitung dari tanggal terbit, bukan dari aktivasi
+  pertama.
+- **Generator lisensi internal:** `license-generator-android/` menerbitkan token
+  untuk satu Hardware ID pada satu epoch, lengkap dengan riwayat epoch yang
+  dapat diekspor/diimpor. Private key hanya ada di generator; aplikasi desktop
+  hanya menyimpan public key.
+- **Regenerate HWID:** ketika masa trial habis, pengguna dapat mengajukan epoch
+  baru dari layar aktivasi. Hardware ID tampil dengan sufiks `#N`, dan token
+  tetap harus disetujui serta diterbitkan owner dari generator.
+- **Tab Status Lisensi:** Settings → Status Lisensi menampilkan lisensi Lifetime
+  atau hitung mundur sisa waktu (`hari jam:menit:detik`) yang berdetak tiap
+  detik, beserta tipe lisensi dan tanggal berakhir.
+- **Anti-rollback:** high-water mark waktu, tombstone `licenseId`, dan aturan
+  satu token trial per epoch disimpan di dua lokasi state. Jam sistem yang
+  dimundurkan melebihi toleransi membuat lisensi dianggap tidak valid.
+- **Backup dan restore menyeluruh:** item menu dibaca dari tabel `products` di
+  SQLite, bukan dari `menu.json` yang bisa basi. Transaksi dan shift juga dibaca
+  dari database. Backup tetap berhasil bila salah satu reader database gagal,
+  dan `menu.json` hanya dipakai sebagai fallback bila reader mengembalikan
+  `null`.
+- **CSV Sales Rate dipisah per tag:** TOP 10 terlaku, TOP 10 paling sedikit, dan
+  daftar menu belum terjual kini dikelompokkan per tag (Makanan, Minuman, dst)
+  mengikuti urutan registry. Menu tanpa tag masuk Lainnya, section kosong tidak
+  ditulis, dan format lama tetap dipakai bila konfigurasi tag belum ada.
+- **CSV Semua Transaksi Detail:** ditambah blok `RINCIAN PER TRANSAKSI` di paling
+  bawah file — satu baris per TRX ID berisi Subtotal Trx, Hasil Bersih
+  (Subtotal), Total Biaya Service, Total Biaya Pajak, Total Trx, Bayar,
+  Kembalian, Status, Alasan Void, dan Waktu Unduh.
+- **CSV Petty Cash:** keterangan modal awal kini menuliskan kedua komponen, misal
+  `Modal awal termasuk sisa shift sebelumnya 1926000 + 150000`. Angka tambahan
+  tidak ditampilkan bila kas yang ditambahkan saat mulai shift nol.
+
+### Perbaikan Bug
+
+- Baris **Hasil Bersih** pada laporan cetak/PDF (58 mm maupun 80 mm) tidak lagi
+  terbelah atau terpotong: nominal dijamin satu baris (`white-space:nowrap`
+  tanpa batas lebar), sedangkan label boleh turun baris bila perlu. Ukuran font
+  baris ini sama dengan baris lain (tidak dikecilkan). Label ESC/POS thermal
+  ikut dipendekkan menjadi "Hasil Bersih" agar muat di 32 kolom kertas 58 mm.
+- Alasan void pada CSV transaksi dikutip dengan benar sehingga alasan yang
+  mengandung koma atau tanda kutip tidak merusak kolom.
+- Ekspor transaksi tanpa data tidak lagi menulis header kosong.
+
+### Keamanan
+
+- Build produksi mengaktifkan Electron fuse (integritas ASAR,
+  `OnlyLoadAppFromAsar`, enkripsi cookie) lewat `electron/after-pack.cjs`, lalu
+  membaca ulang binary untuk memastikan nilai fuse benar-benar tersimpan.
+- Argumen `--inspect`, `--inspect-brk`, dan `--remote-debugging-*` ditolak pada
+  build produksi. DevTools dimatikan, dan F12 maupun Ctrl+Shift+I/J/C tidak
+  membuka DevTools.
+- Seluruh IPC data diblokir selama lisensi tidak valid, dan renderer baru memuat
+  data bisnis setelah lisensi valid — saat terkunci, data tidak disentuh sama
+  sekali.
+- Status lisensi dikirim dari main process ke renderer dan diperiksa ulang tiap
+  60 detik, sehingga layar terkunci tanpa perlu restart. Auto-sync dan stock
+  sync dihentikan ketika lisensi tidak valid.
+
+### Pengujian
+
+- Test baru: `src/components/modals/settings-tabs/LicenseSettingsTab.test.jsx`
+  untuk format hitung mundur dan tampilan status.
+- `src/utilities/csvbuild.test.js`, `src/utilities/pettyCash.test.js`, dan
+  `src/utilities/reportSections.test.js` mencakup blok rincian per transaksi,
+  section per tag, serta keterangan modal awal.
+- `electron/backup-restore.test.cjs`: menu dari database menang atas
+  `menu.json`, fallback ke `menu.json` hanya saat reader `null`, reader error
+  tidak menggagalkan backup, dan `main.cjs` benar-benar menyuntik `loadMenu`.
+- `src/utilities/reportHtml.test.js`: CSS baris subtotal (tanpa `max-width`,
+  nilai `nowrap`) dan nominal besar tetap satu baris.
+
+### Dokumentasi dan Pembersihan
+
+- `README.md` diperbarui: versi `1.5.0`, bagian lisensi Ed25519, backup dari
+  database, serta tangkapan layar Settings, Tag & Modifier, Fitur Lanjutan, dan
+  Backup & Restore.
+- Dokumen lama dipindahkan ke `updates/` (`Changelog v1.2.2.md`,
+  `MONITORING-README.md`, `Presensi.md`, `monitoring-plan.md`, dan
+  `Template Laporan Perhari.pdf`).
+- **Dihapus:** `electron/license-secret.cjs` (HMAC lama), `generator.cjs`,
+  `generator.py` (diganti `license-generator-android/`),
+  `COPILOT_PROMPT_Laporan_Omset.md`, dan `latestupdates120.md`.
+- Ditambah `verify-asar.mjs` untuk memeriksa isi `app.asar` hasil build.
+
+### Catatan Upgrade
+
+- **Lisensi HMAC lama tidak kompatibel.** Pelanggan harus mengirim Hardware ID
+  dari layar aktivasi dan menerima token Ed25519 baru sebelum upgrade. Jangan
+  menyalin file state lisensi (`.ykk_lic` maupun `state.json`) dari komputer
+  lain.
+- Generate ulang keypair hanya sekali. Menjalankan `generate-keypair.mjs` setelah
+  ada lisensi terbit membuat seluruh token lama tidak valid.
+- Versi aplikasi disetel ke `1.5.0` pada `package.json`, `package-lock.json`,
+  `src/App.jsx`, `README.md`, dan `updates/latest.json`.
+
 ## v1.4.5 — Modifier, Cash Drawer, dan audit aktivitas
 
 ### Fitur Baru dan Penyempurnaan

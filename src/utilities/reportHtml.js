@@ -56,13 +56,9 @@ function buildReportHTML(opts = {}) {
   .kv .k { min-width:0; overflow-wrap:anywhere; }
   /* Nilai uang tidak boleh terbelah: label yang menyusut, angka tetap 1 baris. */
   .kv .v { flex:0 0 auto; white-space:nowrap; text-align:right; }
-  /* Baris subtotal: label dipendekkan + font sedikit kecil supaya label dan
-     nominal muat satu baris bahkan di kertas 58mm. */
-  .kv.subtotal { font-size:10.5px; }
-  /* Label boleh turun baris (nominal ekstrem), nilai tetap satu baris. */
+  /* Baris subtotal memakai ukuran font yang sama dengan baris lain; label boleh
+     turun baris, nominal tetap satu baris. */
   .kv.subtotal .k { flex:0 1 auto; overflow-wrap:anywhere; }
-  .kv.subtotal .v { font-size:10.5px; }
-  @media print { .kv.subtotal, .kv.subtotal .v { font-size:9.5px; } }
   .period { text-align:center; font-size:11px; margin-top:4px; }
   .methods { margin-top:6px; border-top:1px dashed #999; padding-top:6px; }
   .methods-title { text-align:center; margin-bottom:4px; font-size:12.5px; }

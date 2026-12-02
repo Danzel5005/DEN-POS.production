@@ -107,6 +107,8 @@ describe("reportHtml", () => {
     // Label boleh wrap, tapi tidak boleh nowrap (biar tidak terpotong).
     expect(css).toMatch(/\.kv\.subtotal \.k \{[^}]*overflow-wrap/);
     expect(css).not.toMatch(/\.kv\.subtotal \.k \{[^}]*white-space:nowrap/);
+    // Ukuran font harus sama dengan baris lain: tidak ada override font-size.
+    expect(html).not.toMatch(/\.kv\.subtotal[^{]*\{[^}]*font-size/);
   });
 
   it("nilai Hasil Bersih tetap satu baris dan tidak dibatasi lebar", () => {

@@ -94,7 +94,8 @@ function trxRow(t, at, categories = [], paymentMethods = [], hppForItem = null) 
   const netSubtotal = Number(t.subtotal || 0) - Number(t.discount || 0);
   const isVoid = t.status === "voided" || t.voided === true;
   const statusLabel = isVoid ? "VOID" : "LUNAS";
-  const voidReason = isVoid ? (t.voidReason || "") : "";
+  // Alasan void itu teks bebas; tanpa kutip, satu koma merusak seluruh kolom.
+  const voidReason = isVoid ? csvCell(t.voidReason || "") : "";
   return t.items.map(item=>{
     const modal = modalForItem(item, hppForItem);
     const subJ=item.harga*item.qty; const subM=modal*item.qty;

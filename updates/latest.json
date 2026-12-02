@@ -1,5 +1,5 @@
 {
-  "version": "1.2.1",
-  "notes": "v1.2.1 — perbaikan loyalty tier, auto-update, kontrol basis tier, kustomisasi resi, dan UX search bar",
+  "version": "1.5.0",
+  "notes": "Lisensi Ed25519 (week/month/year/lifetime) + Regenerate HWID, Status Lisensi, CSV per tag, rincian per transaksi, Petty Cash, backup menu dari database.",
   "url": "https://github.com/Danzel5005/.kasir-warung/releases/latest"
 }

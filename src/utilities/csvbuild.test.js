@@ -194,6 +194,17 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       // csvCell membungkus nilai agar aman bila alasan berisi koma/tanda kutip.
       expect(voided[headers.indexOf("Alasan Void")]).toBe('"error"');
     });
+
+    it("keeps columns intact when the void reason contains commas", () => {
+      const trx = { ...sampleTrx1, status: "voided", voidReason: 'Salah input, "retur"' };
+
+      const itemRow = trxRow(trx, timeDownload, [], [])[0];
+      expect(itemRow).toContain('"Salah input, ""retur"""');
+      expect(itemRow.endsWith(`,"Salah input, ""retur""",${timeDownload}`)).toBe(true);
+
+      // Waktu Unduh tetap di kolom terakhir setelah alasan berkoma.
+      expect(trxSummaryRow(trx, timeDownload).endsWith(`,"Salah input, ""retur""",${timeDownload}`)).toBe(true);
+    });
   });
 
   describe("csvLaporan", () => {
