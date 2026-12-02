@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.5` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.0` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -47,7 +47,7 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 - Ekspor transaksi menambahkan kolom `Status` dan `Alasan Void`.
 
 ### Tag kategori dan modifier
-
+![Tags & Modifier](<Pictures/Tags & Modifier.png>)
 Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
 - Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
@@ -73,6 +73,15 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
 - Log aktivitas mencatat klik **Unduh CSV Per Item** pada kartu Sales Report, termasuk aktor, shift, nama file, dan jumlah transaksi. Log juga mencatat hasil sukses/gagal dari setiap pembukaan Cash Drawer manual. Pencatatan ekspor bersifat best-effort; kegagalan mencatat log tidak membatalkan ekspor. Belum tersedia halaman viewer log di UI.
+
+### Halaman Fitur Lanjutan
+![Halaman Fitur Lanjutan](<Pictures/Halaman Fitur Lanjutan.png>)
+Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, dan hanya dapat diakses oleh admin.
+
+- Menampilkan status ringkasan tiap fitur lanjutan yang aktif.
+- Menyediakan akses ke impor menu dari Excel, pengelolaan bahan baku, supplier, resep dan HPP, serta pengaturan loyalty tier.
+- Laporan tambahan (insight penjualan, cash flow, ekspor PDF) tetap berada pada halaman Laporan.
+
 
 ### Laporan lanjutan
 
@@ -115,14 +124,6 @@ Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan
 - Resep dan HPP: setiap menu dapat memiliki resep berisi bahan baku beserta jumlah pemakaian. Harga modal (HPP) menu dihitung dari resep, sehingga biaya modal tidak lagi diisi manual.
 - Pemakaian bahan baku dari resep ikut dipotong ketika transaksi berhasil dibayar.
 - Opsi `canViewCost` mengatur apakah harga modal dan laba ditampilkan pada antarmuka.
-
-### Halaman Fitur Lanjutan
-
-Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, dan hanya dapat diakses oleh admin.
-
-- Menampilkan status ringkasan tiap fitur lanjutan yang aktif.
-- Menyediakan akses ke impor menu dari Excel, pengelolaan bahan baku, supplier, resep dan HPP, serta pengaturan loyalty tier.
-- Laporan tambahan (insight penjualan, cash flow, ekspor PDF) tetap berada pada halaman Laporan.
 
 ### Impor menu dan HPP dari Excel
 
@@ -173,7 +174,7 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 - Aplikasi tidak dapat mendeteksi port RJ11/RJ12, kabel, atau laci. Pastikan printer memiliki port DRAWER/DK/CD, tegangan laci 12V/24V sesuai printer, dan kabel terhubung ke port printer (bukan ke PC). Fitur ini tidak tersedia pada Android.
 
 ### Settings
-
+![Setting Modal](<Pictures/Settings Modal.png>)
 Settings ditampilkan sebagai modal dengan tab berikut:
 
 | Tab | Isi |
@@ -201,9 +202,10 @@ Catatan:
 - Cash Drawer desktop dikonfigurasi pada tab Printer; konfirmasi port RJ11/RJ12 wajib sebelum tes, pembukaan otomatis, atau tombol manual tersedia.
 
 ### Backup dan restore
-
+![Backup & Restore Page](<Pictures/Backup & Restore.png>)
 - Backup dibuat dari panel pada tab Backup dan disimpan sebagai file JSON dengan format `kasir-warung-backup`.
-- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo.
+- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo, serta data Fitur Lanjutan (resep, bahan baku, supplier, loyalty tiers).
+- Item menu dibaca dari tabel `products` di SQLite, bukan dari `menu.json` yang hanya cermin/bisa basi. Transaksi dan shift juga dibaca dari SQLite.
 - File backup dapat divalidasi dan diringkas sebelum dipulihkan.
 - Pemulihan menulis snapshot pengaman sebelum perubahan, menutup database, menulis ulang penyimpanan JSON, menghapus `kasir.db` beserta `-wal` dan `-shm`, lalu menjalankan ulang inisialisasi dan migrasi.
 - Snapshot internal dibuat otomatis dan dibatasi hingga 20 file terbaru.
@@ -213,7 +215,7 @@ Catatan:
 ### Lisensi
 
 Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke hardware ID yang dibaca dari `node-machine-id`.
-
+![Contoh Waktu Lisensi 1 minggu](<Liscense Time Display Example.jpeg>)
 - Hardware ID ditampilkan dalam format empat kelompok karakter, dengan sufiks `#N` untuk epoch hasil Regenerate.
 - Token lisensi ditandatangani Ed25519 dan berisi `hwid`, `epoch`, `tipe`, `licenseId`, `issuedAt`, dan `expiresAt`. Tipe: `week` (7 hari), `month` (30 hari), `year` (365 hari), `lifetime`.
 - Verifikasi signature, expiry, HWID/epoch, dan tombstone hanya di main process (`electron/license.cjs`). Renderer hanya menerima status ringkas.
@@ -222,6 +224,7 @@ Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke ha
 - Desktop hanya memuat public key (`electron/license-public-key.cjs`). Private key berada di generator Android internal (`license-generator-android/`), tidak di repositori.
 - Pelanggan dengan key HMAC lama harus diterbitkan ulang token Ed25519 sebelum upgrade; jalur HMAC sudah dihapus.
 - Enforcement bersifat offline best-effort: pengguna dengan kontrol penuh atas OS tetap dapat memodifikasi binary atau state.
+- Tab **Pengaturan → Status Lisensi** (paling bawah) menampilkan status perangkat: "Perangkat ini memiliki Lisensi Lifetime" untuk lifetime, atau countdown "Sisa waktu lisensi" yang berdetak tiap detik untuk week/month/year.
 
 ### Sync Cloud (Web Sync)
 

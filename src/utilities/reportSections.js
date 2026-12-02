@@ -37,6 +37,13 @@ function tagOf(item, cats, config) {
   return resolveCategoryTag(category, config);
 }
 
+// resolveItemTag — tag sebuah item (menu katalog maupun item transaksi).
+// Dipakai laporan yang butuh pengelompokan per tag tanpa agregasi transaksi,
+// mis. Sales Rate yang juga memuat menu belum terjual.
+export function resolveItemTag(item, cats = [], config = null) {
+  return tagOf(item, cats, config);
+}
+
 /**
  * buildTagSections — pecah transaksi jadi section per tag.
  *

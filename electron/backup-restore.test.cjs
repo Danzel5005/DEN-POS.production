@@ -40,7 +40,7 @@ function makeFiles(dir) {
   };
 }
 
-function makeHarness({ saveDialog, openDialog } = {}) {
+function makeHarness({ saveDialog, openDialog, loadMenu } = {}) {
   const registry = {};
   const events = [];
   const activityLog = [];
@@ -65,6 +65,7 @@ function makeHarness({ saveDialog, openDialog } = {}) {
     initDB: () => { inited += 1; },
     migrateJSONToSQLite: () => { migrated += 1; },
     loadActivityLog: () => activityLog,
+    loadMenu,
     restoreActivityLog: (entries) => { activityLog.splice(0, activityLog.length, ...entries); return entries.length; },
   });
 
@@ -150,6 +151,50 @@ describe("backup-restore.cjs: stats", () => {
 });
 
 describe("backup-restore.cjs: createBackup", () => {
+  it("menu dari SQLite menang atas menu.json dan tidak menimpa item dengan file basi", async () => {
+    seedFiles(); // menu.json berisi 2 item lama
+    const fromDb = [{ id: "kopi", nama: "Kopi Susu", stok: 5 }];
+    harness = makeHarness({ loadMenu: () => fromDb });
+    const target = path.join(dir, "db-wins.json");
+    const res = await harness.svc.createBackup(target, { keepInternal: false });
+    expect(res.counts.menu).toBe(1);
+    expect(JSON.parse(fs.readFileSync(target, "utf-8")).data.menu).toEqual(fromDb);
+  });
+
+  it("fallback ke menu.json hanya bila reader DB mengembalikan null", async () => {
+    seedFiles();
+    harness = makeHarness({ loadMenu: () => null });
+    const target = path.join(dir, "fallback.json");
+    const res = await harness.svc.createBackup(target, { keepInternal: false });
+    expect(res.counts.menu).toBe(2);
+  });
+
+  it("reader DB yang melempar error tidak menggagalkan seluruh backup", async () => {
+    seedFiles();
+    harness = makeHarness({ loadMenu: () => { throw new Error("db tertutup"); } });
+    const target = path.join(dir, "reader-error.json");
+    const res = await harness.svc.createBackup(target, { keepInternal: false });
+    expect(res.ok).toBe(true);
+    expect(res.counts.menu).toBe(2);
+  });
+
+  it("main.cjs benar-benar menyuntik loadMenu dari tabel products", () => {
+    const source = fs.readFileSync(path.join(import.meta.dirname, "main.cjs"), "utf-8");
+    expect(source).toMatch(/createBackupRestoreService\(\{[^}]*loadMenu:\s*database\.loadMenuList/);
+  });
+
+  it("menu dibaca dari tabel products (SQLite), bukan dari menu.json yang basi", async () => {
+    // menu.json sengaja kosong: sumber kebenaran menu sekarang tabel products.
+    fs.writeFileSync(files.menu, "[]", "utf-8");
+    const fromDb = [{ id: "p1", nama: "Kopi Susu" }, { id: "p2", nama: "Roti" }, { id: "p3", nama: "Teh" }];
+    harness = makeHarness({ loadMenu: () => fromDb });
+    const target = path.join(dir, "menu-db-emptyjson.json");
+    const res = await harness.svc.createBackup(target, { keepInternal: false });
+    expect(res.ok).toBe(true);
+    expect(res.counts.menu).toBe(3);
+    expect(JSON.parse(fs.readFileSync(target, "utf-8")).data.menu).toEqual(fromDb);
+  });
+
   it("menulis file backup yang bisa dibaca kembali dan melaporkan counts", async () => {
     seedFiles();
     const target = path.join(dir, "out.json");

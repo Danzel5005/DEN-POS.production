@@ -1,5 +1,6 @@
 import { calcPrice } from "./calculations.js";
-import { buildTagSections } from "./reportSections.js";
+import { buildTagSections, resolveItemTag } from "./reportSections.js";
+import { normalizeConfig } from "./categoryTags.js";
 import { hasRecipeEffects } from "./resepHpp.js";
 import {
   formatPettyCashDate,
@@ -51,8 +52,10 @@ const getPaymentMethodLabel = (key, paymentMethods = [], fallbackLabel = "") => 
 };
 
 function csvByDay(trxs, header, rowFn, at) {
+  const chronological = [...trxs].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp));
+  if (!chronological.length) return "";
   const byDay = {};
-  [...trxs].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp)).forEach(t=>{
+  chronological.forEach(t=>{
     const k=`${t.hari}, ${t.tgl} ${t.bln} ${t.thn}`;
     if(!byDay[k]) byDay[k]=[];
     byDay[k].push(t);
@@ -61,10 +64,25 @@ function csvByDay(trxs, header, rowFn, at) {
     const rows = dayTrx.flatMap(t=>rowFn(t,at));
     return [`===== ${day} =====`, header, ...rows, ""].join("\n");
   });
-  return sections.join("\n");
+  // Rincian per transaksi (satu baris per TRX ID) diletakkan paling bawah file.
+  const summary = ["===== RINCIAN PER TRANSAKSI =====", TRX_SUMMARY_HEADER,
+    ...chronological.map((t)=>trxSummaryRow(t,at)), ""].join("\n");
+  return [...sections, summary].join("\n");
+}
+
+function trxSummaryRow(t, at) {
+  const isVoid = t.status === "voided" || t.voided === true;
+  const netSubtotal = Number(t.subtotal || 0) - Number(t.discount || 0);
+  const total = Number(t.total ?? calcPrice(t.subtotal).total);
+  return [
+    t.id, t.subtotal || 0, netSubtotal, t.service || 0, t.pajak || 0, total,
+    t.bayar || 0, t.kembalian || 0, isVoid ? "VOID" : "LUNAS",
+    csvCell(isVoid ? (t.voidReason || "") : ""), at,
+  ].join(",");
 }
 
 const TRX_HEADER = "No.Trx,Hari,Tanggal,Jam,Metode,Nama Item,Kategori,Qty,Harga Jual,Modal,Subtotal Jual,Subtotal Modal,Laba Item,Subtotal Trx,Hasil Bersih (Subtotal),Total Biaya Service,Total Biaya Pajak,Total Trx,Bayar,Kembalian,Status,Alasan Void,Waktu Unduh";
+const TRX_SUMMARY_HEADER = "No.Trx,Subtotal Trx,Hasil Bersih (Subtotal),Total Biaya Service,Total Biaya Pajak,Total Trx,Bayar,Kembalian,Status,Alasan Void,Waktu Unduh";
 function modalForItem(item, hppForItem = null) {
   const manual = Number(item.modal) || 0;
   if (manual > 0 || !hasRecipeEffects(item.modifierSnapshot) || !hppForItem) return manual;
@@ -164,6 +182,7 @@ function csvPettyCashReport(shifts = [], dateRange = {}) {
     const shiftLabel = shift?.shiftNum ? `Shift ${shift.shiftNum}` : "Shift -";
     const openingDescription = summary.carryIn
       ? `Modal awal termasuk sisa shift sebelumnya ${summary.carryIn}`
+        + (summary.additionalOpeningCash > 0 ? ` + ${summary.additionalOpeningCash}` : "")
       : "Modal awal shift";
     let remaining = summary.openingCash;
 
@@ -200,24 +219,42 @@ function csvPettyCashReport(shifts = [], dateRange = {}) {
   return rows.join("\n");
 }
 
-function csvSalesRate(trxs, menuList, at, hppForItem = null) {
+function csvSalesRate(trxs, menuList, at, hppForItem = null, categories = [], categoryTags = null) {
   const map={};
-  menuList.forEach(m=>{ map[m.nama]={nama:m.nama,qty:0,rev:0,modal:0}; });
+  menuList.forEach(m=>{ map[m.nama]={nama:m.nama,qty:0,rev:0,modal:0,kategori:m.kategori}; });
   trxs.forEach(t=>{t.items.forEach(i=>{
-    if(!map[i.nama]) map[i.nama]={nama:i.nama,qty:0,rev:0,modal:0};
+    if(!map[i.nama]) map[i.nama]={nama:i.nama,qty:0,rev:0,modal:0,kategori:i.kategori};
     const modal = modalForItem(i, hppForItem);
     map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=modal*i.qty;
+    if (map[i.nama].kategori == null && i.kategori != null) map[i.nama].kategori = i.kategori;
   });});
   const sorted=Object.values(map).sort((a,b)=>b.qty-a.qty);
   const h="Peringkat,Nama Menu,Total Qty,Pendapatan (Rp),Modal (Rp),Laba (Rp),Status,Waktu Unduh";
   const rowsFn=(list)=>list.map((m,i)=>[i+1,`"${m.nama}"`,m.qty,m.rev,m.modal,m.rev-m.modal,m.qty===0?"BELUM TERJUAL":"Terjual",at].join(","));
-  const top10=sorted.slice(0,10); const bot10=[...sorted].reverse().slice(0,10);
-  const unsold=sorted.filter(m=>m.qty===0);
-  return [
-    "TOP 10 MENU TERLAKU", h, ...rowsFn(top10), "",
-    "TOP 10 MENU PALING SEDIKIT TERJUAL", h, ...rowsFn(bot10), "",
-    "MENU BELUM TERJUAL SAMA SEKALI", h, ...rowsFn(unsold),
-  ].join("\n");
+  const blocks=(list)=>[
+    "TOP 10 MENU TERLAKU", h, ...rowsFn(list.slice(0,10)), "",
+    "TOP 10 MENU PALING SEDIKIT TERJUAL", h, ...rowsFn([...list].reverse().slice(0,10)), "",
+    // Section kosong disembunyikan supaya CSV tidak penuh header tanpa isi.
+    ...(list.some((m)=>m.qty===0) ? ["MENU BELUM TERJUAL SAMA SEKALI", h, ...rowsFn(list.filter((m)=>m.qty===0))] : []),
+  ];
+
+  // Fallback format lama bila belum ada konfigurasi tag.
+  const config = categoryTags ? normalizeConfig(categoryTags) : null;
+  if (!config) return blocks(sorted).join("\n");
+
+  // Satu section per tag (Makanan, Minuman, dst) supaya peringkat tidak
+  // mencampur tag. Urutan section ikut registry; menu tanpa tag masuk Lainnya.
+  const buckets = new Map(config.registry.map((tag) => [tag.key, { label: tag.label, rows: [] }]));
+  sorted.forEach((m) => {
+    const tag = resolveItemTag(m, categories, config);
+    (buckets.get(tag.key) || buckets.get("lainnya") || { rows: [] }).rows.push(m);
+  });
+  const out = [];
+  buckets.forEach((bucket) => {
+    if (!bucket.rows.length) return;
+    out.push(`=== TAG: ${bucket.label} ===`, ...blocks(bucket.rows), "");
+  });
+  return out.join("\n");
 }
 
 function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hppForItem = null) {
@@ -367,4 +404,4 @@ function csvRestock(restockRows = [], at) {
   return [h, ...rows].join("\n");
 }
 
-export {csvByDay,TRX_HEADER, LAP_HEADER, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};
+export {csvByDay,TRX_HEADER, TRX_SUMMARY_HEADER, trxSummaryRow, LAP_HEADER, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};

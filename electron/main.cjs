@@ -82,7 +82,7 @@ installLicenseIpcGuard(ipcMain, () => license.isLocked(), [
   "license-check", "license-state", "license-activate", "license-regenerate", "license-hwid",
 ]);
 const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
-const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
+const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
 
 // Identitas perangkat untuk cloud sync (PLAN-WEBSYNC). Secret disimpan di
 // userData (.pos_device) — satu level di atas folder data/, jadi tidak ikut

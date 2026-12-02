@@ -42,4 +42,30 @@ describe("petty cash", () => {
     expect(csv).toContain('"Pengeluaran","Beli gula",2000,13000');
     expect(csv).toContain('"2026-12-01","Shift 2","-"');
   });
+
+  it("spells out carry-in plus the cash added at shift start", () => {
+    const csv = csvPettyCashReport([{
+      shiftNum: 3,
+      dateKey: "2026-12-02",
+      startJam: "08:00",
+      pettyCashCarryIn: 1926000,
+      openingCash: 500000,
+      expenses: [],
+    }]);
+
+    expect(csv).toContain('"Modal awal termasuk sisa shift sebelumnya 1926000 + 500000"');
+    expect(csv).toContain(",2426000,2426000");
+  });
+
+  it("keeps the plain opening label when there is no carry-in", () => {
+    const csv = csvPettyCashReport([{
+      shiftNum: 1,
+      dateKey: "2026-12-02",
+      startJam: "08:00",
+      openingCash: 300000,
+      expenses: [],
+    }]);
+
+    expect(csv).toContain('"Modal awal shift"');
+  });
 });

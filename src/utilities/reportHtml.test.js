@@ -1,6 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { buildReportHTML, escapeHtml, rupiah } from "./reportHtml.js";
 
+// Baris "Hasil Bersih" adalah keluhan nyata: nominal terbelah di cetak/PDF.
+// Kuncinya: .v selalu nowrap, dan blok .subtotal tidak membatasi lebar nilai.
+const subtotalCss = (html) => {
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  return style
+    .split("}")
+    .filter((rule) => /\.kv( \.v|\.subtotal)/.test(rule))
+    .map((rule) => `${rule}}`)
+    .join("\n");
+};
+
 describe("reportHtml", () => {
   it("escapeHtml menetralkan tag berbahaya", () => {
     expect(escapeHtml('<script>alert("x")</script>')).toBe(
@@ -49,7 +60,7 @@ describe("reportHtml", () => {
     expect(html).toContain("22 November 2026");
     expect(html).toContain("admin");
     expect(html).toContain("Tunai");
-    expect(html).toContain("Hasil Bersih (Subtotal)");
+    expect(html).toContain("Hasil Bersih");
     expect(html).toContain("Rp 82.000");
     expect(html).not.toContain("Total Diskon");
     expect(html).toContain("Total Biaya Service");
@@ -80,9 +91,32 @@ describe("reportHtml", () => {
     const html80 = buildReportHTML({ summary, paperWidthMm: 80 });
     expect(html58).toContain("size:58mm 210mm");
     expect(html58).toContain("width:58mm");
-    expect(html58).toContain("max-width:65%");
-    expect(html58).toContain("overflow-wrap:anywhere");
+    expect(html58).toContain("white-space:nowrap");
+    expect(html58).not.toContain("max-width:65%");
     expect(html80).toContain("size:80mm 210mm");
     expect(html80).toContain("width:80mm");
+  });
+
+  it("baris subtotal: nilai tidak boleh dibatasi lebar / dipatahkan", () => {
+    const html = buildReportHTML({ summary: { netSubtotal: 10567223, total: 10567223 }, paperWidthMm: 58 });
+    const css = subtotalCss(html);
+    // .v wajib nowrap dan tanpa max-width / overflow-wrap.
+    expect(css).toMatch(/\.kv \.v \{[^}]*white-space:nowrap/);
+    expect(css).not.toMatch(/\.kv \.v \{[^}]*max-width/);
+    expect(css).not.toMatch(/\.kv \.v \{[^}]*overflow-wrap/);
+    // Label boleh wrap, tapi tidak boleh nowrap (biar tidak terpotong).
+    expect(css).toMatch(/\.kv\.subtotal \.k \{[^}]*overflow-wrap/);
+    expect(css).not.toMatch(/\.kv\.subtotal \.k \{[^}]*white-space:nowrap/);
+  });
+
+  it("nilai Hasil Bersih tetap satu baris dan tidak dibatasi lebar", () => {
+    const html = buildReportHTML({
+      summary: { netSubtotal: 10567223, total: 10567223, trxCount: 1, pax: 0 },
+      paperWidthMm: 58,
+    });
+    expect(html).toContain('<span class="k">Hasil Bersih</span><span class="v">Rp 10.567.223</span>');
+    // .v tidak boleh punya overflow-wrap/max-width yang memecah angka di tengah.
+    expect(html).toMatch(/\.kv \.v \{[^}]*white-space:nowrap/);
+    expect(html).not.toMatch(/\.kv \.v \{[^}]*max-width/);
   });
 });

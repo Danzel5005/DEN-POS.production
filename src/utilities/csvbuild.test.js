@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   csvByDay,
   trxRow,
+  trxSummaryRow,
   TRX_HEADER,
+  TRX_SUMMARY_HEADER,
   LAP_HEADER,
   csvLaporan,
   csvSalesRate,
@@ -12,6 +14,7 @@ import {
   csvRestock,
 } from "./csvbuild.js";
 import { calcPrice } from "./calculations.js";
+import { normalizeConfig } from "./categoryTags.js";
 import { resolveShiftTarget, nextShiftNum } from "./shiftState.js";
 
 describe("csvbuild.js - CSV Generator Utilities", () => {
@@ -158,6 +161,39 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       const result = csvByDay([], TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload);
       expect(result).toBe("");
     });
+
+    it("appends one summary row per transaction ID at the bottom of the file", () => {
+      const trxs = [sampleTrxDay2, sampleTrx2, sampleTrx1];
+      const csv = csvByDay(trxs, TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload);
+      const lines = csv.split("\n");
+      const summaryTitleIndex = lines.indexOf("===== RINCIAN PER TRANSAKSI =====");
+
+      expect(summaryTitleIndex).toBeGreaterThan(lines.indexOf("===== Kamis, 16 Januari 2025 ====="));
+      expect(lines[summaryTitleIndex + 1]).toBe(TRX_SUMMARY_HEADER);
+
+      const summaryRows = lines.slice(summaryTitleIndex + 2).filter(Boolean);
+      expect(summaryRows).toHaveLength(3);
+      expect(summaryRows.map((row) => row.split(",")[0])).toEqual(["TRX-001", "TRX-002", "TRX-003"]);
+    });
+
+    it("summary row carries the transaction totals and the void reason", () => {
+      const trx = { ...sampleTrx1, discount: 2000, service: 2400, pajak: 5040 };
+      const headers = TRX_SUMMARY_HEADER.split(",");
+      const values = trxSummaryRow(trx, timeDownload).split(",");
+
+      expect(headers).toHaveLength(values.length);
+      expect(values[headers.indexOf("Subtotal Trx")]).toBe("50000");
+      expect(values[headers.indexOf("Hasil Bersih (Subtotal)")]).toBe("48000");
+      expect(values[headers.indexOf("Total Biaya Service")]).toBe("2400");
+      expect(values[headers.indexOf("Total Biaya Pajak")]).toBe("5040");
+      expect(values[headers.indexOf("Total Trx")]).toBe(String(trx.total));
+      expect(values[headers.indexOf("Status")]).toBe("LUNAS");
+
+      const voided = trxSummaryRow({ ...trx, status: "voided", voidReason: "error" }, timeDownload).split(",");
+      expect(voided[headers.indexOf("Status")]).toBe("VOID");
+      // csvCell membungkus nilai agar aman bila alasan berisi koma/tanda kutip.
+      expect(voided[headers.indexOf("Alasan Void")]).toBe('"error"');
+    });
   });
 
   describe("csvLaporan", () => {
@@ -296,6 +332,35 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       };
       const csv = csvSalesRate([unknownItemTrx], mockMenuList, timeDownload);
       expect(csv).toContain('"Custom Cake"');
+    });
+
+    it("splits the ranking into one section per tag", () => {
+      const config = normalizeConfig(null);
+      const cats = [
+        { key: "Minuman", label: "Minuman", tags: ["minuman"] },
+        { key: "Makanan", label: "Makanan", tags: ["makanan"] },
+      ];
+      const csv = csvSalesRate([sampleTrx1, sampleTrx2], mockMenuList, timeDownload, null, cats, config);
+
+      expect(csv).toContain("=== TAG: Makanan ===");
+      expect(csv).toContain("=== TAG: Minuman ===");
+      // Roti Bakar hanya boleh muncul di section Makanan.
+      const makananSection = csv.split("=== TAG: Makanan ===")[1].split("=== TAG: Minuman ===")[0];
+      expect(makananSection).toContain('"Roti Bakar"');
+      expect(makananSection).not.toContain('"Kopi Black"');
+    });
+
+    it("never double-ranks a menu inside its tag section", () => {
+      const config = normalizeConfig(null);
+      const cats = [
+        { key: "Minuman", label: "Minuman", tags: ["minuman"] },
+        { key: "Makanan", label: "Makanan", tags: ["makanan"] },
+      ];
+      const csv = csvSalesRate([sampleTrx1, sampleTrx2], mockMenuList, timeDownload, null, cats, config);
+      const minumanSection = csv.split("=== TAG: Minuman ===")[1];
+
+      // "Kopi Black" terjual 2 → TOP 10 + BOTTOM 10 (data < 10 menu), bukan unsold.
+      expect(minumanSection.split('"Kopi Black"')).toHaveLength(3);
     });
   });
 

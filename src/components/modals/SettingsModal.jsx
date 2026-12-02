@@ -14,6 +14,7 @@ import {
   KdsSettingsTab,
   RecycleBinSettingsTab,
   ModifierSettingsTab,
+  LicenseSettingsTab,
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
 
@@ -31,6 +32,7 @@ const SETTINGS_TABS = [
   ["cloud", "Sync Cloud"],
   ["kds", "KDS"],
   ["trash", "Tempat Sampah"],
+  ["license", "Status Lisensi"],
 ];
 
 function SettingsTabButton({ tab, activeTab, onSelect, children }) {
@@ -53,6 +55,7 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "cloud": return <CloudSyncSettingsTab authH={authH} deviceH={deviceH} />;
     case "kds": return <KdsSettingsTab settingsH={settingsH} cats={cats} deviceH={deviceH} />;
     case "trash": return <RecycleBinSettingsTab historyH={historyH} applyStockView={applyStockView} />;
+    case "license": return <LicenseSettingsTab />;
     default: return null;
   }
 }
