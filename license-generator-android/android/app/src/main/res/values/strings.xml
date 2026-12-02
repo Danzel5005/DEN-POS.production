@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DEN POS License</string>
+    <string name="title_activity_main">DEN POS License</string>
+    <string name="package_name">com.denpos.licensegenerator</string>
+    <string name="custom_url_scheme">com.denpos.licensegenerator</string>
+</resources>

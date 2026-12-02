@@ -1,53 +1,71 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 
-// useLicense — license check + aktivasi. Tidak depend ke hook lain.
+// useLicense — status & aktivasi lisensi. Keputusan valid/expired selalu dari
+// main process; hook ini hanya menampilkan dan meneruskan aksi.
 function useLicense() {
   const [licenseStatus, setLicenseStatus] = useState(null);
-  const [hardwareId, setHardwareId]       = useState("");
   const [licKey, setLicKey]               = useState("");
   const [licErr, setLicErr]               = useState("");
   const [licLoad, setLicLoad]             = useState(false);
   const [copied, setCopied]               = useState(false);
 
-  // deps kosong aman: hanya setter, tidak baca state apapun.
   const checkLicenseOnLoad = useCallback(async () => {
-    if (window.kasirAPI?.checkLicense) {
-      const [status, hwid] = await Promise.all([
-        window.kasirAPI.checkLicense(),
-        window.kasirAPI.getHardwareId(),
-      ]);
-      setHardwareId(hwid || "");
-      setLicenseStatus(status);
+    if (window.kasirAPI?.licenseState) {
+      setLicenseStatus(await window.kasirAPI.licenseState());
     } else {
       // Dev mode (browser biasa) — skip license
-      setLicenseStatus({ valid: true });
+      setLicenseStatus({ valid: true, hardwareId: "DEV", displayId: "DEV", epoch: 1 });
     }
   }, []);
 
-  // PENTING: membaca licKey LANGSUNG dari closure. Wajib [licKey] di deps,
-  // atau tombol "Aktifkan" akan selalu kirim key dari render pertama (kosong).
+  // Penguncian berkala dari main process langsung mengubah layar tanpa reload.
+  useEffect(() => {
+    if (!window.kasirAPI?.onLicenseStatus) return undefined;
+    return window.kasirAPI.onLicenseStatus((status) => {
+      setLicenseStatus((current) => (current?.valid !== status.valid ? status : current));
+    });
+  }, []);
+
   const doActivate = useCallback(async () => {
-    if (!licKey.trim()) return;
+    if (!licKey.trim()) return false;
     setLicLoad(true);
     setLicErr("");
     const r = await window.kasirAPI.activateLicense(licKey.trim());
-    if (r.ok) setLicenseStatus({ valid: true });
-    else setLicErr(r.error || "Aktivasi gagal");
+    if (r?.ok) {
+      setLicenseStatus(r.status);
+      setLicKey("");
+    } else {
+      setLicErr(r?.error || "Aktivasi gagal");
+    }
     setLicLoad(false);
+    return Boolean(r?.ok);
   }, [licKey]);
 
-  // PENTING: membaca hardwareId LANGSUNG dari closure. Wajib [hardwareId].
+  // Hanya meminta epoch baru; token untuk epoch itu tetap harus diterbitkan
+  // dan disetujui owner lewat aplikasi generator Android.
+  const requestRegenerate = useCallback(async () => {
+    setLicErr("");
+    const r = await window.kasirAPI.regenerateLicense();
+    if (!r?.ok) {
+      setLicErr(r?.error || "Regenerate gagal");
+      return false;
+    }
+    setLicenseStatus((current) => ({ ...current, displayId: r.hardwareId, canRegenerate: false }));
+    return true;
+  }, []);
+
   const copyHwid = useCallback(() => {
-    navigator.clipboard.writeText(hardwareId);
+    navigator.clipboard.writeText(licenseStatus?.displayId || licenseStatus?.hardwareId || "");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }, [hardwareId]);
+  }, [licenseStatus]);
 
   return {
-    licenseStatus, hardwareId, licKey, licErr, licLoad, copied,
+    licenseStatus, licKey, licErr, licLoad, copied,
     setLicKey, setLicErr,
-    checkLicenseOnLoad, doActivate, copyHwid,
+    checkLicenseOnLoad, doActivate, requestRegenerate, copyHwid,
   };
 }
 
 export { useLicense };
+

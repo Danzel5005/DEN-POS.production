@@ -274,6 +274,7 @@ function KasirWorkspace() {
   const [receipt, setReceipt]   = useState(null);
 
   const [dataPath, setDataPath] = useState("");
+  const dataLoadedRef = useRef(false);
 
   const logoRef   = settingsH.logoRef;
   const searchRef = useRef();
@@ -297,8 +298,11 @@ function KasirWorkspace() {
       .catch(() => {});
   }, []);
 
-  // ── Load data (sekali saat mount) — distribusikan ke tiap hook
+  // ── Load data (sekali, hanya setelah lisensi valid). Saat terkunci, IPC data
+  // diblokir main process; memanggilnya hanya akan merusak state renderer.
   useEffect(() => {
+    if (!licenseH.licenseStatus?.valid || dataLoadedRef.current) return;
+    dataLoadedRef.current = true;
     (async () => {
       const [trxs, savedMenu, savedLogo, savedBills, savedCats, savedSettings, dp, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
         api.loadTrx(), api.loadMenu(), api.loadLogo(), api.loadBills(),
@@ -316,7 +320,7 @@ function KasirWorkspace() {
         advDataH.loadInitial(savedResep, savedBahanBaku, savedSupplier, savedLoyalty);
       setDataPath(dp);
     })();
-  }, []);
+  }, [licenseH.licenseStatus?.valid]);
 
   // ── Hotkeys
   useEffect(() => {

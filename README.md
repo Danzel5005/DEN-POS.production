@@ -214,10 +214,14 @@ Catatan:
 
 Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke hardware ID yang dibaca dari `node-machine-id`.
 
-- Hardware ID ditampilkan dalam format empat kelompok karakter.
-- License key dibuat untuk hardware ID tertentu menggunakan HMAC-SHA256 pada modul generator internal.
-- Lisensi yang aktif disimpan sebagai payload JSON yang di-encode Base64 di file `.ykk_lic` pada direktori user-data Electron.
-- Kunci lisensi dan `electron/license-secret.cjs` adalah artefak sensitif. Seharusnya jangan menaruh secret produksi di repository publik, tapi gapapalah.
+- Hardware ID ditampilkan dalam format empat kelompok karakter, dengan sufiks `#N` untuk epoch hasil Regenerate.
+- Token lisensi ditandatangani Ed25519 dan berisi `hwid`, `epoch`, `tipe`, `licenseId`, `issuedAt`, dan `expiresAt`. Tipe: `week` (7 hari), `month` (30 hari), `year` (365 hari), `lifetime`.
+- Verifikasi signature, expiry, HWID/epoch, dan tombstone hanya di main process (`electron/license.cjs`). Renderer hanya menerima status ringkas.
+- Masa trial dihitung dari tanggal terbit. Satu epoch hanya boleh mengonsumsi satu token trial pendek; trial berikutnya memerlukan epoch baru yang disetujui owner.
+- State anti-rollback (high-water mark waktu, tombstone, trial per epoch) disimpan di dua lokasi: `userData/.denpos-license/state.json` dan `%LOCALAPPDATA%/DEN POS/license-state/state.json`. Jika jam sistem dimundurkan, lisensi dianggap tidak valid.
+- Desktop hanya memuat public key (`electron/license-public-key.cjs`). Private key berada di generator Android internal (`license-generator-android/`), tidak di repositori.
+- Pelanggan dengan key HMAC lama harus diterbitkan ulang token Ed25519 sebelum upgrade; jalur HMAC sudah dihapus.
+- Enforcement bersifat offline best-effort: pengguna dengan kontrol penuh atas OS tetap dapat memodifikasi binary atau state.
 
 ### Sync Cloud (Web Sync)
 
@@ -324,8 +328,8 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `vite.config.js` | Konfigurasi Vite dan plugin React. |
 | `vitest.config.mjs` | Konfigurasi Vitest. |
 | `menuandcat.json` | Data atau fixture menu dan kategori yang digunakan untuk kebutuhan repository tertentu, bukan lokasi data runtime utama. |
-| `generator.cjs` | Generator license key berbasis runtime CommonJS. Gunakan hanya di lingkungan yang dipercaya. |
-| `generator.py` | Generator atau utilitas license key berbasis Python untuk kebutuhan operasional pengembang. |
+| `generator.cjs` | (dihapus) Generator HMAC lama. Diganti oleh `license-generator-android/`. |
+| `generator.py` | (dihapus) Generator HMAC lama. Diganti oleh `license-generator-android/`. |
 | `fix_photo.py` | Utilitas Python untuk perbaikan atau pemrosesan foto menu. |
 | `test-app-printer.js` | Skrip pengujian integrasi aplikasi/printer. |
 | `test-db.js` | Skrip pengujian akses database. |
@@ -344,8 +348,9 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `backup-restore.cjs` | Layanan backup penuh dan restore: validasi file backup, ringkasan, snapshot pengaman, penggantian penyimpanan JSON, dan daftar snapshot internal. |
 | `printing.cjs` | Printer enumeration, print HTML/PDF, print thermal ESC/POS, normalisasi lebar kertas, dan format struk langsung. |
 | `print-manager.cjs` | Modul pendukung alur manajemen printing. |
-| `license.cjs` | Pembacaan hardware ID, validasi license key, aktivasi, dan penyimpanan lisensi. |
-| `license-secret.cjs` | Implementasi secret/generator kunci lisensi. Lindungi dari publikasi. |
+| `license.cjs` | Pembacaan hardware ID, verifikasi token Ed25519, expiry/high-water/tombstone, gate IPC, dan aktivasi. |
+| `license-public-key.cjs` | Public key Ed25519 untuk verifikasi token. Private key tidak ada di desktop. |
+| `after-pack.cjs` | Hook electron-builder: mengaktifkan dan memverifikasi Electron fuse (ASAR integrity, OnlyLoadAppFromAsar, inspect off). |
 | `auth.cjs` | Hashing password scrypt, verifikasi panjang-tetap, migrasi lazy dari plaintext, dan penyimpanan sesi pengguna. |
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
@@ -595,7 +600,7 @@ File installer yang dihasilkan mengikuti versi `package.json`, sehingga nama fil
 
 ### Lisensi tidak cocok setelah pindah perangkat
 
-Lisensi memang terikat hardware ID. Catat hardware ID yang tampil pada layar aktivasi dan gunakan proses reset atau penerbitan ulang lisensi yang dikelola pemilik sistem. Jangan menyalin file `.ykk_lic` dari komputer lain sebagai solusi.
+Lisensi memang terikat hardware ID dan epoch. Catat Hardware ID yang tampil pada layar aktivasi, lalu terbitkan token Ed25519 baru dari generator internal sesuai epoch perangkat. Jangan menyalin file state lisensi dari komputer lain sebagai solusi.
 
 ### Backup atau restore gagal
 
@@ -645,7 +650,7 @@ Hotkey hanya diproses ketika fokus tidak berada di input, textarea, atau select:
 - Renderer mengakses kemampuan native melalui preload bridge, bukan melalui akses Node.js langsung.
 - Panggilan IPC yang dilewatkan utilitas backup dibungkus `safeIpc` sehingga kegagalan handler dilaporkan sebagai hasil terstruktur, bukan promise yang tidak tertangani.
 - `ErrorBoundary` menangkap error render pada level React dan menampilkan layar pemulihan, bukan window kosong.
-- Harusnya jangan mengirim `electron/license-secret.cjs`, license key, file `.ykk_lic`, database produksi, atau data pelanggan ke repository publik, tapi yaudahlah, pake lah.
+- Jangan mengirim private key generator (`.signing-key.json`), file state lisensi, database produksi, atau data pelanggan ke repository publik.
 - Backup harus dilakukan sebelum upgrade, migrasi, pemindahan komputer, atau tindakan pemulihan.
 - `package.json` dan source code adalah sumber kebenaran untuk script, versi, dependensi, dan konfigurasi packaging.
 
