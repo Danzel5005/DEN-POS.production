@@ -49,7 +49,8 @@ All notable changes to this project are documented in this file.
   baris ini sama dengan baris lain (tidak dikecilkan). Label ESC/POS thermal
   ikut dipendekkan menjadi "Hasil Bersih" agar muat di 32 kolom kertas 58 mm.
 - Alasan void pada CSV transaksi dikutip dengan benar sehingga alasan yang
-  mengandung koma atau tanda kutip tidak merusak kolom.
+  mengandung koma atau tanda kutip tidak merusak kolom — berlaku untuk baris
+  item maupun baris rincian per transaksi.
 - Ekspor transaksi tanpa data tidak lagi menulis header kosong.
 
 ### Keamanan
@@ -70,7 +71,8 @@ All notable changes to this project are documented in this file.
 ### Pengujian
 
 - Test baru: `src/components/modals/settings-tabs/LicenseSettingsTab.test.jsx`
-  untuk format hitung mundur dan tampilan status.
+  untuk format hitung mundur (hari + `jam:menit:detik`, dan tidak pernah
+  negatif setelah lisensi habis).
 - `src/utilities/csvbuild.test.js`, `src/utilities/pettyCash.test.js`, dan
   `src/utilities/reportSections.test.js` mencakup blok rincian per transaksi,
   section per tag, serta keterangan modal awal.
