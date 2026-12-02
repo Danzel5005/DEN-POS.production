@@ -75,7 +75,8 @@ All notable changes to this project are documented in this file.
   negatif setelah lisensi habis).
 - `src/utilities/csvbuild.test.js`, `src/utilities/pettyCash.test.js`, dan
   `src/utilities/reportSections.test.js` mencakup blok rincian per transaksi,
-  section per tag, serta keterangan modal awal.
+  kutipan alasan void yang mengandung koma, section per tag, serta keterangan
+  modal awal.
 - `electron/backup-restore.test.cjs`: menu dari database menang atas
   `menu.json`, fallback ke `menu.json` hanya saat reader `null`, reader error
   tidak menggagalkan backup, dan `main.cjs` benar-benar menyuntik `loadMenu`.
