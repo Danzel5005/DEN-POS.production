@@ -16,6 +16,17 @@ function createCashDrawerCommand(pin = 0, command = "escp") {
   throw new RangeError("Mode perintah cash drawer tidak valid");
 }
 
+const printDirectRaw = (driver, printerName, data) => new Promise((resolve, reject) => driver.printDirect({ data, printer: printerName, type: "RAW", docname: false, success: resolve, error: reject }));
+
+async function executeEscPosInChunks(printer, printerName) {
+  const buffer = printer.getBuffer(); const driver = printer.Interface?.driver;
+  if (!buffer || !buffer.length) throw new Error("Buffer ESC/POS kosong");
+  if (!driver?.printDirect) throw new Error("Driver printer RAW tidak tersedia");
+  // Driver Windows RAW mengirim seluruh buffer dalam satu printDirect (satu spawn PowerShell).
+  const step = Number(driver.chunkSize) > 0 ? driver.chunkSize : 512;
+  for (let offset = 0; offset < buffer.length; offset += step) { await printDirectRaw(driver, printerName, buffer.subarray(offset, Math.min(offset + step, buffer.length))); if (offset + step < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
+}
+
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
   const PAGE_HEIGHT_MM = 297;
@@ -218,13 +229,6 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
     printer.drawLine(); printer.alignCenter(); printer.println("Barang yang sudah dibeli tidak bisa"); printer.println("dikembalikan"); printer.println("Terimakasih"); printer.cut();
   };
-  const printDirect = (driver, printerName, data) => new Promise((resolve, reject) => driver.printDirect({ data, printer: printerName, type: "RAW", docname: false, success: resolve, error: reject }));
-  const executeEscPosInChunks = async (printer, printerName) => {
-    const buffer = printer.getBuffer(); const driver = printer.Interface?.driver;
-    if (!buffer || !buffer.length) throw new Error("Buffer ESC/POS kosong");
-    if (!driver?.printDirect) throw new Error("Driver printer RAW tidak tersedia");
-    for (let offset = 0; offset < buffer.length; offset += 512) { await printDirect(driver, printerName, buffer.subarray(offset, Math.min(offset + 512, buffer.length))); if (offset + 512 < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
-  };
   
 ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm, paperFormat }) => {
     ensureDir();
@@ -344,4 +348,4 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
   });
 }
 
-module.exports = { createPrintingService, createCashDrawerCommand };
+module.exports = { createPrintingService, createCashDrawerCommand, executeEscPosInChunks };

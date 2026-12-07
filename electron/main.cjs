@@ -15,6 +15,11 @@ const { createDeviceSyncService } = require("./device-sync-service.cjs");
 let NodePrinterDriver = null;
 try { NodePrinterDriver = require("electron-printer"); }
 catch (err) { console.warn("[Main] electron-printer unavailable; continuing without legacy native printer driver:", err.message); }
+if (!NodePrinterDriver) {
+  // electron-printer tidak ada di package.json; di Windows pakai driver PowerShell RAW tanpa modul native.
+  NodePrinterDriver = require("./win-raw-printer.cjs").resolveDriver({ legacy: null });
+  if (NodePrinterDriver) console.warn("[Main] electron-printer tidak tersedia; memakai fallback driver Windows RAW (PowerShell) untuk ESC/POS dan cash drawer.");
+}
 
 // ── Single-instance guard ───────────────────────────────────────────────────
 // A stale Electron left behind by Ctrl-C still holds Chromium's singleton lock

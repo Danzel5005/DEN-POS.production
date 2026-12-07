@@ -108,6 +108,23 @@ describe("insights.topItems", () => {
     expect(top[0].qty).toBe(5);
     expect(top[0].revenue).toBe(50000);
   });
+
+  it("nets revenue against the transaction discount", () => {
+    const top = topItems([
+      trx({ id: "a", subtotal: 20000, discount: 5000, total: 15000, items: [{ nama: "Kopi", qty: 2, harga: 10000 }] }),
+    ], 1);
+    expect(top[0].revenue).toBe(15000); // 20.000 x 0,75 karena diskon 5.000
+  });
+
+  it("keeps qty of a 100% discounted transaction with zero revenue", () => {
+    const top = topItems([
+      trx({
+        id: "a", subtotal: 20000, discount: 20000, total: 0, isFree: true,
+        items: [{ nama: "Kopi", qty: 2, harga: 10000 }],
+      }),
+    ], 1);
+    expect(top[0]).toMatchObject({ qty: 2, revenue: 0 });
+  });
 });
 
 describe("insights.buildInsights", () => {

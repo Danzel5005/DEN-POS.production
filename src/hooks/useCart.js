@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { calcPrice } from "../utilities/calculations.js";
+import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
 import { api } from "../utilities/utils.js";
 import { resolveLine, stockQty, cartKeyFor, unitOptions, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
 import { buildKdsTickets } from "../utilities/kds.js";
@@ -563,6 +563,9 @@ const processPayment = useCallback(async ({
     kdsTicketSent: kdsSettings.enabled || kdsSent,
     manualDiscountValue,
     manualDiscountType: effectiveManualDiscountType,
+    // Penanda eksplisit transaksi gratis (diskon 100%): subtotal tetap tercatat
+    // barang keluar, total 0, dan tidak dihitung sebagai pendapatan.
+        ...(isFreeTrx({ total: tot, subtotal, discount: d }) ? { isFree: true } : {}),
     metodeBayar: metode,
     metodeBayarLabel: metodeLabel, // NEW: store label in transaction
     bayar: metode === "cash" ? paidNum : tot,

@@ -2,6 +2,82 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.1 — Laporan Stok dan Barang Keluar digabung
+
+### Perbaikan Bug
+
+- **Kolom "Dipakai di Menu" pada CSV Laporan Stok tidak lagi menampilkan key
+  menu.** Sebelumnya resep yang menunjuk ke menu yang sudah dihapus bocor
+  sebagai `Menu c_1794066113243_27`. Sekarang baris resep yatim seperti itu
+  dibuang, dan semua entri memakai label menu.
+
+### Perubahan
+
+- **CSV Laporan Stok dan CSV Barang Keluar digabung menjadi satu CSV Laporan
+  Stok.** Kolom `Qty Terjual`, `Qty Gratis`, dan `Total Qty Keluar` kini ada di
+  bagian menu maupun bagian bahan baku resep HPP, sehingga kartu ekspor "Barang
+  Keluar" dihapus (fungsi `csvStokKeluar` dihapus).
+- Bagian menu dipisah per tag (`=== TAG: ... ===`) seperti laporan lain; qty
+  keluar diagregasi untuk seluruh periode/shift yang sedang dilaporkan.
+
+## Transaksi gratis dan pendapatan per menu ternet diskon
+
+### Perbaikan Bug
+
+- **Pendapatan per menu/tag sekarang ternet diskon.** Sebelumnya `csvPerMenu`
+  dan `csvSalesRate` (serta section per tag dan ringkasan per tag di
+  ViewLaporan) menghitung `harga × qty` (harga kotor), sehingga transaksi
+  berdiskon parsial tampak menghasilkan lebih banyak daripada kenyataan dan
+  totalnya tidak cocok dengan Hasil Bersih transaksi. Diskon kini dibagi
+  proporsional ke tiap item, dan sisa pembulatan (< Rp 1) dibebankan ke item
+  terakhir supaya Σ pendapatan item = `subtotal - diskon`. Kolom
+  `Subtotal Jual` per baris di CSV transaksi **tetap harga kotor** karena sudah
+  ada kolom Hasil Bersih per transaksi.
+- **Transaksi diskon 100% (total 0) kini terlacak.** Stok tetap terpotong dan
+  muncul sebagai barang keluar di seluruh CSV, tetapi tidak dihitung sebagai
+  pendapatan. Transaksi seperti ini ditandai `isFree: true` saat pembayaran;
+  data lama tanpa field tersebut tetap terbaca karena statusnya diturunkan dari
+  `subtotal`, `discount`, dan `total`.
+
+### Fitur Baru dan Penyempurnaan
+
+- **Badge GRATIS** di Riwayat Transaksi, detail Open Bill, dan modal resi.
+  ViewLaporan menampilkan kartu "Trx Gratis" berisi jumlah transaksi dan modal
+  barang gratis tanpa memasukkannya ke pendapatan.
+- **CSV Barang Keluar (`csvStokKeluar`)** baru: Tanggal, Nama Item, Qty
+  Terjual, Qty Gratis, Total Qty Keluar — diunduh dari kartu ekspor di
+  ViewLaporan.
+- **CSV Per Menu** menambah kolom `Qty Gratis`; Total Qty tetap menghitung item
+  gratis dan Total Modal tetap dihitung.
+- **CSV Laporan** menambah kolom `Jumlah Trx Gratis` dan
+  `Modal Barang Gratis (Rp)`. Modal gratis sudah termasuk di Total Modal Item
+  (tidak dobel), tetapi dilaporkan terpisah agar laba tidak terlihat lebih baik.
+- **CSV Metode Bayar** menampilkan baris `Gratis (Diskon 100%)` berisi jumlah
+  transaksi dengan nominal 0, tanpa mencampurnya ke pendapatan per metode.
+- Status baris transaksi gratis menjadi `GRATIS` (VOID tetap menang).
+
+### Perubahan Perilaku yang Disengaja
+
+- Laporan periode lama yang memuat transaksi diskon parsial akan menghasilkan
+  angka pendapatan per menu/tag yang **lebih kecil** bila diekspor ulang. Ini
+  adalah nilai yang benar; angka lama adalah bug.
+- Transaksi tanpa diskon menghasilkan CSV yang identik byte-per-byte dengan
+  versi sebelumnya.
+
+### Pengujian
+
+- `src/utilities/csvbuild.test.js`: kasus transaksi normal (output identik),
+  diskon parsial (pendapatan per menu ternet diskon dan jumlahnya cocok dengan
+  hasil bersih transaksi), serta transaksi gratis (status GRATIS, Qty Gratis,
+  modal tetap terhitung, metode bayar, dan CSV barang keluar).
+- `src/utilities/calculations.test.js`, `src/utilities/reportSections.test.js`,
+  dan `src/utilities/insights.test.js` mencakup helper `isFreeTrx`,
+  `itemNetRevenue`, `trxNetRevenues`, agregasi per tag, dan menu terlaris.
+- `src/components/modals/ReceiptModal.test.jsx` mencakup badge GRATIS.
+- `electron/db.test.cjs`: `process-payment` dengan total 0 tetap memotong stok
+  dan menulis baris `stock_movements` type `sale`; void mengembalikannya.
+
+
 ## v1.5.0 — Lisensi Ed25519, kerapihan CSV, dan backup menyeluruh
 
 ### Fitur Baru dan Penyempurnaan

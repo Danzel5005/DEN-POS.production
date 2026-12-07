@@ -932,6 +932,31 @@ describe("db.cjs: process-payment", () => {
     expect(services.walCleared).toBe(1);
   });
 
+  it("process-payment total 0 (gratis diskon 100%) tetap memotong stok dan mencatat mutasi 'sale'", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
+    const res = call("process-payment", {
+      trx: {
+        id: "gratis-1", subtotal: 30000, discount: 30000, total: 0, isFree: true,
+        items: [{ id: "m1", nama: "Kopi", harga: 30000, qty: 2 }],
+      },
+    });
+    expect(res.ok).toBe(true);
+    expect(res.stock).toEqual({ m1: 8 }); // stok tetap dipotong walau total 0
+    expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(8);
+    expect(call("trx-load")[0]).toMatchObject({ id: "gratis-1", total: 0, isFree: true });
+
+    const saleRows = call("stock-movements", { productId: "m1" }).filter((m) => m.type === "sale");
+    expect(saleRows).toHaveLength(1);
+    expect(saleRows[0]).toMatchObject({ delta: -2, stok_after: 8, ref: "gratis-1" });
+
+    // Void mengembalikan stok gratis yang sudah keluar.
+    const voided = call("trx-void", "gratis-1", { reason: "promotion", actor: "admin" });
+    expect(voided.ok).toBe(true);
+    expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(10);
+  });
+
   it("jalur fallback (tanpa SQLite) memakai JSON store dan tetap sukses", () => {
     services.svc.registerHandlers();
     fs.writeFileSync(files.menu, JSON.stringify([{ id: "m2", nama: "Teh", stok: 5 }]), "utf-8");

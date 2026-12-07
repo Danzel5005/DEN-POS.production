@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { calcPrice } from "../utilities/calculations.js";
+import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, BG, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
 import { Tag } from "./Tag.jsx";
@@ -42,6 +42,9 @@ export default function BillDetailModal({
   // Must mirror ViewOpenBill: pass bill.items + pricingConfig, otherwise the
   // modal would show different discount/tax/service/total than the bill card.
   const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
+  // Bill belum punya field isFree; statusnya diturunkan dari angka yang sama
+  // dengan yang dipakai proses pembayaran.
+  const isFree = isFreeTrx({ subtotal: sub, discount: disc, total: tot });
   const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
   const created = new Date(bill.createdAt);
   const timeStr = created.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
@@ -132,6 +135,7 @@ export default function BillDetailModal({
           <div style={{ flex: 1 }}>
             <div style={{ ...row, alignItems: "center", gap: SPACING.sm, marginBottom: SPACING.xs }}>
               <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" size="sm" />
+              {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3" size="sm" />}
               {(bill.tableNumber || bill.tableNum) && (
                 <span style={{
                   fontSize: TYPOGRAPHY.body.fontSize,

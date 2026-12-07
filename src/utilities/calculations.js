@@ -48,6 +48,42 @@ function calculateDiscountedSubtotal(items, discounts) {
   return prices.reduce((sum, price) => sum + price, 0);
 }
 
+// Transaksi gratis = subtotal ada isinya tapi total 0 karena diskon 100%.
+// Data lama belum punya field isFree, jadi statusnya dihitung ulang dari angka.
+function isFreeTrx(trx) {
+  if (!trx) return false;
+  if (typeof trx.isFree === "boolean") return trx.isFree;
+  return asNumber(trx.total) === 0 && asNumber(trx.subtotal) > 0 && asNumber(trx.discount) > 0;
+}
+
+// Pendapatan item ternet diskon transaksi. Diskon di calcPrice dibulatkan ke
+// atas, jadi nilai ini bisa pecahan; pembulatan akhir dilakukan oleh
+// trxNetRevenues() per transaksi. Tanpa diskon rasionya tepat 1.
+function itemNetRevenue(item, trx) {
+  const gross = asNumber(item?.harga) * asNumber(item?.qty);
+  const subtotal = asNumber(trx?.subtotal);
+  if (subtotal <= 0) return gross;
+  const ratio = Math.max(0, subtotal - asNumber(trx?.discount)) / subtotal;
+  return gross * ratio;
+}
+
+// Pendapatan per item satu transaksi, sudah dibulatkan ke rupiah. Selisih
+// pembulatan (sisa < Rp 1 per transaksi karena diskon di-ceil) dibebankan ke
+// item TERAKHIR supaya Σ pendapatan item = subtotal - diskon, sehingga angka
+// per menu selalu cocok dengan Hasil Bersih transaksi.
+function trxNetRevenues(trx) {
+  const items = Array.isArray(trx?.items) ? trx.items : [];
+  const subtotal = asNumber(trx?.subtotal);
+  if (subtotal <= 0 || !items.length) {
+    return items.map((item) => asNumber(item?.harga) * asNumber(item?.qty));
+  }
+  const target = Math.round(subtotal - asNumber(trx?.discount));
+  const net = items.map((item) => Math.round(itemNetRevenue(item, trx)));
+  const rest = target - net.reduce((sum, value) => sum + value, 0);
+  if (rest !== 0) net[net.length - 1] += rest;
+  return net;
+}
+
 function calcPrice(subtotal, options = {}) {
   const items = Array.isArray(options.items) ? options.items : null;
   const discounts = Array.isArray(options.discounts) ? options.discounts : [];
@@ -88,4 +124,4 @@ function calcPrice(subtotal, options = {}) {
 }
 
 
-export {calcPrice};
+export {calcPrice, isFreeTrx, itemNetRevenue, trxNetRevenues};

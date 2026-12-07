@@ -3,6 +3,7 @@ import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
 import { METODE_LABELS} from "../../constants/payments.js";
 import { METODE_COLORS, G, OR, W, BD, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
+import { isFreeTrx } from "../../utilities/calculations.js";
 import { formatItemModifiers } from "../../../electron/modifier-format.js";
 
 export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null }) {
@@ -23,6 +24,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
   if (!receipt) return null;
 
   const paymentKey = String(receipt.metodeBayar || "");
+    const isFree = isFreeTrx(receipt);
   const cashPaymentNote = paymentKey === "cash" ? getCashPaymentNote(receipt.bayar, receipt.total) : "";
 
   const handlePrint = async () => {
@@ -167,11 +169,12 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           {(receipt.discount || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:G }}><span>Diskon</span><span>-{fmt(receipt.discount)}</span></div>}
           {(receipt.pajak || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Pajak</span><span>{fmt(receipt.pajak)}</span></div>}
           {(receipt.service || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Service</span><span>{fmt(receipt.service)}</span></div>}
+          {isFree && <div style={{ textAlign:"center", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, color:"#3730a3", marginTop:4 }}>GRATIS · Diskon 100%</div>}
           <div style={{ ...row, fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, marginTop:3 }}>
             <span>TOTAL</span><span style={{ color:OR }}>{fmt(receipt.total)}</span>
           </div>
           {paymentKey === "cash" && <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentNote ? OR : G, fontWeight:700, marginTop:4 }}>
-            <span>{cashPaymentNote || "LUNAS"}</span>
+            <span>{cashPaymentNote || (isFree ? "GRATIS" : "LUNAS")}</span>
             {!cashPaymentNote && <span>{fmt(receipt.bayar)}</span>}
           </div>}
           <div style={{ borderTop:"1px dashed #ccc", margin:"7px 0" }}/>

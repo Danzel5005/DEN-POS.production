@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
+import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows } from "./resepHpp.js";
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
@@ -293,6 +293,52 @@ describe("resepHpp.js", () => {
     it("guards empty bahanId / invalid inputs", () => {
       expect(bahanBakuUsage("", resepMap, menu)).toEqual([]);
       expect(bahanBakuUsage("b1", null, null)).toEqual([]);
+    });
+  });
+
+  describe("bahanStockRows", () => {
+    const bahanBaku = [
+      { id: "b1", nama: "Biji Kopi", satuan: "g", stok: 500, minStok: 100, hargaSatuan: 2 },
+      { id: "b2", nama: "Susu", satuan: "ml", stok: 0, minStok: 0, hargaSatuan: 5 },
+      { id: "b3", nama: "Gula", satuan: "g", stok: 900, minStok: 0, hargaSatuan: 1 },
+    ];
+    const menu = [{ id: "m1", nama: "Kopi Susu" }];
+
+    it("uses menu LABELS and skips recipes of deleted menus", () => {
+      const resep = {
+        m1: [{ bahanId: "b1", qty: 10 }],
+        // Menu ini sudah dihapus: dulu id-nya bocor sebagai "Menu c_1794066113243_27".
+        c_1794066113243_27: [{ bahanId: "b1", qty: 4 }, { bahanId: "b3", qty: 2 }],
+      };
+      const rows = bahanStockRows({ resep, bahanBaku, menu, trxs: [] });
+      expect(rows.map((r) => r.nama)).toEqual(["Biji Kopi"]); // b3 hanya dipakai menu terhapus
+      expect(rows[0].dipakai).toEqual(["Kopi Susu"]);
+      expect(JSON.stringify(rows)).not.toContain("c_1794066113243_27");
+    });
+
+    it("counts consumed qty from transactions and splits free qty", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 10 }, { bahanId: "b2", qty: 5 }] };
+      const trxs = [
+        {
+          id: "T1", subtotal: 20000, total: 20000, discount: 0,
+          items: [{ id: "m1", nama: "Kopi Susu", qty: 2, harga: 10000 }],
+        },
+        {
+          // Diskon 100% → qty gratis, tidak dihitung sebagai qty terjual.
+          id: "T2", subtotal: 20000, total: 0, discount: 20000,
+          items: [{ id: "m1", nama: "Kopi Susu", qty: 1, harga: 20000 }],
+        },
+      ];
+      const rows = bahanStockRows({ resep, bahanBaku, menu, trxs });
+      const kopi = rows.find((r) => r.nama === "Biji Kopi");
+      expect(kopi.qty).toBe(30); // 2 porsi + 1 porsi gratis, 10 g per porsi
+      expect(kopi.qtyGratis).toBe(10);
+      expect(kopi.dipakai).toEqual(["Kopi Susu"]);
+    });
+
+    it("guards empty inputs", () => {
+      expect(bahanStockRows()).toEqual([]);
+      expect(bahanStockRows({ resep: null, bahanBaku: null, menu: null, trxs: null })).toEqual([]);
     });
   });
 });

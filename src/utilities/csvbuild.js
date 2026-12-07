@@ -1,4 +1,4 @@
-import { calcPrice } from "./calculations.js";
+import { calcPrice, isFreeTrx, trxNetRevenues } from "./calculations.js";
 import { buildTagSections, resolveItemTag } from "./reportSections.js";
 import { normalizeConfig } from "./categoryTags.js";
 import { hasRecipeEffects } from "./resepHpp.js";
@@ -70,13 +70,21 @@ function csvByDay(trxs, header, rowFn, at) {
   return [...sections, summary].join("\n");
 }
 
+// Status baris: VOID menang atas GRATIS supaya transaksi batal tidak dianggap
+// penjualan gratis.
+function trxStatusLabel(t) {
+  const isVoid = t.status === "voided" || t.voided === true;
+  if (isVoid) return "VOID";
+  return isFreeTrx(t) ? "GRATIS" : "LUNAS";
+}
+
 function trxSummaryRow(t, at) {
   const isVoid = t.status === "voided" || t.voided === true;
   const netSubtotal = Number(t.subtotal || 0) - Number(t.discount || 0);
   const total = Number(t.total ?? calcPrice(t.subtotal).total);
   return [
     t.id, t.subtotal || 0, netSubtotal, t.service || 0, t.pajak || 0, total,
-    t.bayar || 0, t.kembalian || 0, isVoid ? "VOID" : "LUNAS",
+    t.bayar || 0, t.kembalian || 0, trxStatusLabel(t),
     csvCell(isVoid ? (t.voidReason || "") : ""), at,
   ].join(",");
 }
@@ -93,7 +101,7 @@ function trxRow(t, at, categories = [], paymentMethods = [], hppForItem = null) 
   const total = Number(t.total ?? calcPrice(t.subtotal).total);
   const netSubtotal = Number(t.subtotal || 0) - Number(t.discount || 0);
   const isVoid = t.status === "voided" || t.voided === true;
-  const statusLabel = isVoid ? "VOID" : "LUNAS";
+  const statusLabel = trxStatusLabel(t);
   // Alasan void itu teks bebas; tanpa kutip, satu koma merusak seluruh kolom.
   const voidReason = isVoid ? csvCell(t.voidReason || "") : "";
   return t.items.map(item=>{
@@ -106,19 +114,31 @@ function trxRow(t, at, categories = [], paymentMethods = [], hppForItem = null) 
 }
 
 const LAP_HEADER = "Hari,Tanggal,Jumlah Trx,Pendapatan Kotor (Rp),Total Bersih (Rp),Total Modal Item (Rp),Laba Kotor (Rp),Petty Cash Awal (Rp),Total Pengeluaran (Rp),Sisa Petty Cash (Rp),Laba Bersih (Rp),Keterangan,Waktu Unduh";
+// Versi ber-kolom gratis; dipakai hanya bila periode memuat transaksi diskon
+// 100% supaya ekspor periode normal tetap identik byte-per-byte.
+const LAP_HEADER_GRATIS = "Hari,Tanggal,Jumlah Trx,Jumlah Trx Gratis,Pendapatan Kotor (Rp),Total Bersih (Rp),Total Modal Item (Rp),Modal Barang Gratis (Rp),Laba Kotor (Rp),Petty Cash Awal (Rp),Total Pengeluaran (Rp),Sisa Petty Cash (Rp),Laba Bersih (Rp),Keterangan,Waktu Unduh";
 function lapRow(t) { return [t]; } // placeholder, grouped below
 
 function csvLaporan(trxs, at, meta = {}) {
   const modalOf = (item) => modalForItem(item, meta.hppForItem);
   const byDay={};
+  const hasFree = trxs.some(isFreeTrx);
   const shiftTotals = new Map((meta.shifts || []).map((shift) => [shift.id, shift]));
+  // Modal barang gratis ikut masuk Total Modal (biayanya nyata), tapi dilaporkan
+  // terpisah supaya laba tidak terlihat lebih baik gara-gara barang keluar cuma-cuma.
+  const modalGratisOf = (t) => isFreeTrx(t)
+    ? (t.items || []).reduce((sum, i) => sum + modalOf(i) * (Number(i.qty) || 0), 0)
+    : 0;
 
   trxs.forEach(t=>{
     const k=`${t.hari}||${t.tgl} ${t.bln} ${t.thn}`;
-    if(!byDay[k]) byDay[k]={hari:t.hari,tgl:`${t.tgl} ${t.bln} ${t.thn}`,trx:0,pendapatan:0,modal:0,shifts:new Set()};
+    if(!byDay[k]) byDay[k]={hari:t.hari,tgl:`${t.tgl} ${t.bln} ${t.thn}`,trx:0,trxGratis:0,pendapatan:0,modal:0,modalGratis:0,shifts:new Set()};
     byDay[k].trx++;
+    if (isFreeTrx(t)) byDay[k].trxGratis++;
     byDay[k].pendapatan+=Number(t.total)||0;
     if (t.shiftId != null) byDay[k].shifts.add(t.shiftId);
+    const modalGratis = modalGratisOf(t);
+    byDay[k].modalGratis += modalGratis;
     t.items.forEach(i=>{byDay[k].modal+=modalOf(i)*i.qty;});
   });
 
@@ -133,11 +153,19 @@ function csvLaporan(trxs, at, meta = {}) {
       ? summaries[summaries.length - 1].remaining
       : openingCash - totalExpenses;
     const ket = d.modal === 0 ? "Modal belum diinput" : grossProfit - totalExpenses >= 0 ? "LABA" : "RUGI";
-    return [d.hari,d.tgl,d.trx,d.pendapatan,totalRevenue,d.modal,grossProfit,openingCash,totalExpenses,cashFinal,grossProfit-totalExpenses,ket,at].join(",");
+    // Kolom gratis disisipkan di posisi yang sama dengan headernya:
+    // Jumlah Trx Gratis setelah Jumlah Trx, Modal Barang Gratis setelah Total Modal.
+    return [
+      d.hari, d.tgl, d.trx,
+      ...(hasFree ? [d.trxGratis] : []),
+      d.pendapatan, totalRevenue, d.modal,
+      ...(hasFree ? [d.modalGratis] : []),
+      grossProfit, openingCash, totalExpenses, cashFinal, grossProfit - totalExpenses, ket, at,
+    ].join(",");
   });
 
-  const tot={trx:0,pend:0,mod:0};
-  trxs.forEach(t=>{tot.trx++;tot.pend+=Number(t.total)||0;t.items.forEach(i=>{tot.mod+=modalOf(i)*(Number(i.qty)||0);});});
+  const tot={trx:0,trxGratis:0,pend:0,mod:0,modalGratis:0};
+  trxs.forEach(t=>{tot.trx++;if (isFreeTrx(t)) tot.trxGratis++;tot.pend+=Number(t.total)||0;tot.modalGratis+=modalGratisOf(t);t.items.forEach(i=>{tot.mod+=modalOf(i)*(Number(i.qty)||0);});});
   const allShifts = [...new Set(trxs.map((t) => t.shiftId).filter((id) => id != null))].map((id) => shiftTotals.get(id)).filter(Boolean).sort(comparePettyCashShifts);
   const allSummaries = allShifts.map(getPettyCashSummary);
   const openingCash = allSummaries.length ? allSummaries.reduce((sum, summary) => sum + summary.openingCash, 0) : Number(meta.openingCash) || 0;
@@ -148,8 +176,15 @@ function csvLaporan(trxs, at, meta = {}) {
     ? allSummaries[allSummaries.length - 1].remaining
     : openingCash - totalExpenses;
   const totNetProfit = totGrossProfit - totalExpenses;
-  rows.push(["TOTAL","",tot.trx,tot.pend,totGross,tot.mod,totGrossProfit,openingCash,totalExpenses,totCashFinal,totNetProfit,tot.mod===0?"Modal belum diinput":totCashFinal>=0?"LABA":"RUGI",at].join(","));
-  return [LAP_HEADER,...rows].join("\n");
+  rows.push([
+    "TOTAL", "", tot.trx,
+    ...(hasFree ? [tot.trxGratis] : []),
+    tot.pend, totGross, tot.mod,
+    ...(hasFree ? [tot.modalGratis] : []),
+    totGrossProfit, openingCash, totalExpenses, totCashFinal, totNetProfit,
+    tot.mod === 0 ? "Modal belum diinput" : totCashFinal >= 0 ? "LABA" : "RUGI", at,
+  ].join(","));
+  return [hasFree ? LAP_HEADER_GRATIS : LAP_HEADER,...rows].join("\n");
 }
 
 const PETTY_CASH_HEADER = "Tanggal,Shift,Waktu,Jenis,Keterangan,Jumlah (Rp),Sisa Petty Cash (Rp)";
@@ -222,13 +257,21 @@ function csvPettyCashReport(shifts = [], dateRange = {}) {
 
 function csvSalesRate(trxs, menuList, at, hppForItem = null, categories = [], categoryTags = null) {
   const map={};
-  menuList.forEach(m=>{ map[m.nama]={nama:m.nama,qty:0,rev:0,modal:0,kategori:m.kategori}; });
-  trxs.forEach(t=>{t.items.forEach(i=>{
-    if(!map[i.nama]) map[i.nama]={nama:i.nama,qty:0,rev:0,modal:0,kategori:i.kategori};
-    const modal = modalForItem(i, hppForItem);
-    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=modal*i.qty;
-    if (map[i.nama].kategori == null && i.kategori != null) map[i.nama].kategori = i.kategori;
-  });});
+  menuList.forEach(m=>{ map[m.nama]={nama:m.nama,qty:0,qtyGratis:0,rev:0,modal:0,kategori:m.kategori}; });
+  trxs.forEach(t=>{
+    const netRevenues = trxNetRevenues(t);
+    (t.items || []).forEach((i, idx)=>{
+      if(!map[i.nama]) map[i.nama]={nama:i.nama,qty:0,qtyGratis:0,rev:0,modal:0,kategori:i.kategori};
+      const modal = modalForItem(i, hppForItem);
+      // Pendapatan agregat selalu ternet diskon transaksi; item gratis jadi Rp 0
+      // tapi qty-nya tetap dihitung sebagai barang terjual.
+      map[i.nama].qty+=i.qty;
+      if (isFreeTrx(t)) map[i.nama].qtyGratis+=i.qty;
+      map[i.nama].rev+=netRevenues[idx] || 0;
+      map[i.nama].modal+=modal*i.qty;
+      if (map[i.nama].kategori == null && i.kategori != null) map[i.nama].kategori = i.kategori;
+    });
+  });
   const sorted=Object.values(map).sort((a,b)=>b.qty-a.qty);
   const h="Peringkat,Nama Menu,Total Qty,Pendapatan (Rp),Modal (Rp),Laba (Rp),Status,Waktu Unduh";
   const rowsFn=(list)=>list.map((m,i)=>[i+1,`"${m.nama}"`,m.qty,m.rev,m.modal,m.rev-m.modal,m.qty===0?"BELUM TERJUAL":"Terjual",at].join(","));
@@ -259,30 +302,44 @@ function csvSalesRate(trxs, menuList, at, hppForItem = null, categories = [], ca
 }
 
 function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hppForItem = null) {
-  const h="Nama Menu,Kategori,Harga Jual,Modal,Total Qty,Pendapatan,Total Modal,Laba,Margin (%),Status,Waktu Unduh";
+  // Kolom "Qty Gratis" hanya muncul bila periode ini memuat transaksi gratis,
+  // supaya ekspor data tanpa diskon tetap identik byte-per-byte.
+  const hasFree = trxs.some(isFreeTrx);
+  const h = hasFree
+    ? "Nama Menu,Kategori,Harga Jual,Modal,Total Qty,Qty Gratis,Pendapatan,Total Modal,Laba,Margin (%),Status,Waktu Unduh"
+    : "Nama Menu,Kategori,Harga Jual,Modal,Total Qty,Pendapatan,Total Modal,Laba,Margin (%),Status,Waktu Unduh";
   const map={};
-  trxs.forEach(t=>{t.items.forEach(i=>{
-    if(!map[i.nama]) map[i.nama]={qty:0,rev:0,modal:0};
-    const modal = modalForItem(i, hppForItem);
-    map[i.nama].qty+=i.qty; map[i.nama].rev+=i.harga*i.qty; map[i.nama].modal+=modal*i.qty;
-  });});
+  trxs.forEach(t=>{
+    const netRevenues = trxNetRevenues(t);
+    (t.items || []).forEach((i, idx)=>{
+      if(!map[i.nama]) map[i.nama]={qty:0,qtyGratis:0,rev:0,modal:0};
+      const modal = modalForItem(i, hppForItem);
+      map[i.nama].qty+=i.qty;
+      if (isFreeTrx(t)) map[i.nama].qtyGratis+=i.qty;
+      map[i.nama].rev+=netRevenues[idx] || 0;
+      map[i.nama].modal+=modal*i.qty;
+    });
+  });
+  const gratisCells = (d) => hasFree ? [d.qtyGratis || 0] : [];
   const rowOf = (m) => {
-    const d=map[m.nama]||{qty:0,rev:0,modal:0};
-    const laba=d.rev-d.modal; const margin=d.rev>0?((laba/d.rev)*100).toFixed(1):"N/A";
+    const d=map[m.nama]||{qty:0,qtyGratis:0,rev:0,modal:0};
+    const rev = d.rev;
+    const laba=rev-d.modal; const margin=rev>0?((laba/rev)*100).toFixed(1):"N/A";
     const status=d.qty===0?"Belum Terjual":"Terjual";
     const catLabel = getCategoryLabel(m.kategori, categories);
-    return [`"${m.nama}"`,catLabel,m.harga,m.modal||0,d.qty,d.rev,d.modal,laba,margin,status,at].join(",");
+    return [`"${m.nama}"`,catLabel,m.harga,m.modal||0,d.qty,...gratisCells(d),rev,d.modal,laba,margin,status,at].join(",");
   };
   // Segmented rows memakai HARGA AKTUAL dari transaksi, bukan harga katalog:
   // modifier dan tier harga sudah masuk ke item.harga, jadi memakai harga
   // katalog akan membuat "Harga Satuan" tidak cocok dengan "Total".
   const soldRowOf = (row) => {
-    const d = map[row.nama] || { qty: 0, rev: 0, modal: 0 };
-    const laba = d.rev - d.modal;
-    const margin = d.rev > 0 ? ((laba / d.rev) * 100).toFixed(1) : "N/A";
-    const unitPrice = d.qty > 0 ? Math.round(d.rev / d.qty) : row.hargaSatuan;
+    const d = map[row.nama] || { qty: 0, qtyGratis: 0, rev: 0, modal: 0 };
+    const rev = d.rev;
+    const laba = rev - d.modal;
+    const margin = rev > 0 ? ((laba / rev) * 100).toFixed(1) : "N/A";
+    const unitPrice = d.qty > 0 ? Math.round(rev / d.qty) : row.hargaSatuan;
     const unitModal = d.qty > 0 ? Math.round(d.modal / d.qty) : 0;
-    return [`"${row.nama}"`,row.kategori,unitPrice,unitModal,d.qty,d.rev,Math.round(d.modal),laba,margin,"Terjual",at].join(",");
+    return [`"${row.nama}"`,row.kategori,unitPrice,unitModal,d.qty,...gratisCells(d),rev,Math.round(d.modal),laba,margin,"Terjual",at].join(",");
   };
   const subtotalTotal = trxs.reduce((sum, trx) => sum + Number(trx.subtotal || 0) - Number(trx.discount || 0), 0);
   const serviceTotal = trxs.reduce((sum, trx) => sum + (Number(trx.service) || 0), 0);
@@ -300,7 +357,7 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
     out.push(`=== TAG: ${section.label} ===`);
     out.push(`No,${h}`);
     out.push(...(section.rows || []).map((row, index) => `${index + 1},${soldRowOf(row)}`));
-    out.push(`TOTAL,${section.label},,,,${section.qty},${section.total},,,,,`);
+    out.push(`TOTAL,${section.label},,,,${section.qty},${hasFree ? `${section.rows.reduce((sum, r) => sum + (r.qtyGratis || 0), 0)},` : ""}${section.total},,,,,`);
     out.push("");
   });
   out.push(...ringkasan);
@@ -308,21 +365,64 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
 }
 
 // Stock Report CSV - Laporan Stok
-function csvStok(menuList, categories = [], at, bahanRows = null) {
-  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Status,Waktu Unduh";
-  const rows = menuList.map(m => {
+// Stok tersedia + barang keluar (terjual/gratis) dalam satu file, menggantikan
+// CSV Barang Keluar. Bagian menu dipisah per tag; bahan resep HPP di akhir.
+// Transaksi gratis tetap dihitung sebagai barang keluar supaya stok dan
+// penjualan cocok.
+function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null) {
+  // Agregasi qty keluar per nama menu. Menu yang sudah dihapus tidak
+  // ditampilkan lagi walau ada penjualan lamanya (laporan ini tentang stok
+  // katalog saat ini).
+  // shortcut: penjualan menu terhapus tidak masuk total, tampilkan baris
+  // "item tak dikenal" kalau nanti perlu rekonsiliasi qty penuh.
+  const sold = new Map();
+  (Array.isArray(trxs) ? trxs : []).forEach((t) => {
+    const free = isFreeTrx(t);
+    (t.items || []).forEach((i) => {
+      const nama = String(i?.nama || "").trim();
+      const qty = Number(i?.qty) || 0;
+      if (!nama || !qty) return;
+      const entry = sold.get(nama) || { qty: 0, qtyGratis: 0 };
+      entry.qty += qty;
+      if (free) entry.qtyGratis += qty;
+      sold.set(nama, entry);
+    });
+  });
+
+  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Qty Terjual,Qty Gratis,Total Qty Keluar,Status,Waktu Unduh";
+  const rowOf = (m) => {
+    const d = sold.get(String(m.nama || "").trim()) || { qty: 0, qtyGratis: 0 };
     const catLabel = getCategoryLabel(m.kategori, categories);
     const stok = m.stok === null ? "Tidak Dibatasi" : String(m.stok || 0);
     const status = m.stok === null ? "Tidak Dibatasi" : (m.stok <= 0 ? "HABIS" : m.stok <= 5 ? "RENDAH" : "TERSEDIA");
-    return [`"${m.nama}"`, catLabel, m.harga, m.modal || 0, stok, status, at].join(",");
-  });
-    const out = [h, ...rows];
+    return [`"${m.nama}"`, catLabel, m.harga, m.modal || 0, stok, d.qty - d.qtyGratis, d.qtyGratis, d.qty, status, at].join(",");
+  };
+
+  const out = [];
+  const config = categoryTags ? normalizeConfig(categoryTags) : null;
+  if (!config) {
+    out.push(h, ...(menuList || []).map(rowOf));
+  } else {
+    const buckets = new Map(config.registry.map((tag) => [tag.key, { label: tag.label, rows: [] }]));
+    (menuList || []).forEach((m) => {
+      const tag = resolveItemTag(m, categories, config);
+      (buckets.get(tag.key) || buckets.get("lainnya") || { rows: [] }).rows.push(m);
+    });
+    buckets.forEach((bucket) => {
+      if (!bucket.rows.length) return;
+      out.push(`=== TAG: ${bucket.label} ===`, h, ...bucket.rows.map(rowOf), "");
+    });
+  }
+
   if (bahanRows && bahanRows.length) {
-    out.push("", "STOK BAHAN BAKU (RESEP HPP)",
-      "Nama Bahan,Satuan,Stok Tersedia,Stok Minimum,Harga Satuan,Nilai Stok,Dipakai di Menu,Status,Waktu Unduh");
-    bahanRows.forEach(b => {
+    if (out.length && out[out.length - 1] !== "") out.push("");
+    out.push("STOK BAHAN BAKU (RESEP HPP)",
+      "Nama Bahan,Satuan,Stok Tersedia,Stok Minimum,Harga Satuan,Nilai Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Dipakai di Menu,Status,Waktu Unduh");
+    bahanRows.forEach((b) => {
       const status = b.stok <= 0 ? "HABIS" : (b.minStok > 0 && b.stok <= b.minStok) ? "RENDAH" : "TERSEDIA";
-      out.push([`"${b.nama}"`, b.satuan, b.stok, b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, `"${b.dipakai.join("|")}"`, status, at].join(","));
+      const qty = Number(b.qty) || 0;
+      const gratis = Number(b.qtyGratis) || 0;
+      out.push([`"${b.nama}"`, b.satuan, b.stok, b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, qty - gratis, gratis, qty, `"${(b.dipakai || []).join("|")}"`, status, at].join(","));
     });
   }
   return out.join("\n");
@@ -333,10 +433,16 @@ function csvMetodeBayar(trxs, at, paymentMethods = []) {
     if (!m || typeof m !== "string") return "cash";
     return m === "transfer-bca" ? "debit-bca" : m === "qris" ? "qris-bca" : m;
   };
+  // Transaksi diskon 100% tidak punya nominal, jadi dipisah ke baris sendiri
+  // supaya tetap terlihat jumlahnya tanpa mengotori pendapatan per metode.
+  const GRATIS_KEY = "__gratis";
+  const GRATIS_LABEL = "Gratis (Diskon 100%)";
+  const keyOf = (t) => isFreeTrx(t) ? GRATIS_KEY : normalize(t.metodeBayar);
+  const hasFree = trxs.some(isFreeTrx);
 
   const seenMethods = new Set();
   trxs.forEach(t => {
-    const key = normalize(t.metodeBayar);
+    const key = keyOf(t);
     seenMethods.add(key);
   });
 
@@ -349,21 +455,22 @@ function csvMetodeBayar(trxs, at, paymentMethods = []) {
       "debit-bni",
       "qris-bca",
       "qris-bni",
+      ...(hasFree ? [GRATIS_KEY] : []),
     ])
   ];
 
   const LABELS_M = Object.fromEntries([
     ...paymentMethods.map(m => [normalize(m.key), m.label]),
-    ...trxs.map(t => [normalize(t.metodeBayar), getPaymentMethodLabel(t.metodeBayar, paymentMethods, t.metodeBayarLabel)])
+    ...trxs.map(t => [keyOf(t), keyOf(t) === GRATIS_KEY ? GRATIS_LABEL : getPaymentMethodLabel(t.metodeBayar, paymentMethods, t.metodeBayarLabel)])
   ]);
 
-  const getLabel = (key) => LABELS_M[key] ?? getPaymentMethodLabel(key, paymentMethods);
+  const getLabel = (key) => key === GRATIS_KEY ? GRATIS_LABEL : (LABELS_M[key] ?? getPaymentMethodLabel(key, paymentMethods));
 
   // Per hari per metode
   const byDay = {};
   trxs.forEach(t => {
     const k = `${t.hari}||${t.tgl} ${t.bln} ${t.thn}`;
-    const m = normalize(t.metodeBayar);
+    const m = keyOf(t);
     if(!byDay[k]) byDay[k] = {hari:t.hari, tgl:`${t.tgl} ${t.bln} ${t.thn}`, data:{}};
     if(!byDay[k].data[m]) byDay[k].data[m] = {trx:0,total:0};
     byDay[k].data[m].trx++;
@@ -382,7 +489,7 @@ function csvMetodeBayar(trxs, at, paymentMethods = []) {
 
   // Ringkasan total
   const sumRows = METHODS.map(m => {
-    const filtered = trxs.filter(t => normalize(t.metodeBayar)===m);
+    const filtered = trxs.filter(t => keyOf(t)===m);
     const tot = filtered.reduce((s,t)=>s+t.total,0);
     return ["TOTAL","Semua Hari", getLabel(m), filtered.length, tot, at].join(",");
   });
@@ -405,4 +512,4 @@ function csvRestock(restockRows = [], at) {
   return [h, ...rows].join("\n");
 }
 
-export {csvByDay,TRX_HEADER, TRX_SUMMARY_HEADER, trxSummaryRow, LAP_HEADER, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};
+export {csvByDay,TRX_HEADER, TRX_SUMMARY_HEADER, trxSummaryRow, LAP_HEADER, LAP_HEADER_GRATIS, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, csvRestock, trxRow};

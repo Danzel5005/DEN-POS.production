@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
+import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js";
@@ -11,7 +12,7 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
-import { hasRecipeEffects, recipeEffectsFromSnapshot } from "../utilities/resepHpp.js";
+import { hasRecipeEffects, bahanStockRows } from "../utilities/resepHpp.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_ }) {
@@ -95,6 +96,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const mod=shiftTrx.reduce((s,t)=>{t.items.forEach(i=>{s+=(i.modal||0)*i.qty;});return s;},0);
   const sub=shiftTrx.reduce((s,t)=>s+t.subtotal,0);
   const laba=revList-mod;
+  // Transaksi diskon 100% tidak menambah pendapatan, tapi modal barangnya nyata.
+  const freeTrxList = shiftTrx.filter(isFreeTrx);
+  const freeModal = freeTrxList.reduce((sum, t) => sum + (t.items || []).reduce((inner, i) => inner + (Number(i.modal) || 0) * (Number(i.qty) || 0), 0), 0);
   const hasModal=shiftTrx.some(t=>t.items.some(i=>i.modal>0));
   const shiftsWithActive = activeShift?.id && !shifts.some((shift) => shift.id === activeShift.id)
     ? [...shifts, activeShift]
@@ -146,23 +150,13 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       },0)
     : 0;
   const hasHppResep=showResepHpp&&hppResep>0;
-    const bahanResepRows = !showResepHpp ? null : (() => {
-    const resep = advancedData?.resep || {};
-    const used = {};
-    Object.entries(resep).forEach(([menuId, lines]) => {
-      const nama = menu.find(m => String(m.id) === String(menuId))?.nama || `Menu ${menuId}`;
-      (lines || []).forEach(l => { (used[l.bahanId] ||= []).push(nama); });
-    });
-    shiftTrx.forEach((trx) => (trx.items || []).forEach((item) => {
-      const nama = String(item.nama || `Menu ${item.id}`);
-      recipeEffectsFromSnapshot(item.modifierSnapshot).forEach((effect) => {
-        (used[effect.bahanId] ||= []).push(nama);
-      });
-    }));
-    return (advancedData?.bahanBaku || [])
-      .filter(b => used[b.id])
-      .map(b => ({ ...b, dipakai: [...new Set(used[b.id])] }));
-  })();
+  // Bahan baku untuk CSV Laporan Stok: label menu (bukan id) + qty keluar.
+  const bahanResepRows = !showResepHpp ? null : bahanStockRows({
+    resep: advancedData?.resep || {},
+    bahanBaku: advancedData?.bahanBaku || [],
+    menu,
+    trxs: shiftTrx,
+  });
  const showCashFlow = advOn("cashFlow");
   const labelOf = (key) => {
     const k = String(key || "cash").trim();
@@ -457,6 +451,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:"#b87a00",s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
           {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?G:"#e84040",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
           {l:"Margin",v:sub>0?`${((netProfit/(sub||1))*100).toFixed(1)}%`:"-",c:"#1a5fb4",s:hasModal?"laba bersih / sub total":"belum ada modal",key:"margin"},
+            ...(freeTrxList.length?[{l:"Trx Gratis",v:`${freeTrxList.length} trx`,c:"#6b7280",s:`Modal gratis ${fmt(freeModal)} · tidak masuk pendapatan`,key:"free-trx"}]:[]),
             ...(showResepHpp?[{l:"HPP dari Resep",v:hasHppResep?fmt(hppResep):"Belum ada resep",c:"#1a5fb4",s:hasHppResep?`${resepMissingCount.n>0?`${resepMissingCount.n} item tanpa resep`:"estimasi otomatis"}`:"-",key:"hppresep"}]:[]),
         ].map((s,i)=>{
           const selected = detailType === s.key;
@@ -582,7 +577,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                           <td style={{padding:"4px 6px"}}>{row.kategori}</td>
                           <td style={{padding:"4px 6px"}}>{row.nama}</td>
                           <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
-                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.hargaSatuan)}</td>
+                          {/* Harga satuan diturunkan dari pendapatan ternet supaya
+                              kolom Harga × Qty = Total (diskon sudah dialokasikan). */}
+                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.qty > 0 ? Math.round(row.total / row.qty) : row.hargaSatuan)}</td>
                           <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
                         </tr>
                       ))}
@@ -767,10 +764,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Daftar stok semua menu dengan kategori, harga, dan status ketersediaan.",
+            desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar. Termasuk stok bahan baku resep HPP.",
             btn:"Unduh CSV Stok",
             fn:()=>doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvStok(menu, menuH?.cats || [], at(), bahanResepRows))},
+              csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags))},
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",

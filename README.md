@@ -68,7 +68,7 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 - Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
-- Laporan stok.
+- Laporan stok lengkap: stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP.
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.

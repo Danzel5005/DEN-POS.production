@@ -5,6 +5,7 @@
 // yang mengalahkan klaim "AI" kompetitor dengan SQL sederhana.
 
 import { isVoided } from "./utils.js";
+import { trxNetRevenues } from "./calculations.js";
 
 // Jam dari transaksi. `t.jam` adalah string "HH" dari getNow(); kalau hilang,
 // turunkan dari timestamp ISO supaya data lama tetap terhitung.
@@ -113,17 +114,20 @@ function buildOmsetSummary(transactions = [], { labelOf = (k) => k } = {}) {
 }
 
 // topItems — item terlaris berdasarkan qty, dengan pendapatan.
+// Pendapatan ternet diskon transaksi (sama seperti CSV per menu); item dari
+// transaksi diskon 100% tetap dihitung qty-nya dengan pendapatan 0.
 function topItems(transactions = [], limit = 5) {
   const map = new Map();
   for (const trx of Array.isArray(transactions) ? transactions : []) {
     if (isVoided(trx)) continue;
-    for (const item of trx.items || []) {
+    const netRevenues = trxNetRevenues(trx);
+    for (const [idx, item] of (trx.items || []).entries()) {
       const nama = item?.nama;
       if (!nama) continue;
       const qty = Number(item.qty || 0);
       const entry = map.get(nama) || { nama, qty: 0, revenue: 0 };
       entry.qty += qty;
-      entry.revenue += qty * Number(item.harga || 0);
+      entry.revenue += netRevenues[idx] || 0;
       map.set(nama, entry);
     }
   }
