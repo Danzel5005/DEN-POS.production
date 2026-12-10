@@ -2,6 +2,320 @@
 
 All notable changes to this project are documented in this file.
 
+<<<<<<< HEAD
+=======
+## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang
+
+### Fitur Baru dan Penyempurnaan
+
+- **`stores` kini diperlakukan sebagai cabang.** Satu desktop tetap terikat satu
+  cabang (`devices.store_id`), sementara `store_users` menjadi daftar akses web
+  user ke cabang. Web app punya pemilih cabang di topbar; seluruh halaman
+  (Presensi, Isi Stok, Laporan, Riwayat, Data Tersinkron, Perangkat, Dapur)
+  mengikuti cabang aktif dan tidak lagi mencampur data beberapa cabang.
+- **Pairing perangkat wajib lewat admin cabang.** `pair_device(p_code,
+  p_store_id)` hanya berhasil bila pemanggil adalah `web_role = 'admin'` pada
+  cabang tujuan, cabang berstatus aktif, dan desktop belum terikat cabang lain.
+  Pairing **tidak lagi membuat cabang baru** bernama "Toko Baru"; cabang dibuat
+  oleh pemilik aplikasi lalu diklaim sekali lewat RPC `claim_store(kode)`.
+- **RPC baru untuk akses cabang:** `grant_store_access`, `revoke_store_access`,
+  `list_my_stores`, `list_store_devices`, `claim_store`. Cabang tidak bisa
+  kehilangan admin terakhirnya, dan admin tidak dapat mencabut aksesnya sendiri.
+- **Audit akses perangkat.** Tabel `device_events` mencatat pairing, revoke,
+  activate, klaim cabang, serta perubahan membership (siapa, cabang mana,
+  kapan). Riwayat ini tampil di halaman Perangkat untuk admin cabang.
+- **Halaman Perangkat sadar cabang:** daftar perangkat, tombol pairing, dan
+  tombol Cabut/Aktifkan hanya untuk cabang aktif dan hanya untuk admin cabang.
+
+### Perbaikan Keamanan
+
+- **Pendaftaran ulang perangkat tidak bisa lagi menimpa kredensial.** Perangkat
+  yang sudah terdaftar diverifikasi terhadap `credential_hash` di database, bukan
+  terhadap `secretProof` kiriman body, sehingga pihak lain tidak dapat mengambil
+  alih perangkat aktif (`DEVICE_CREDENTIAL_MISMATCH`).
+- **Kode pairing sekali pakai lebih ketat:** kode lama yang belum dipakai
+  dibatalkan setiap kali perangkat meminta kode baru.
+- **CORS tidak lagi wildcard.** `Access-Control-Allow-Origin` hanya diberikan
+  untuk origin di secret `ALLOWED_ORIGINS` (default: localhost untuk dev).
+- **Rate limit per perangkat** pada `devices-register`, `devices-status`,
+  `devices-heartbeat`, `sync-upload`, `stock-exchange`, dan endpoint KDS.
+- **Cabang nonaktif menghentikan perangkat**, bukan hanya menyembunyikan UI
+  (`STORE_INACTIVE`).
+- **Staff tidak dapat memasangkan, mencabut, atau mengaktifkan perangkat**, dan
+  admin cabang A tidak dapat menyentuh perangkat cabang B.
+- Tabel `devices` kini hanya bisa dibaca web app; semua perubahan lewat RPC.
+- Pesan error Edge Function tidak lagi memuat detail internal database.
+
+### Perubahan Perilaku yang Disengaja
+
+- RPC `pair_device(text)` dihapus dan diganti `pair_device(text, uuid)`; web app
+  versi lama harus memuat ulang. Perpindahan desktop antar cabang kini ditolak
+  (`DEVICE_ALREADY_PAIRED`) sampai perangkat dicabut lebih dulu.
+- Hak isi stok mengikuti `web_role` cabang (`purchasing`/`admin`), bukan kolom
+  `permission` historis.
+- Logout dan pergantian sesi menghapus pilihan cabang dari cache browser.
+
+## v1.5.2 — Nilai rupiah Laporan Stok, modal dari HPP resep, dan perapian Open Bill
+
+### Fitur Baru dan Penyempurnaan
+
+- **Laporan Stok menambah tiga kolom nilai.** Bagian menu kini memuat
+  `Harga Terjual`, `Harga Gratis`, dan `Harga Total` (qty × modal), bagian bahan
+  baku memuat kolom yang sama dengan qty × harga satuan (rupiah dibulatkan
+  karena qty bahan bisa pecahan). Qty yang dipakai persis sama dengan kolom
+  `Qty Terjual` / `Qty Gratis` / `Total Qty Keluar`.
+- **Modal efektif item menu = HPP resep** bila Fitur Tingkat Lanjut
+  "Resep & HPP Otomatis" aktif dan resepnya valid (punya minimal satu baris
+  bahan dengan qty > 0 dan semua bahannya masih ada). Perhitungannya lewat satu
+  resolver murni `modalInfo` / `effectiveModal` di
+  `src/utilities/resepHpp.js`, termasuk recipeEffects modifier. Fitur dimatikan
+  atau resep tidak lengkap → modal manual kembali otomatis; `modal` di data
+  menu/tabel `products` tidak pernah ditimpa.
+- **Transaksi baru menyimpan modal efektif** (HPP resep) di tiap baris item saat
+  checkout, sehingga laba per transaksi akurat. Transaksi lama tidak dimigrasi
+  dan open bill tetap memakai modal katalog.
+- **UI Kelola & editor menu menampilkan modal otomatis.** Baris menu menulis
+  `Modal: Rp X (HPP otomatis)` (plus peringatan "Resep tidak lengkap, memakai
+  modal manual" bila ada bahan hilang), dan field "Harga Modal" di form menu
+  menjadi read-only dengan hint "Diambil otomatis dari HPP resep" — nilai manual
+  tetap tersimpan.
+- **CSV "Semua Transaksi Detail" memuat field resi tambahan.** Field
+  `settings.receiptAdditionals` berkategori `receipt` dan tidak disembunyikan
+  kini menjadi kolom sendiri sebelum `Waktu Unduh`, baik di baris item maupun di
+  blok `RINCIAN PER TRANSAKSI`. Tanpa field resi, CSV tetap identik dengan
+  sebelumnya. Nilai teks bebas (koma, kutip, newline, formula `=+-@`) di-escape
+  dengan `csvCell`. Helper baru: `receiptExtraFields` dan `trxHeaderWith`.
+- **BillDetailModal mengikuti gaya PayModal:** dialog tengah dengan bagian
+  header / body scroll / footer, ringkasan order bergaya kotak LT, kotak info
+  pelanggan + field resi bergaya infoLight, dan tombol "Bayar" oranye. `zIndex`
+  tetap 400 dan semua aksi (Bayar, Tambah Pesanan, Hapus, Esc, klik luar) tidak
+  berubah.
+- **Halaman Open Bill disamakan dengan halaman lain:** toolbar `page-toolbar`
+  bergaya ViewKelola, kartu tagihan bergaya kartu Riwayat (border, radius,
+  hover), tombol "Hapus Semua" memakai gaya danger yang konsisten.
+
+### Perbaikan Bug
+
+- **Tag meja pada kartu Open Bill akhirnya menyala.** Strip status dan border
+  meja sebelumnya hanya membaca `bill.tableNum`, padahal bill baru menyimpan
+  `tableNumber` — akibatnya tagihan baru tidak pernah ter-highlight.
+- **Padding CSS tidak valid di Open Bill & BillDetailModal.** Nilai
+  `${SPACING.x} ...` tanpa satuan menghasilkan padding yang diabaikan browser;
+  semuanya diganti angka px valid.
+- **Emoji rusak pada empty state Open Bill.** Karakter pengganti (U+FFFD) diganti
+  ikon struk 🧾.
+- Subjudul toolbar Open Bill tidak lagi memakai ternary yang kedua cabangnya
+  sama.
+
+### Perubahan Perilaku yang Disengaja
+
+- Header CSV Laporan Stok berubah (kolom nilai baru), sehingga file lama tidak
+  bisa dibaca balik dengan format baru. File CSV transaksi hanya berubah bila
+  field resi tambahan diaktifkan.
+- Kolom nilai Laporan Stok memakai modal katalog **saat ini**, bukan snapshot
+  per transaksi; item bermodifier dengan recipeEffects bisa berbeda dari HPP
+  aktual per baris transaksi. Sudah ditandai `ponytail:` di `csvbuild.js`.
+- Transaksi baru ber-modal HPP tidak lagi ikut dihitung pada blok estimasi
+  "HPP dari Resep" di Laporan (tidak dobel hitung).
+- `updates/latest.json` masih menunjuk versi 1.5.0; versi di aplikasi dan
+  package sudah 1.5.2.
+
+### Pengujian
+
+- `src/utilities/csvbuild.test.js`: kolom nilai Laporan Stok (qty × modal,
+  transaksi gratis, `modalOf` vs `m.modal`), header baru, serta field resi
+  (header, urutan, escape, sel kosong, ringkasan per transaksi) dan jaminan
+  output lama identik tanpa field resi.
+- `src/utilities/advancedData.test.js`: `modalInfo` / `effectiveModal` (fitur
+  mati, resep valid, bahan hilang, tanpa resep, recipeEffects).
+- `src/hooks/useCart.resepModal.test.jsx`: modal HPP di transaksi baru, modal
+  manual saat fitur mati, dan resolver belum siap.
+- `src/components/BillDetailModal.test.jsx`: total sama dengan `calcPrice`,
+  aksi Bayar / Tambah Pesanan / Hapus berurutan dengan `onClose`, Esc, klik luar,
+  dan field resi kosong tampil "—".
+
+## v1.5.1 — Laporan Stok dan Barang Keluar digabung
+
+### Perbaikan Bug
+
+- **Kolom "Dipakai di Menu" pada CSV Laporan Stok tidak lagi menampilkan key
+  menu.** Sebelumnya resep yang menunjuk ke menu yang sudah dihapus bocor
+  sebagai `Menu c_1794066113243_27`. Sekarang baris resep yatim seperti itu
+  dibuang, dan semua entri memakai label menu.
+
+### Perubahan
+
+- **CSV Laporan Stok dan CSV Barang Keluar digabung menjadi satu CSV Laporan
+  Stok.** Kolom `Qty Terjual`, `Qty Gratis`, dan `Total Qty Keluar` kini ada di
+  bagian menu maupun bagian bahan baku resep HPP, sehingga kartu ekspor "Barang
+  Keluar" dihapus (fungsi `csvStokKeluar` dihapus).
+- Bagian menu dipisah per tag (`=== TAG: ... ===`) seperti laporan lain; qty
+  keluar diagregasi untuk seluruh periode/shift yang sedang dilaporkan.
+
+## Transaksi gratis dan pendapatan per menu ternet diskon
+
+### Perbaikan Bug
+
+- **Pendapatan per menu/tag sekarang ternet diskon.** Sebelumnya `csvPerMenu`
+  dan `csvSalesRate` (serta section per tag dan ringkasan per tag di
+  ViewLaporan) menghitung `harga × qty` (harga kotor), sehingga transaksi
+  berdiskon parsial tampak menghasilkan lebih banyak daripada kenyataan dan
+  totalnya tidak cocok dengan Hasil Bersih transaksi. Diskon kini dibagi
+  proporsional ke tiap item, dan sisa pembulatan (< Rp 1) dibebankan ke item
+  terakhir supaya Σ pendapatan item = `subtotal - diskon`. Kolom
+  `Subtotal Jual` per baris di CSV transaksi **tetap harga kotor** karena sudah
+  ada kolom Hasil Bersih per transaksi.
+- **Transaksi diskon 100% (total 0) kini terlacak.** Stok tetap terpotong dan
+  muncul sebagai barang keluar di seluruh CSV, tetapi tidak dihitung sebagai
+  pendapatan. Transaksi seperti ini ditandai `isFree: true` saat pembayaran;
+  data lama tanpa field tersebut tetap terbaca karena statusnya diturunkan dari
+  `subtotal`, `discount`, dan `total`.
+
+### Fitur Baru dan Penyempurnaan
+
+- **Badge GRATIS** di Riwayat Transaksi, detail Open Bill, dan modal resi.
+  ViewLaporan menampilkan kartu "Trx Gratis" berisi jumlah transaksi dan modal
+  barang gratis tanpa memasukkannya ke pendapatan.
+- **CSV Barang Keluar (`csvStokKeluar`)** baru: Tanggal, Nama Item, Qty
+  Terjual, Qty Gratis, Total Qty Keluar — diunduh dari kartu ekspor di
+  ViewLaporan.
+- **CSV Per Menu** menambah kolom `Qty Gratis`; Total Qty tetap menghitung item
+  gratis dan Total Modal tetap dihitung.
+- **CSV Laporan** menambah kolom `Jumlah Trx Gratis` dan
+  `Modal Barang Gratis (Rp)`. Modal gratis sudah termasuk di Total Modal Item
+  (tidak dobel), tetapi dilaporkan terpisah agar laba tidak terlihat lebih baik.
+- **CSV Metode Bayar** menampilkan baris `Gratis (Diskon 100%)` berisi jumlah
+  transaksi dengan nominal 0, tanpa mencampurnya ke pendapatan per metode.
+- Status baris transaksi gratis menjadi `GRATIS` (VOID tetap menang).
+
+### Perubahan Perilaku yang Disengaja
+
+- Laporan periode lama yang memuat transaksi diskon parsial akan menghasilkan
+  angka pendapatan per menu/tag yang **lebih kecil** bila diekspor ulang. Ini
+  adalah nilai yang benar; angka lama adalah bug.
+- Transaksi tanpa diskon menghasilkan CSV yang identik byte-per-byte dengan
+  versi sebelumnya.
+
+### Pengujian
+
+- `src/utilities/csvbuild.test.js`: kasus transaksi normal (output identik),
+  diskon parsial (pendapatan per menu ternet diskon dan jumlahnya cocok dengan
+  hasil bersih transaksi), serta transaksi gratis (status GRATIS, Qty Gratis,
+  modal tetap terhitung, metode bayar, dan CSV barang keluar).
+- `src/utilities/calculations.test.js`, `src/utilities/reportSections.test.js`,
+  dan `src/utilities/insights.test.js` mencakup helper `isFreeTrx`,
+  `itemNetRevenue`, `trxNetRevenues`, agregasi per tag, dan menu terlaris.
+- `src/components/modals/ReceiptModal.test.jsx` mencakup badge GRATIS.
+- `electron/db.test.cjs`: `process-payment` dengan total 0 tetap memotong stok
+  dan menulis baris `stock_movements` type `sale`; void mengembalikannya.
+
+
+## v1.5.0 — Lisensi Ed25519, kerapihan CSV, dan backup menyeluruh
+
+### Fitur Baru dan Penyempurnaan
+
+- **Lisensi Ed25519 + epoch:** token lisensi kini ditandatangani Ed25519 dan
+  memuat `hwid`, `epoch`, `tipe`, `licenseId`, `issuedAt`, serta `expiresAt`.
+  Tipe yang tersedia: `week` (7 hari), `month` (30 hari), `year` (365 hari), dan
+  `lifetime`. Masa trial dihitung dari tanggal terbit, bukan dari aktivasi
+  pertama.
+- **Generator lisensi internal:** `license-generator-android/` menerbitkan token
+  untuk satu Hardware ID pada satu epoch, lengkap dengan riwayat epoch yang
+  dapat diekspor/diimpor. Private key hanya ada di generator; aplikasi desktop
+  hanya menyimpan public key.
+- **Regenerate HWID:** ketika masa trial habis, pengguna dapat mengajukan epoch
+  baru dari layar aktivasi. Hardware ID tampil dengan sufiks `#N`, dan token
+  tetap harus disetujui serta diterbitkan owner dari generator.
+- **Tab Status Lisensi:** Settings → Status Lisensi menampilkan lisensi Lifetime
+  atau hitung mundur sisa waktu (`hari jam:menit:detik`) yang berdetak tiap
+  detik, beserta tipe lisensi dan tanggal berakhir.
+- **Anti-rollback:** high-water mark waktu, tombstone `licenseId`, dan aturan
+  satu token trial per epoch disimpan di dua lokasi state. Jam sistem yang
+  dimundurkan melebihi toleransi membuat lisensi dianggap tidak valid.
+- **Backup dan restore menyeluruh:** item menu dibaca dari tabel `products` di
+  SQLite, bukan dari `menu.json` yang bisa basi. Transaksi dan shift juga dibaca
+  dari database. Backup tetap berhasil bila salah satu reader database gagal,
+  dan `menu.json` hanya dipakai sebagai fallback bila reader mengembalikan
+  `null`.
+- **CSV Sales Rate dipisah per tag:** TOP 10 terlaku, TOP 10 paling sedikit, dan
+  daftar menu belum terjual kini dikelompokkan per tag (Makanan, Minuman, dst)
+  mengikuti urutan registry. Menu tanpa tag masuk Lainnya, section kosong tidak
+  ditulis, dan format lama tetap dipakai bila konfigurasi tag belum ada.
+- **CSV Semua Transaksi Detail:** ditambah blok `RINCIAN PER TRANSAKSI` di paling
+  bawah file — satu baris per TRX ID berisi Subtotal Trx, Hasil Bersih
+  (Subtotal), Total Biaya Service, Total Biaya Pajak, Total Trx, Bayar,
+  Kembalian, Status, Alasan Void, dan Waktu Unduh.
+- **CSV Petty Cash:** keterangan modal awal kini menuliskan kedua komponen, misal
+  `Modal awal termasuk sisa shift sebelumnya 1926000 + 150000`. Angka tambahan
+  tidak ditampilkan bila kas yang ditambahkan saat mulai shift nol.
+
+### Perbaikan Bug
+
+- Baris **Hasil Bersih** pada laporan cetak/PDF (58 mm maupun 80 mm) tidak lagi
+  terbelah atau terpotong: nominal dijamin satu baris (`white-space:nowrap`
+  tanpa batas lebar), sedangkan label boleh turun baris bila perlu. Ukuran font
+  baris ini sama dengan baris lain (tidak dikecilkan). Label ESC/POS thermal
+  ikut dipendekkan menjadi "Hasil Bersih" agar muat di 32 kolom kertas 58 mm.
+- Alasan void pada CSV transaksi dikutip dengan benar sehingga alasan yang
+  mengandung koma atau tanda kutip tidak merusak kolom — berlaku untuk baris
+  item maupun baris rincian per transaksi.
+- Ekspor transaksi tanpa data tidak lagi menulis header kosong.
+
+### Keamanan
+
+- Build produksi mengaktifkan Electron fuse (integritas ASAR,
+  `OnlyLoadAppFromAsar`, enkripsi cookie) lewat `electron/after-pack.cjs`, lalu
+  membaca ulang binary untuk memastikan nilai fuse benar-benar tersimpan.
+- Argumen `--inspect`, `--inspect-brk`, dan `--remote-debugging-*` ditolak pada
+  build produksi. DevTools dimatikan, dan F12 maupun Ctrl+Shift+I/J/C tidak
+  membuka DevTools.
+- Seluruh IPC data diblokir selama lisensi tidak valid, dan renderer baru memuat
+  data bisnis setelah lisensi valid — saat terkunci, data tidak disentuh sama
+  sekali.
+- Status lisensi dikirim dari main process ke renderer dan diperiksa ulang tiap
+  60 detik, sehingga layar terkunci tanpa perlu restart. Auto-sync dan stock
+  sync dihentikan ketika lisensi tidak valid.
+
+### Pengujian
+
+- Test baru: `src/components/modals/settings-tabs/LicenseSettingsTab.test.jsx`
+  untuk format hitung mundur (hari + `jam:menit:detik`, dan tidak pernah
+  negatif setelah lisensi habis).
+- `src/utilities/csvbuild.test.js`, `src/utilities/pettyCash.test.js`, dan
+  `src/utilities/reportSections.test.js` mencakup blok rincian per transaksi,
+  kutipan alasan void yang mengandung koma, section per tag, serta keterangan
+  modal awal.
+- `electron/backup-restore.test.cjs`: menu dari database menang atas
+  `menu.json`, fallback ke `menu.json` hanya saat reader `null`, reader error
+  tidak menggagalkan backup, dan `main.cjs` benar-benar menyuntik `loadMenu`.
+- `src/utilities/reportHtml.test.js`: CSS baris subtotal (tanpa `max-width`,
+  nilai `nowrap`) dan nominal besar tetap satu baris.
+
+### Dokumentasi dan Pembersihan
+
+- `README.md` diperbarui: versi `1.5.0`, bagian lisensi Ed25519, backup dari
+  database, serta tangkapan layar Settings, Tag & Modifier, Fitur Lanjutan, dan
+  Backup & Restore.
+- Dokumen lama dipindahkan ke `updates/` (`Changelog v1.2.2.md`,
+  `MONITORING-README.md`, `Presensi.md`, `monitoring-plan.md`, dan
+  `Template Laporan Perhari.pdf`).
+- **Dihapus:** `electron/license-secret.cjs` (HMAC lama), `generator.cjs`,
+  `generator.py` (diganti `license-generator-android/`),
+  `COPILOT_PROMPT_Laporan_Omset.md`, dan `latestupdates120.md`.
+- Ditambah `verify-asar.mjs` untuk memeriksa isi `app.asar` hasil build.
+
+### Catatan Upgrade
+
+- **Lisensi HMAC lama tidak kompatibel.** Pelanggan harus mengirim Hardware ID
+  dari layar aktivasi dan menerima token Ed25519 baru sebelum upgrade. Jangan
+  menyalin file state lisensi (`.ykk_lic` maupun `state.json`) dari komputer
+  lain.
+- Generate ulang keypair hanya sekali. Menjalankan `generate-keypair.mjs` setelah
+  ada lisensi terbit membuat seluruh token lama tidak valid.
+- Versi aplikasi disetel ke `1.5.0` pada `package.json`, `package-lock.json`,
+  `src/App.jsx`, `README.md`, dan `updates/latest.json`.
+
+>>>>>>> Multi-Branch-Store
 ## v1.4.5 — Modifier, Cash Drawer, dan audit aktivitas
 
 ### Fitur Baru dan Penyempurnaan

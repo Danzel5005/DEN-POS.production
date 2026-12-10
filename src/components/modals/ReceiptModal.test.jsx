@@ -82,3 +82,31 @@ describe("ReceiptModal item details", () => {
     expect(markup).not.toContain("Tag: minuman");
   });
 });
+<<<<<<< HEAD
+=======
+
+describe("ReceiptModal gratis badge", () => {
+  const base = {
+    id: "TRX-F1", hari: "Senin", tgl: "01", bln: "Juni", thn: "2026",
+    metodeBayar: "cash", items: [{ qty: 1, nama: "Kopi", harga: 10000 }],
+  };
+
+  it("menampilkan GRATIS untuk transaksi diskon 100%", () => {
+    const markup = renderToStaticMarkup(createElement(ReceiptModal, {
+      receipt: { ...base, subtotal: 10000, discount: 10000, total: 0, bayar: 0 },
+      printReceipt: vi.fn(),
+      setReceipt: vi.fn(),
+    }));
+    expect(markup).toContain("GRATIS");
+  });
+
+  it("tidak menampilkan GRATIS untuk transaksi biasa", () => {
+    const markup = renderToStaticMarkup(createElement(ReceiptModal, {
+      receipt: { ...base, subtotal: 10000, discount: 0, total: 10000, bayar: 10000 },
+      printReceipt: vi.fn(),
+      setReceipt: vi.fn(),
+    }));
+    expect(markup).not.toContain("GRATIS");
+  });
+});
+>>>>>>> Multi-Branch-Store

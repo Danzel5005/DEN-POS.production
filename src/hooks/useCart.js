@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { calcPrice } from "../utilities/calculations.js";
+import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
 import { api } from "../utilities/utils.js";
 import { resolveLine, stockQty, cartKeyFor, unitOptions, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
 import { buildKdsTickets } from "../utilities/kds.js";
@@ -54,6 +54,17 @@ function withUnitLabel(items) {
   });
 }
 
+// withEffectiveModal — stamp modal efektif (HPP resep) ke baris transaksi BARU.
+// resolveModal null (fitur mati / data belum siap) = baris dikembalikan apa
+// adanya, perilaku lama tanpa error.
+export function withEffectiveModal(items, resolveModal) {
+  if (typeof resolveModal !== "function") return items;
+  return items.map((line) => {
+    const modal = resolveModal(line);
+    return modal == null ? line : { ...line, modal };
+  });
+}
+
 // useCart — cart, activeBill (KEPUTUSAN EKSPLISIT USER: activeBill tetap di
 // sini, BUKAN di useBills, karena dia selalu direset bersamaan dengan
 // clearCart() — menyatukan mereka membuat relasi itu eksplisit di satu hook).
@@ -76,7 +87,11 @@ function withUnitLabel(items) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
+<<<<<<< HEAD
 function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null }) {
+=======
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null, resolveModal = null }) {
+>>>>>>> Multi-Branch-Store
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -443,6 +458,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     // view di-patch dari hasil { stock } supaya UI tetap akurat.
     if (stockDelta && Object.keys(stockDelta).length > 0) {
 <<<<<<< HEAD
+<<<<<<< HEAD
       // Fase 4: lewat reserve-stock supaya race "stok habis di device lain"
       // bisa dicegah saat app jalan sebagai Client LAN (§5.1). Di standalone,
       // main process meneruskan ini ke applyStock lokal seperti biasa.
@@ -460,6 +476,8 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
         return;
       }
 =======
+=======
+>>>>>>> Multi-Branch-Store
       const res = await api.applyStock(stockDelta, { type: "openbill", ref: billToUpdate?.id || billId });
       if (res?.ok && res.stock && applyStockView) applyStockView(res.stock);
 >>>>>>> tags-for-foods
@@ -578,16 +596,29 @@ const processPayment = useCallback(async ({
     ?? globalThis.METODE_LABELS?.[metode]
     ?? metode.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   
+<<<<<<< HEAD
   // generateTrxId sekarang async (hitung nomor urut dari total transaksi hari
   // itu di backend, bukan dari state paginasi). processPayment sudah async.
   const trxId = await generateTrxId();
+=======
+  const trxId = generateTrxId();
+  // Modal efektif (HPP resep) hanya di-stamp ke transaksi BARU (objek trx ini),
+  // bukan ke open bill/keranjang, dan transaksi lama tidak dimigrasi.
+  const trxItems = withEffectiveModal(withUnitLabel(items), resolveModal);
+>>>>>>> Multi-Branch-Store
   const trx = {
-    id: trxId, ...t, items: withUnitLabel(items),
+    id: trxId, ...t, items: trxItems,
     subtotal, pajak: p, service: s, discount: d, total: tot,
     kdsSourceRef: String(billIdToClose || trxId),
     kdsTicketSent: kdsSettings.enabled || kdsSent,
     manualDiscountValue,
     manualDiscountType: effectiveManualDiscountType,
+<<<<<<< HEAD
+=======
+    // Penanda eksplisit transaksi gratis (diskon 100%): subtotal tetap tercatat
+    // barang keluar, total 0, dan tidak dihitung sebagai pendapatan.
+        ...(isFreeTrx({ total: tot, subtotal, discount: d }) ? { isFree: true } : {}),
+>>>>>>> Multi-Branch-Store
     metodeBayar: metode,
     metodeBayarLabel: metodeLabel, // NEW: store label in transaction
     bayar: metode === "cash" ? paidNum : tot,
@@ -651,6 +682,7 @@ const processPayment = useCallback(async ({
   const result = await api.processPayment({ trx, activeBillId: billIdToClose, stockReserved });
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   if (!result.ok) { toast_("Gagal menyimpan transaksi", "err"); return null; }
   // Fase 5: Client mengirim transaksi yang sudah tersimpan lokal ke Host.
   // Host memakai INSERT OR IGNORE sehingga retry/reconnect aman dan tidak
@@ -661,6 +693,8 @@ const processPayment = useCallback(async ({
       toast_("Transaksi tersimpan lokal — belum tersinkron ke Device A", "warn");
     }
 =======
+=======
+>>>>>>> Multi-Branch-Store
   if (!result.ok) { toast_(`Gagal menyimpan transaksi${result.error ? `: ${result.error}` : ""}`, "err"); return null; }
   const savedTrx = result.trx || trx;
 
@@ -678,7 +712,10 @@ const processPayment = useCallback(async ({
         createdByLabel: savedTrx.operator,
       },
     });
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
   }
 
   if (result.stock && applyStockView) applyStockView(result.stock); // patch view setelah IPC sukses
@@ -691,7 +728,11 @@ const processPayment = useCallback(async ({
   clearCart();
   if (onSuccess) onSuccess(savedTrx);
   return savedTrx;
+<<<<<<< HEAD
 }, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets]);
+=======
+}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
+>>>>>>> Multi-Branch-Store
 
   return {
     cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,
@@ -705,10 +746,14 @@ const processPayment = useCallback(async ({
     setReceiptAdditionals,
     setPricingConfig,
 <<<<<<< HEAD
+<<<<<<< HEAD
     reservingStock,
 =======
     setTagConfig,
 >>>>>>> tags-for-foods
+=======
+    setTagConfig,
+>>>>>>> Multi-Branch-Store
   };
 }
 

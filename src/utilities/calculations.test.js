@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcPrice } from "./calculations.js";
+import { calcPrice, isFreeTrx, itemNetRevenue, trxNetRevenues } from "./calculations.js";
 
 describe("calculations.js - calcPrice", () => {
   describe("Basic Calculation (no tax, no service)", () => {
@@ -161,4 +161,52 @@ describe("calculations.js - calcPrice", () => {
     expect(calcPrice(0, { ...options, manualDiscount: { type: "fixed", value: 20000 } }).total).toBe(0);
     expect(calcPrice(0, { ...options, manualDiscount: { type: "fixed", value: "" } }).total).toBe(9000);
   });
+<<<<<<< HEAD
+=======
+});
+
+describe("isFreeTrx", () => {
+  it("membaca field isFree lebih dulu", () => {
+    expect(isFreeTrx({ isFree: true, total: 5000 })).toBe(true);
+    expect(isFreeTrx({ isFree: false, subtotal: 10000, discount: 10000, total: 0 })).toBe(false);
+  });
+
+  it("menurunkan status gratis untuk data lama tanpa field isFree", () => {
+    expect(isFreeTrx({ subtotal: 20000, discount: 20000, total: 0 })).toBe(true);
+    expect(isFreeTrx({ subtotal: 20000, discount: 5000, total: 15000 })).toBe(false);
+    expect(isFreeTrx({ subtotal: 0, discount: 0, total: 0 })).toBe(false);
+    expect(isFreeTrx(null)).toBe(false);
+  });
+});
+
+describe("itemNetRevenue & trxNetRevenues", () => {
+  const item = { harga: 20000, qty: 1 };
+
+  it("memakai harga kotor saat tidak ada diskon", () => {
+    expect(itemNetRevenue(item, { subtotal: 20000, discount: 0 })).toBe(20000);
+    expect(itemNetRevenue(item, { subtotal: 0 })).toBe(20000);
+  });
+
+  it("membagi diskon proporsional ke item", () => {
+    expect(itemNetRevenue(item, { subtotal: 20000, discount: 5000 })).toBe(15000);
+    expect(itemNetRevenue(item, { subtotal: 20000, discount: 20000 })).toBe(0);
+  });
+
+  it("membebankan sisa pembulatan ke item terakhir agar totalnya cocok", () => {
+    // Dua baris 15.000 + 10.000 dengan diskon 5.001 -> 19.999 dibagi 2 baris.
+    const trx = {
+      subtotal: 25000,
+      discount: 5001,
+      items: [{ harga: 15000, qty: 1 }, { harga: 10000, qty: 1 }],
+    };
+    const net = trxNetRevenues(trx);
+    expect(net.reduce((s, v) => s + v, 0)).toBe(25000 - 5001);
+    expect(net.every((v) => Number.isInteger(v))).toBe(true);
+  });
+
+  it("mengembalikan pendapatan kotor apa adanya saat tanpa diskon atau subtotal kosong", () => {
+    expect(trxNetRevenues({ subtotal: 40000, discount: 0, items: [{ harga: 20000, qty: 2 }] })).toEqual([40000]);
+    expect(trxNetRevenues({ subtotal: 0, items: [{ harga: 5000, qty: 1 }] })).toEqual([5000]);
+  });
+>>>>>>> Multi-Branch-Store
 });

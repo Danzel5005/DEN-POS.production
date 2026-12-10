@@ -1,0 +1,21 @@
+{
+  "name": "denpos-license-generator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generator lisensi DEN POS (internal owner). Private key TIDAK di-commit.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/",
+    "keypair": "node scripts/generate-keypair.mjs",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "tweetnacl": "^1.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11"
+  }
+}

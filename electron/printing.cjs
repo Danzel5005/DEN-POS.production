@@ -15,6 +15,20 @@ function createCashDrawerCommand(pin = 0, command = "escp") {
   if (command === "dle") return Buffer.from([0x10, 0x14, 0x01, pin, 0x03]);
   throw new RangeError("Mode perintah cash drawer tidak valid");
 }
+<<<<<<< HEAD
+=======
+
+const printDirectRaw = (driver, printerName, data) => new Promise((resolve, reject) => driver.printDirect({ data, printer: printerName, type: "RAW", docname: false, success: resolve, error: reject }));
+
+async function executeEscPosInChunks(printer, printerName) {
+  const buffer = printer.getBuffer(); const driver = printer.Interface?.driver;
+  if (!buffer || !buffer.length) throw new Error("Buffer ESC/POS kosong");
+  if (!driver?.printDirect) throw new Error("Driver printer RAW tidak tersedia");
+  // Driver Windows RAW mengirim seluruh buffer dalam satu printDirect (satu spawn PowerShell).
+  const step = Number(driver.chunkSize) > 0 ? driver.chunkSize : 512;
+  for (let offset = 0; offset < buffer.length; offset += step) { await printDirectRaw(driver, printerName, buffer.subarray(offset, Math.min(offset + step, buffer.length))); if (offset + step < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
+}
+>>>>>>> Multi-Branch-Store
 
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
@@ -169,7 +183,11 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       }
     }
     printer.drawLine();
+<<<<<<< HEAD
     kvReportLine("Hasil Bersih (Subtotal)", fmtRp(summary?.netSubtotal));
+=======
+    kvReportLine("Hasil Bersih", fmtRp(summary?.netSubtotal));
+>>>>>>> Multi-Branch-Store
     kvReportLine("Total Biaya Service", fmtRp(summary?.service));
     kvReportLine("Total Biaya Pajak", fmtRp(summary?.pajak));
     printer.bold(true);
@@ -217,13 +235,6 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     printer.drawLine(); kvLine(printer, "SubTotal", fmtRp(trx.subtotal)); printer.bold(true); kvLine(printer, "TOTAL", fmtRp(trx.total ?? trx.subtotal)); printer.bold(false);
     if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
     printer.drawLine(); printer.alignCenter(); printer.println("Barang yang sudah dibeli tidak bisa"); printer.println("dikembalikan"); printer.println("Terimakasih"); printer.cut();
-  };
-  const printDirect = (driver, printerName, data) => new Promise((resolve, reject) => driver.printDirect({ data, printer: printerName, type: "RAW", docname: false, success: resolve, error: reject }));
-  const executeEscPosInChunks = async (printer, printerName) => {
-    const buffer = printer.getBuffer(); const driver = printer.Interface?.driver;
-    if (!buffer || !buffer.length) throw new Error("Buffer ESC/POS kosong");
-    if (!driver?.printDirect) throw new Error("Driver printer RAW tidak tersedia");
-    for (let offset = 0; offset < buffer.length; offset += 512) { await printDirect(driver, printerName, buffer.subarray(offset, Math.min(offset + 512, buffer.length))); if (offset + 512 < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
   };
   
 ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm, paperFormat }) => {
@@ -344,4 +355,8 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
   });
 }
 
+<<<<<<< HEAD
 module.exports = { createPrintingService, createCashDrawerCommand };
+=======
+module.exports = { createPrintingService, createCashDrawerCommand, executeEscPosInChunks };
+>>>>>>> Multi-Branch-Store

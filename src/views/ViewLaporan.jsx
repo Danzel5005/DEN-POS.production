@@ -1,5 +1,10 @@
 import { memo, useEffect, useState } from "react";
+<<<<<<< HEAD
 import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
+=======
+import { csvByDay, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
+import { isFreeTrx } from "../utilities/calculations.js";
+>>>>>>> Multi-Branch-Store
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js";
@@ -11,7 +16,11 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
+<<<<<<< HEAD
 import { hasRecipeEffects, recipeEffectsFromSnapshot } from "../utilities/resepHpp.js";
+=======
+import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
+>>>>>>> Multi-Branch-Store
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_ }) {
@@ -59,11 +68,16 @@ function ViewLaporan({
   onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
   printerName = "", receiptPaperWidthMm = 80, printHTML,
   categoryTags = null,
+<<<<<<< HEAD
+=======
+  receiptAdditionals = [],
+>>>>>>> Multi-Branch-Store
 }) {
   const selShift = shifts.find(s=>s.id===selectedShiftId) || activeShift;
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
   const [shiftTrx, setShiftTrx] = useState([]);
   const [isReportLoading, setIsReportLoading] = useState(true);
+<<<<<<< HEAD
 <<<<<<< HEAD
   const [allCashTrx, setAllCashTrx] = useState([]);
   const [showAllShifts, setShowAllShifts] = useState(false);
@@ -79,6 +93,10 @@ function ViewLaporan({
   const [pettyCashFrom, setPettyCashFrom] = useState("");
   const [pettyCashTo, setPettyCashTo] = useState("");
 >>>>>>> tags-for-foods
+=======
+  const [pettyCashFrom, setPettyCashFrom] = useState("");
+  const [pettyCashTo, setPettyCashTo] = useState("");
+>>>>>>> Multi-Branch-Store
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +126,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const mod=shiftTrx.reduce((s,t)=>{t.items.forEach(i=>{s+=(i.modal||0)*i.qty;});return s;},0);
   const sub=shiftTrx.reduce((s,t)=>s+t.subtotal,0);
   const laba=revList-mod;
+  // Transaksi diskon 100% tidak menambah pendapatan, tapi modal barangnya nyata.
+  const freeTrxList = shiftTrx.filter(isFreeTrx);
+  const freeModal = freeTrxList.reduce((sum, t) => sum + (t.items || []).reduce((inner, i) => inner + (Number(i.modal) || 0) * (Number(i.qty) || 0), 0), 0);
   const hasModal=shiftTrx.some(t=>t.items.some(i=>i.modal>0));
   const shiftsWithActive = activeShift?.id && !shifts.some((shift) => shift.id === activeShift.id)
     ? [...shifts, activeShift]
@@ -159,6 +180,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       },0)
     : 0;
   const hasHppResep=showResepHpp&&hppResep>0;
+<<<<<<< HEAD
     const bahanResepRows = !showResepHpp ? null : (() => {
     const resep = advancedData?.resep || {};
     const used = {};
@@ -177,6 +199,26 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       .map(b => ({ ...b, dipakai: [...new Set(used[b.id])] }));
   })();
  const showCashFlow = advOn("cashFlow");
+=======
+  // Bahan baku untuk CSV Laporan Stok: label menu (bukan id) + qty keluar.
+  const bahanResepRows = !showResepHpp ? null : bahanStockRows({
+    resep: advancedData?.resep || {},
+    bahanBaku: advancedData?.bahanBaku || [],
+    menu,
+    trxs: shiftTrx,
+  });
+  // Modal efektif item katalog untuk kolom Modal & nilai di Laporan Stok:
+  // HPP resep bila fitur aktif & resep valid; null = modal manual (lama).
+  const modalOfMenu = !showResepHpp ? null : (m) => effectiveModal(m, {
+    enabled: true,
+    resep: advancedData?.resep || {},
+    bahanList: advancedData?.bahanBaku || [],
+  });
+  const showCashFlow = advOn("cashFlow");
+  // Field resi tambahan (sama dengan filter useCart/receipt.js) untuk ekspor
+  // "Semua Transaksi Detail"; kosong = CSV identik dengan versi lama.
+  const extraFields = receiptExtraFields(receiptAdditionals);
+>>>>>>> Multi-Branch-Store
   const labelOf = (key) => {
     const k = String(key || "cash").trim();
     const m = (paymentMethods || []).find((x) => String(x.key || "").trim() === k);
@@ -278,6 +320,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     return found?.label || normalizedKey;
   };
 <<<<<<< HEAD
+<<<<<<< HEAD
   const activeCashShifts = shifts.filter((s) => s.status === "open");
   const cashTransactions = allCashTrx.filter((t) => activeCashShifts.some((s) => s.id === t.shiftId));
   const cashFlow = showCashFlow ? buildCashFlow(cashTransactions, activeCashShifts, getExpenseCategoryLabel, labelOf) : null;
@@ -313,6 +356,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 =======
   const cashFlow = showCashFlow ? buildCashFlow(shiftTrx, selectedShiftList, getExpenseCategoryLabel, labelOf) : null;
 >>>>>>> tags-for-foods
+=======
+  const cashFlow = showCashFlow ? buildCashFlow(shiftTrx, selectedShiftList, getExpenseCategoryLabel, labelOf) : null;
+>>>>>>> Multi-Branch-Store
 //Pelunasan manual (buku hutang): tandai piutang pelanggan jadi lunas.
   const handleSettleDebt = async (debt) => {
     const name = String(debt?.name || "").trim();
@@ -505,6 +551,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:"#b87a00",s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
           {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?G:"#e84040",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
           {l:"Margin",v:sub>0?`${((netProfit/(sub||1))*100).toFixed(1)}%`:"-",c:"#1a5fb4",s:hasModal?"laba bersih / sub total":"belum ada modal",key:"margin"},
+            ...(freeTrxList.length?[{l:"Trx Gratis",v:`${freeTrxList.length} trx`,c:"#6b7280",s:`Modal gratis ${fmt(freeModal)} · tidak masuk pendapatan`,key:"free-trx"}]:[]),
             ...(showResepHpp?[{l:"HPP dari Resep",v:hasHppResep?fmt(hppResep):"Belum ada resep",c:"#1a5fb4",s:hasHppResep?`${resepMissingCount.n>0?`${resepMissingCount.n} item tanpa resep`:"estimasi otomatis"}`:"-",key:"hppresep"}]:[]),
         ].map((s,i)=>{
           const selected = detailType === s.key;
@@ -630,7 +677,13 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                           <td style={{padding:"4px 6px"}}>{row.kategori}</td>
                           <td style={{padding:"4px 6px"}}>{row.nama}</td>
                           <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
+<<<<<<< HEAD
                           <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.hargaSatuan)}</td>
+=======
+                          {/* Harga satuan diturunkan dari pendapatan ternet supaya
+                              kolom Harga × Qty = Total (diskon sudah dialokasikan). */}
+                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.qty > 0 ? Math.round(row.total / row.qty) : row.hargaSatuan)}</td>
+>>>>>>> Multi-Branch-Store
                           <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
                         </tr>
                       ))}
@@ -697,6 +750,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </div>
       )}
 
+<<<<<<< HEAD
 <<<<<<< HEAD
       {showCashFlow && cashFlow && (
         <div style={{marginBottom:20}}>
@@ -797,6 +851,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       {showCashFlow && <CashFlowShifts shifts={shifts} activeShift={activeShift} loadAllForReport={loadAllForReport} labelExpense={getExpenseCategoryLabel} labelIncome={labelOf} refreshKey={shiftTrx} />}
       {showCashFlow && (
 >>>>>>> tags-for-foods
+=======
+      {showCashFlow && <CashFlowShifts shifts={shifts} activeShift={activeShift} loadAllForReport={loadAllForReport} labelExpense={getExpenseCategoryLabel} labelIncome={labelOf} refreshKey={shiftTrx} />}
+      {showCashFlow && (
+>>>>>>> Multi-Branch-Store
         <div style={{marginBottom:20}}>
           <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Buku Hutang</div>
           {!cashFlow || cashFlow.debts.length === 0 ? (
@@ -898,19 +956,26 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
         {[
 <<<<<<< HEAD
+<<<<<<< HEAD
 
 =======
+=======
+>>>>>>> Multi-Branch-Store
           {title:"Petty Cash Report",
             desc:"Rincian modal awal, waktu dan keterangan pengeluaran, serta sisa Petty Cash per shift. Gunakan rentang tanggal di atas.",
             btn:"Unduh Petty Cash Report CSV",
             canExport:pettyCashReportShifts.length > 0 && !invalidPettyCashRange,
             fn:()=>doCSV(`Petty_Cash_Report_${selectedShiftId==="all"?"Semua_Shift":`Shift${selShift?.shiftNum||""}`}_${pettyCashFrom||"Awal"}_${pettyCashTo||"Akhir"}`,
               csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }))},
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
           {title:"Sales Rate",
-            desc:"Top 10 terlaku, top 10 paling sedikit, dan semua menu yang belum terjual sama sekali.",
+            desc:"Top 10 terlaku, top 10 paling sedikit, dan menu belum terjual — dipisah per tag (Makanan, Minuman, dll).",
             btn:"Unduh CSV Sales Rate",
               fn:()=>doCSV(`Sales_Rate_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
+<<<<<<< HEAD
 <<<<<<< HEAD
                 csvSalesRate(shiftTrx,menu,at()))},
           {title:"Sales Report",
@@ -920,18 +985,31 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           {title:"Sales Report",
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
 >>>>>>> tags-for-foods
+=======
+              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags))},
+          {title:"Sales Report",
+            desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
+>>>>>>> Multi-Branch-Store
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Daftar stok semua menu dengan kategori, harga, dan status ketersediaan.",
+            desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
             btn:"Unduh CSV Stok",
             fn:()=>doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
+<<<<<<< HEAD
               csvStok(menu, menuH?.cats || [], at(), bahanResepRows))},
+=======
+              csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu))},
+>>>>>>> Multi-Branch-Store
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
               fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
+<<<<<<< HEAD
               csvByDay(shiftTrx,TRX_HEADER,(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem), at()))},
+=======
+                csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields))},
+>>>>>>> Multi-Branch-Store
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",

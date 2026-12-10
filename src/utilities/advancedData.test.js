@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 
+<<<<<<< HEAD
 import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
+=======
+import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows, modalInfo, effectiveModal } from "./resepHpp.js";
+>>>>>>> Multi-Branch-Store
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
@@ -99,6 +103,42 @@ describe("resepHpp.js", () => {
   it("marginFromResep guards zero selling price", () => {
     const r = marginFromResep(0, [{ bahanId: "b1", qty: 20 }], bahan);
     expect(r.marginPct).toBe(0);
+  });
+
+  describe("effectiveModal", () => {
+    const menuItem = { id: "m1", nama: "Kopi", modal: 4000 };
+    const resepValid = { m1: [{ bahanId: "b1", qty: 20 }, { bahanId: "b2", qty: 10 }] }; // 10 + 2 = 12
+
+    it("keeps manual modal when the feature is off", () => {
+      expect(effectiveModal(menuItem, { enabled: false, resep: resepValid, bahanList: bahan })).toBe(4000);
+      expect(modalInfo(menuItem, { enabled: false, resep: resepValid, bahanList: bahan }).fromResep).toBe(false);
+    });
+
+    it("derives modal from a valid recipe when the feature is on", () => {
+      const info = modalInfo(menuItem, { enabled: true, resep: resepValid, bahanList: bahan });
+      expect(info).toMatchObject({ modal: 12, fromResep: true, missing: [] });
+    });
+
+    it("falls back to manual modal when a bahan is missing", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 20 }, { bahanId: "ghost", qty: 5 }] };
+      const info = modalInfo(menuItem, { enabled: true, resep, bahanList: bahan });
+      expect(info.modal).toBe(4000);
+      expect(info.fromResep).toBe(false);
+      expect(info.missing).toEqual(["ghost"]);
+    });
+
+    it("falls back to manual modal without a usable recipe", () => {
+      expect(effectiveModal(menuItem, { enabled: true, resep: {}, bahanList: bahan })).toBe(4000);
+      expect(effectiveModal(menuItem, { enabled: true, resep: { m1: [{ bahanId: "b1", qty: 0 }] }, bahanList: bahan })).toBe(4000);
+      expect(effectiveModal({ id: "lain", nama: "Teh" }, { enabled: true, resep: resepValid, bahanList: bahan })).toBe(0);
+    });
+
+    it("counts recipe effects from the line snapshot", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 20 }] }; // 10
+      const line = { ...menuItem, modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "b1", mode: "add", qty: 20 }], subOptions: [] }] } };
+      // 20 + 20 = 40 gram x 0.5 = 20
+      expect(effectiveModal(line, { enabled: true, resep, bahanList: bahan })).toBe(20);
+    });
   });
 
   describe("bahanDeltasFromItems", () => {
@@ -293,6 +333,52 @@ describe("resepHpp.js", () => {
     it("guards empty bahanId / invalid inputs", () => {
       expect(bahanBakuUsage("", resepMap, menu)).toEqual([]);
       expect(bahanBakuUsage("b1", null, null)).toEqual([]);
+    });
+  });
+
+  describe("bahanStockRows", () => {
+    const bahanBaku = [
+      { id: "b1", nama: "Biji Kopi", satuan: "g", stok: 500, minStok: 100, hargaSatuan: 2 },
+      { id: "b2", nama: "Susu", satuan: "ml", stok: 0, minStok: 0, hargaSatuan: 5 },
+      { id: "b3", nama: "Gula", satuan: "g", stok: 900, minStok: 0, hargaSatuan: 1 },
+    ];
+    const menu = [{ id: "m1", nama: "Kopi Susu" }];
+
+    it("uses menu LABELS and skips recipes of deleted menus", () => {
+      const resep = {
+        m1: [{ bahanId: "b1", qty: 10 }],
+        // Menu ini sudah dihapus: dulu id-nya bocor sebagai "Menu c_1794066113243_27".
+        c_1794066113243_27: [{ bahanId: "b1", qty: 4 }, { bahanId: "b3", qty: 2 }],
+      };
+      const rows = bahanStockRows({ resep, bahanBaku, menu, trxs: [] });
+      expect(rows.map((r) => r.nama)).toEqual(["Biji Kopi"]); // b3 hanya dipakai menu terhapus
+      expect(rows[0].dipakai).toEqual(["Kopi Susu"]);
+      expect(JSON.stringify(rows)).not.toContain("c_1794066113243_27");
+    });
+
+    it("counts consumed qty from transactions and splits free qty", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 10 }, { bahanId: "b2", qty: 5 }] };
+      const trxs = [
+        {
+          id: "T1", subtotal: 20000, total: 20000, discount: 0,
+          items: [{ id: "m1", nama: "Kopi Susu", qty: 2, harga: 10000 }],
+        },
+        {
+          // Diskon 100% → qty gratis, tidak dihitung sebagai qty terjual.
+          id: "T2", subtotal: 20000, total: 0, discount: 20000,
+          items: [{ id: "m1", nama: "Kopi Susu", qty: 1, harga: 20000 }],
+        },
+      ];
+      const rows = bahanStockRows({ resep, bahanBaku, menu, trxs });
+      const kopi = rows.find((r) => r.nama === "Biji Kopi");
+      expect(kopi.qty).toBe(30); // 2 porsi + 1 porsi gratis, 10 g per porsi
+      expect(kopi.qtyGratis).toBe(10);
+      expect(kopi.dipakai).toEqual(["Kopi Susu"]);
+    });
+
+    it("guards empty inputs", () => {
+      expect(bahanStockRows()).toEqual([]);
+      expect(bahanStockRows({ resep: null, bahanBaku: null, menu: null, trxs: null })).toEqual([]);
     });
   });
 });

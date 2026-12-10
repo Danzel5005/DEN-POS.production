@@ -1,5 +1,9 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+<<<<<<< HEAD
 import { handlePreflight, json, fail } from "../_shared/cors.ts";
+=======
+import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
+>>>>>>> Multi-Branch-Store
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ERROR_STATUS: Record<string, number> = {
@@ -20,6 +24,14 @@ const ERROR_STATUS: Record<string, number> = {
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
+<<<<<<< HEAD
+=======
+  const res = await handle(req);
+  return withCors(req, res);
+});
+
+async function handle(req: Request): Promise<Response> {
+>>>>>>> Multi-Branch-Store
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
 
   const authorization = req.headers.get("authorization") || "";
@@ -72,4 +84,8 @@ Deno.serve(async (req) => {
   }
   if (!data?.ok) return json(data, ERROR_STATUS[data?.code] || 400);
   return json(data);
+<<<<<<< HEAD
 });
+=======
+}
+>>>>>>> Multi-Branch-Store

@@ -14,3 +14,7 @@ export * from "./CloudSyncSettingsTab.jsx";
 export * from "./KdsSettingsTab.jsx";
 export * from "./RecycleBinSettingsTab.jsx";
 export * from "./ModifierSettingsTab.jsx";
+<<<<<<< HEAD
+=======
+export * from "./LicenseSettingsTab.jsx";
+>>>>>>> Multi-Branch-Store

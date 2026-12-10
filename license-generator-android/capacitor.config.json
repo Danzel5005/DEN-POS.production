@@ -1,0 +1,6 @@
+{
+  "appId": "com.denpos.licensegenerator",
+  "appName": "DEN POS License",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}

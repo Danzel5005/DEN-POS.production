@@ -32,6 +32,7 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     };
     const dateStr = `${d.tgl}${d.blnNum}${d.thn.slice(-2)}`;
 <<<<<<< HEAD
+<<<<<<< HEAD
     // Tanggal kalender untuk query backend (YYYY-MM-DD), sumber: `getNow()`.
     const yyyymmdd = getNow
       ? `${d.thn}-${d.blnNum}-${d.tgl}`
@@ -48,6 +49,10 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     // The final sequence is allocated against stored IDs during payment.
     return `TRX-${dateStr}1`;
 >>>>>>> tags-for-foods
+=======
+    // The final sequence is allocated against stored IDs during payment.
+    return `TRX-${dateStr}1`;
+>>>>>>> Multi-Branch-Store
   }, [getNow]);
 
   // ── Core: Load filtered & paginated transactions from backend

@@ -465,6 +465,7 @@ describe("db.cjs: initDB & registerHandlers", () => {
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
 <<<<<<< HEAD
+<<<<<<< HEAD
       "apply-stock", "customer-totals",
       "device-assign", "device-remove", "device-revoke", "device-upsert", "devices-list",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
@@ -477,11 +478,20 @@ describe("db.cjs: initDB & registerHandlers", () => {
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
       "stock-in", "stock-movements", "stock-opname", "stock-set",
+=======
+      "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
+      "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
+      "process-payment", "shifts-load", "shifts-save",
+      "stock-in", "stock-movements", "stock-opname", "stock-set",
+>>>>>>> Multi-Branch-Store
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-list-unsynced",
       "trx-load", "trx-load-filtered", "trx-mark-synced", "trx-restore", "trx-restore-cleared",
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
       "trx-restore-preview",
       "trx-save", "trx-settle", "trx-void",
     ]);
@@ -956,6 +966,7 @@ describe("db.cjs: process-payment", () => {
     expect(services.walCleared).toBe(1);
   });
 
+<<<<<<< HEAD
   it("stockReserved:true tidak mendekrement stok lagi (reserve Host sudah terjadi)", () => {
     services.svc.initDB();
     services.svc.registerHandlers();
@@ -968,6 +979,31 @@ describe("db.cjs: process-payment", () => {
     expect(res.stock).toEqual({});
     expect(call("menu-load").find((m) => m.id === "m-res").stok).toBe(8);
     expect(call("trx-load").map((t) => t.id)).toContain("p-res");
+=======
+  it("process-payment total 0 (gratis diskon 100%) tetap memotong stok dan mencatat mutasi 'sale'", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
+    const res = call("process-payment", {
+      trx: {
+        id: "gratis-1", subtotal: 30000, discount: 30000, total: 0, isFree: true,
+        items: [{ id: "m1", nama: "Kopi", harga: 30000, qty: 2 }],
+      },
+    });
+    expect(res.ok).toBe(true);
+    expect(res.stock).toEqual({ m1: 8 }); // stok tetap dipotong walau total 0
+    expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(8);
+    expect(call("trx-load")[0]).toMatchObject({ id: "gratis-1", total: 0, isFree: true });
+
+    const saleRows = call("stock-movements", { productId: "m1" }).filter((m) => m.type === "sale");
+    expect(saleRows).toHaveLength(1);
+    expect(saleRows[0]).toMatchObject({ delta: -2, stok_after: 8, ref: "gratis-1" });
+
+    // Void mengembalikan stok gratis yang sudah keluar.
+    const voided = call("trx-void", "gratis-1", { reason: "promotion", actor: "admin" });
+    expect(voided.ok).toBe(true);
+    expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(10);
+>>>>>>> Multi-Branch-Store
   });
 
   it("jalur fallback (tanpa SQLite) memakai JSON store dan tetap sukses", () => {

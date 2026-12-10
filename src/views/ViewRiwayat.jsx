@@ -1,5 +1,6 @@
 import { memo, useState, useCallback } from "react";
-import { csvByDay, TRX_HEADER, trxRow } from "../utilities/csvbuild.js";
+import { csvByDay, trxRow, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
+import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS, inp, row } from "../constants/design.js";
@@ -37,6 +38,7 @@ function ViewRiwayat({
   // Pagination
   totalCount, currentPage, pageSize, isLoading, hasMore, loadMore, refresh, loadAllForExport, sortOrder, toggleSort,
   voidProps = {},                          // App.jsx - void transaction controls
+  receiptAdditionals = [],                 // settingsH - kolom field resi di CSV
 }) {
   const { isVoiding = false, voidTrx = null, openVoidModal = null } = voidProps;
   const [showAllShifts, setShowAllShifts] = useState(false);
@@ -86,6 +88,7 @@ function ViewRiwayat({
   // ── Helper to render a transaction row
   const renderTrx = (t) => {
     const isVoid = t.status === "voided" || t.voided === true;
+    const isFree = !isVoid && isFreeTrx(t);
     const reasonLabel = voidReasonLabel(t.voidReason);
     const metodeLabel = t.metodeBayarLabel ?? paymentMethods.find(m => m.key === t.metodeBayar)?.label ?? METODE_LABELS[t.metodeBayar] ?? String(t.metodeBayar || "-").replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     return (
@@ -102,6 +105,7 @@ function ViewRiwayat({
               bg={(METODE_COLORS[t.metodeBayar] || {bg:"#f0f0f0"}).bg}
               tc={(METODE_COLORS[t.metodeBayar] || {tc:MT}).tc}/>
             {isVoid && <Tag label={`VOID${reasonLabel ? ` · ${reasonLabel}` : ""}`} bg="#fdecec" tc="#c02020"/>}
+            {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3"/>}
           </div>
           <div style={{ display:"flex", gap:7, alignItems:"center" }}>
             <span style={{ fontSize:9, color:MT }}>{t.jam}:{t.mnt}:{t.dtk}</span>
@@ -146,12 +150,21 @@ function ViewRiwayat({
   const handleCSVExport = useCallback(async () => {
     const allTrx = await loadAllForExport();
     if (!allTrx.length) return;
+<<<<<<< HEAD
     const saved = await doCSV("Transaksi", csvByDay(allTrx, TRX_HEADER, (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()));
+=======
+    const extra = receiptExtraFields(receiptAdditionals);
+    const saved = await doCSV("Transaksi", csvByDay(allTrx, trxHeaderWith(extra), (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, null, extra), at(), extra));
+>>>>>>> Multi-Branch-Store
     if (saved) {
       setFFrom("");
       setFTo("");
     }
+<<<<<<< HEAD
   }, [loadAllForExport, doCSV, menuH, paymentMethods]);
+=======
+  }, [loadAllForExport, doCSV, menuH, paymentMethods, receiptAdditionals]);
+>>>>>>> Multi-Branch-Store
 
   // ── Infinite scroll handler
   const handleScroll = useCallback((e) => {

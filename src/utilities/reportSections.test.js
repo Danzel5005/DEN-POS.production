@@ -103,6 +103,33 @@ describe("reportSections: aggregation by tag", () => {
     expect(sections[0].total).toBe(2370000);
   });
 
+<<<<<<< HEAD
+=======
+  it("nets item revenue against the transaction discount so the section total matches Hasil Bersih", () => {
+    const sections = buildTagSections([
+      trx([
+        { nama: "Kopi", kategori: "kopi", harga: 20000, qty: 1 },
+        { nama: "Nasi", kategori: "nasi", harga: 30000, qty: 1 },
+      ], { discount: 10000, total: 40000 }),
+    ], cats, tagConfig);
+
+    // Diskon dibagi proporsional (0,8): 16.000 + 24.000 = 40.000 = 50.000 - 10.000.
+    expect(sections.find((s) => s.key === "minuman").total).toBe(16000);
+    expect(sections.find((s) => s.key === "makanan").total).toBe(24000);
+    expect(sections.reduce((sum, s) => sum + s.total, 0)).toBe(40000);
+  });
+
+  it("keeps qty of a 100% discounted transaction but reports zero revenue", () => {
+    const sections = buildTagSections([
+      trx([{ nama: "Kopi", kategori: "kopi", harga: 20000, qty: 2 }], { discount: 40000, total: 0, isFree: true }),
+    ], cats, tagConfig);
+
+    expect(sections[0].qty).toBe(2);
+    expect(sections[0].rows[0].qtyGratis).toBe(2);
+    expect(sections[0].total).toBe(0);
+  });
+
+>>>>>>> Multi-Branch-Store
   it("handles an empty report", () => {
     expect(buildTagSections([], cats, tagConfig)).toEqual([]);
     expect(buildTagSections(undefined, cats, tagConfig)).toEqual([]);

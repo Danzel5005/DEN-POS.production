@@ -41,6 +41,7 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 <<<<<<< HEAD
+<<<<<<< HEAD
         CREATE TABLE IF NOT EXISTS devices (
           hwid TEXT PRIMARY KEY,
           name TEXT,
@@ -50,6 +51,8 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           granted_at DATETIME,
           revoked_at DATETIME
 =======
+=======
+>>>>>>> Multi-Branch-Store
         CREATE TABLE IF NOT EXISTS trx_deleted (
           id TEXT PRIMARY KEY,
           data TEXT NOT NULL,
@@ -71,7 +74,10 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           actor TEXT NOT NULL,
           action TEXT NOT NULL,
           detail TEXT NOT NULL
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
         );
         CREATE INDEX IF NOT EXISTS idx_trx_created ON transactions(created_at);
         CREATE INDEX IF NOT EXISTS idx_shifts_created ON shifts(created_at);
@@ -80,11 +86,16 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
         CREATE INDEX IF NOT EXISTS idx_products_kategori ON products(kategori);
         CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id, created_at);
 <<<<<<< HEAD
+<<<<<<< HEAD
         CREATE INDEX IF NOT EXISTS idx_devices_status ON devices(status);
 =======
         CREATE INDEX IF NOT EXISTS idx_trx_deleted_at ON trx_deleted(deleted_at);
         CREATE INDEX IF NOT EXISTS idx_activity_log_ts ON activity_log(ts DESC, id DESC);
 >>>>>>> tags-for-foods
+=======
+        CREATE INDEX IF NOT EXISTS idx_trx_deleted_at ON trx_deleted(deleted_at);
+        CREATE INDEX IF NOT EXISTS idx_activity_log_ts ON activity_log(ts DESC, id DESC);
+>>>>>>> Multi-Branch-Store
       `);
       // Kolom `updated_at` di products (Fase sync delta): client perlu tahu baris
       // mana yang lebih baru saat reconnect. ALTER di-guard karena SQLite tak
@@ -1034,8 +1045,11 @@ ipcMain.handle("trx-restore", (_e, list) => {
     }
 
 <<<<<<< HEAD
+<<<<<<< HEAD
     ipcMain.handle("process-payment", (_e, { trx, updatedMenu, activeBillId, stockReserved }) => {
 =======
+=======
+>>>>>>> Multi-Branch-Store
     function allocateTrxId(trx, existingIds) {
       const match = /^TRX-(\d{6})\d+$/.exec(String(trx?.id || ""));
       if (!match) return trx;
@@ -1088,9 +1102,12 @@ ipcMain.handle("trx-restore", (_e, list) => {
         let savedTrx = trx;
         const run = db.transaction(() => {
 <<<<<<< HEAD
+<<<<<<< HEAD
           db.prepare("INSERT INTO transactions (id, data) VALUES (?, ?)").run(trx.id || null, JSON.stringify(trx));
           if (!activeBillId && !stockReserved) stock = applyStockDelta(stockDeltasFromTrx(trx, -1), { type: "sale", ref: trx?.id });
 =======
+=======
+>>>>>>> Multi-Branch-Store
           const match = /^TRX-(\d{6})\d+$/.exec(String(trx?.id || ""));
           if (match) {
             const prefix = `TRX-${match[1]}`;
@@ -1100,7 +1117,10 @@ ipcMain.handle("trx-restore", (_e, list) => {
           walAppend(savedTrx);
           db.prepare("INSERT INTO transactions (id, data) VALUES (?, ?)").run(savedTrx.id || null, JSON.stringify(savedTrx));
           if (!activeBillId) stock = applyStockDelta(stockDeltasFromTrx(savedTrx, -1), { type: "sale", ref: savedTrx?.id });
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
         });
         run();
         if (activeBillId) atomicWrite(files.bills, (rJSON(files.bills) || []).filter((bill) => String(bill.id) !== String(activeBillId)));
@@ -1199,6 +1219,7 @@ ipcMain.handle("trx-restore", (_e, list) => {
   }
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   function saveTransactionFromSync(trx) {
     if (!trx || !trx.id) return { ok: false, error: "transaksi tidak valid" };
     if (!db) return { ok: false, error: "database belum siap" };
@@ -1210,6 +1231,8 @@ ipcMain.handle("trx-restore", (_e, list) => {
 
   return { initDB, migrateJSONToSQLite, migrateMenuToProducts, closeDB, registerHandlers, applyStockDelta, loadMenuList, replaceMenuList, restoreStockFromTrx, loadTrx, loadShifts, saveTransactionFromSync };
 =======
+=======
+>>>>>>> Multi-Branch-Store
   // ── Sync helpers (dipakai auto-sync di main process) ──────────────────────
   function countUnsyncedTransactions() {
     if (!db) return 0;
@@ -1240,7 +1263,10 @@ ipcMain.handle("trx-restore", (_e, list) => {
   }
 
   return { initDB, migrateJSONToSQLite, migrateMenuToProducts, closeDB, registerHandlers, applyStockDelta, applyRemoteMenuRestock, claimIngredientRestock, completeIngredientRestock, loadMenuList, replaceMenuList, restoreStockFromTrx, loadTrx, loadShifts, loadActivityLog, restoreActivityLog, countUnsyncedTransactions, listUnsyncedTransactions, markTransactionsSynced };
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
 }
 
 module.exports = { createDatabaseService };

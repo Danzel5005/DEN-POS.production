@@ -3,10 +3,14 @@ const { hashPassword, verifyPasswordWithLegacy, isHashed } = require("./auth.cjs
 // Handler autentikasi dipisah dari main.cjs supaya bisa diuji tanpa Electron.
 // `ipcMain` cukup punya `.handle(name, fn)`; `store` butuh `read()`/`write(list)`.
 <<<<<<< HEAD
+<<<<<<< HEAD
 function registerAuthHandlers({ ipcMain, store, lan = null }) {
 =======
 function registerAuthHandlers({ ipcMain, store, onAuthenticatedUser = () => {}, onSessionClear = () => {} }) {
 >>>>>>> tags-for-foods
+=======
+function registerAuthHandlers({ ipcMain, store, onAuthenticatedUser = () => {}, onSessionClear = () => {} }) {
+>>>>>>> Multi-Branch-Store
   // Login: verifikasi password. Bila user masih memakai plaintext lama (data
   // sebelum hashing) dan login SUKSES, langsung di-upgrade ke hash scrypt.
   ipcMain.handle("auth-login", (_e, { username, password } = {}) => {

@@ -84,7 +84,7 @@ export default function ModalStack({
 
       {/* ══ MODAL: TAMBAH/EDIT MENU ════════════════════════════════════════ */}
       {menuH.itemModal && (
-        <ItemModal menuH={menuH} />
+        <ItemModal menuH={menuH} settingsH={settingsH} advancedData={advancedData} />
       )}
 
       {/* ══ MODAL: KELOLA KATEGORI ════════════════════════════════════════ */}

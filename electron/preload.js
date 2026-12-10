@@ -95,9 +95,22 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   loadShifts:  ()      => ipcRenderer.invoke("shifts-load"),
   saveShifts:  (list)  => ipcRenderer.invoke("shifts-save", list),
   // License
+<<<<<<< HEAD
   checkLicense:    ()    => ipcRenderer.invoke("license-check"),
   activateLicense: (key) => ipcRenderer.invoke("license-activate", key),
   getHardwareId:   ()    => ipcRenderer.invoke("license-hwid"),
+=======
+  checkLicense:    ()      => ipcRenderer.invoke("license-check"),
+  licenseState:    ()      => ipcRenderer.invoke("license-state"),
+  activateLicense: (token) => ipcRenderer.invoke("license-activate", token),
+  regenerateLicense: ()    => ipcRenderer.invoke("license-regenerate"),
+  getHardwareId:   ()      => ipcRenderer.invoke("license-hwid"),
+  onLicenseStatus: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("license-status", listener);
+    return () => ipcRenderer.removeListener("license-status", listener);
+  },
+>>>>>>> Multi-Branch-Store
   // Device identity & cloud sync (PLAN-WEBSYNC)
   deviceIdentity:        ()     => ipcRenderer.invoke("device-identity"),
   deviceStatus:          ()     => ipcRenderer.invoke("device-status"),

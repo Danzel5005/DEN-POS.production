@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>DEN POS License</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #10241a; color: #eaf3ed; font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .sub { color: #9bb3a5; font-size: 12px; margin-bottom: 16px; }
+  .card { background: #17302420; border: 1px solid #2c4a3a; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #9bb3a5; margin-bottom: 6px; }
+  input, select, button, textarea { font: inherit; width: 100%; }
+  input, select { padding: 11px 12px; border-radius: 8px; border: 1px solid #35543f; background: #0e1f16; color: #eaf3ed; }
+  button { padding: 12px; border: 0; border-radius: 8px; background: #2e8b57; color: #fff; font-weight: 700; margin-top: 10px; }
+  button.secondary { background: transparent; border: 1px solid #35543f; color: #cfe3d6; font-weight: 600; }
+  button:disabled { opacity: .45; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .token { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+  .token textarea { flex: 1; height: 74px; resize: vertical; font: 11px/1.4 ui-monospace, monospace; padding: 8px; border-radius: 8px; border: 1px solid #35543f; background: #0e1f16; color: #cfe3d6; }
+  .token button { width: 74px; margin: 0; padding: 8px; font-size: 12px; }
+  .type { font-size: 12px; font-weight: 700; color: #7fd1a4; margin-top: 12px; }
+  .err { color: #ff8b8b; font-size: 12px; margin-top: 8px; min-height: 18px; }
+  .muted { color: #9bb3a5; font-size: 12px; }
+  .hist { font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; color: #cfe3d6; max-height: 190px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>DEN POS License</h1>
+<div class="sub">Generator internal — jangan dibagikan ke pengguna.</div>
+
+<div class="card">
+  <label for="hwid">Hardware ID (boleh dengan #epoch)</label>
+  <input id="hwid" autocomplete="off" autocapitalize="characters" placeholder="A1B2-C3D4-E5F6-7890#2" />
+  <div class="muted" id="hwidInfo" style="margin-top:6px"></div>
+  <label style="margin-top:12px" for="issuedAt">Tanggal terbit</label>
+  <input id="issuedAt" type="datetime-local" />
+  <div class="row" style="margin-top:10px">
+    <button class="secondary" id="approve">Setujui epoch ini</button>
+    <button class="secondary" id="nextEpoch">Epoch berikutnya</button>
+  </div>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="card" id="outCard" hidden>
+  <div class="type">Token untuk <span id="outHwid"></span></div>
+  <div id="tokens"></div>
+  <div class="muted" style="margin-top:10px">Desktop hanya menerima satu token trial (minggu/bulan/tahun) per epoch.</div>
+</div>
+
+<div class="card">
+  <label>Riwayat penerbitan</label>
+  <div class="hist" id="history"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="secondary" id="export">Export</button>
+    <button class="secondary" id="import">Import</button>
+  </div>
+  <input id="importFile" type="file" accept="application/json" hidden />
+</div>
+
+<script src="vendor/nacl.js"></script>
+<script src="license-core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

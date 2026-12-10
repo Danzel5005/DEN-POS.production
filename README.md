@@ -4,7 +4,11 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
+<<<<<<< HEAD
 Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.5` untuk Windows 10 ke atas.
+=======
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.0` untuk Windows 10 ke atas.
+>>>>>>> Multi-Branch-Store
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -47,9 +51,15 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 - Ekspor transaksi menambahkan kolom `Status` dan `Alasan Void`.
 
 ### Tag kategori dan modifier
+<<<<<<< HEAD
 
 Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
+=======
+![Tags & Modifier](<Pictures/Tags & Modifier.png>)
+Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
+
+>>>>>>> Multi-Branch-Store
 - Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
 - Opsi **Multi Opsi** mengizinkan beberapa opsi dalam grup yang sama dipilih sekaligus. Harga dan efek resep/bahan baku dari semua opsi terpilih dijumlahkan.
 - Modifier dan sub-opsi dapat memiliki penyesuaian harga serta efek resep, seperti mengurangi bahan tertentu atau menambahkan pemakaian bahan.
@@ -68,11 +78,23 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 - Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
-- Laporan stok.
+- Laporan stok lengkap: stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP.
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
 - Log aktivitas mencatat klik **Unduh CSV Per Item** pada kartu Sales Report, termasuk aktor, shift, nama file, dan jumlah transaksi. Log juga mencatat hasil sukses/gagal dari setiap pembukaan Cash Drawer manual. Pencatatan ekspor bersifat best-effort; kegagalan mencatat log tidak membatalkan ekspor. Belum tersedia halaman viewer log di UI.
+<<<<<<< HEAD
+=======
+
+### Halaman Fitur Lanjutan
+![Halaman Fitur Lanjutan](<Pictures/Halaman Fitur Lanjutan.png>)
+Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, dan hanya dapat diakses oleh admin.
+
+- Menampilkan status ringkasan tiap fitur lanjutan yang aktif.
+- Menyediakan akses ke impor menu dari Excel, pengelolaan bahan baku, supplier, resep dan HPP, serta pengaturan loyalty tier.
+- Laporan tambahan (insight penjualan, cash flow, ekspor PDF) tetap berada pada halaman Laporan.
+
+>>>>>>> Multi-Branch-Store
 
 ### Laporan lanjutan
 
@@ -115,14 +137,6 @@ Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan
 - Resep dan HPP: setiap menu dapat memiliki resep berisi bahan baku beserta jumlah pemakaian. Harga modal (HPP) menu dihitung dari resep, sehingga biaya modal tidak lagi diisi manual.
 - Pemakaian bahan baku dari resep ikut dipotong ketika transaksi berhasil dibayar.
 - Opsi `canViewCost` mengatur apakah harga modal dan laba ditampilkan pada antarmuka.
-
-### Halaman Fitur Lanjutan
-
-Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, dan hanya dapat diakses oleh admin.
-
-- Menampilkan status ringkasan tiap fitur lanjutan yang aktif.
-- Menyediakan akses ke impor menu dari Excel, pengelolaan bahan baku, supplier, resep dan HPP, serta pengaturan loyalty tier.
-- Laporan tambahan (insight penjualan, cash flow, ekspor PDF) tetap berada pada halaman Laporan.
 
 ### Impor menu dan HPP dari Excel
 
@@ -173,7 +187,7 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 - Aplikasi tidak dapat mendeteksi port RJ11/RJ12, kabel, atau laci. Pastikan printer memiliki port DRAWER/DK/CD, tegangan laci 12V/24V sesuai printer, dan kabel terhubung ke port printer (bukan ke PC). Fitur ini tidak tersedia pada Android.
 
 ### Settings
-
+![Setting Modal](<Pictures/Settings Modal.png>)
 Settings ditampilkan sebagai modal dengan tab berikut:
 
 | Tab | Isi |
@@ -201,9 +215,14 @@ Catatan:
 - Cash Drawer desktop dikonfigurasi pada tab Printer; konfirmasi port RJ11/RJ12 wajib sebelum tes, pembukaan otomatis, atau tombol manual tersedia.
 
 ### Backup dan restore
-
+![Backup & Restore Page](<Pictures/Backup & Restore.png>)
 - Backup dibuat dari panel pada tab Backup dan disimpan sebagai file JSON dengan format `kasir-warung-backup`.
+<<<<<<< HEAD
 - Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo.
+=======
+- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo, serta data Fitur Lanjutan (resep, bahan baku, supplier, loyalty tiers).
+- Item menu dibaca dari tabel `products` di SQLite, bukan dari `menu.json` yang hanya cermin/bisa basi. Transaksi dan shift juga dibaca dari SQLite.
+>>>>>>> Multi-Branch-Store
 - File backup dapat divalidasi dan diringkas sebelum dipulihkan.
 - Pemulihan menulis snapshot pengaman sebelum perubahan, menutup database, menulis ulang penyimpanan JSON, menghapus `kasir.db` beserta `-wal` dan `-shm`, lalu menjalankan ulang inisialisasi dan migrasi.
 - Snapshot internal dibuat otomatis dan dibatasi hingga 20 file terbaru.
@@ -213,11 +232,59 @@ Catatan:
 ### Lisensi
 
 Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke hardware ID yang dibaca dari `node-machine-id`.
+![Contoh Waktu Lisensi 1 minggu](<Liscense Time Display Example.jpeg>)
+- Hardware ID ditampilkan dalam format empat kelompok karakter, dengan sufiks `#N` untuk epoch hasil Regenerate.
+- Token lisensi ditandatangani Ed25519 dan berisi `hwid`, `epoch`, `tipe`, `licenseId`, `issuedAt`, dan `expiresAt`. Tipe: `week` (7 hari), `month` (30 hari), `year` (365 hari), `lifetime`.
+- Verifikasi signature, expiry, HWID/epoch, dan tombstone hanya di main process (`electron/license.cjs`). Renderer hanya menerima status ringkas.
+- Masa trial dihitung dari tanggal terbit. Satu epoch hanya boleh mengonsumsi satu token trial pendek; trial berikutnya memerlukan epoch baru yang disetujui owner.
+- State anti-rollback (high-water mark waktu, tombstone, trial per epoch) disimpan di dua lokasi: `userData/.denpos-license/state.json` dan `%LOCALAPPDATA%/DEN POS/license-state/state.json`. Jika jam sistem dimundurkan, lisensi dianggap tidak valid.
+- Desktop hanya memuat public key (`electron/license-public-key.cjs`). Private key berada di generator Android internal (`license-generator-android/`), tidak di repositori.
+- Pelanggan dengan key HMAC lama harus diterbitkan ulang token Ed25519 sebelum upgrade; jalur HMAC sudah dihapus.
+- Enforcement bersifat offline best-effort: pengguna dengan kontrol penuh atas OS tetap dapat memodifikasi binary atau state.
+- Tab **Pengaturan → Status Lisensi** (paling bawah) menampilkan status perangkat: "Perangkat ini memiliki Lisensi Lifetime" untuk lifetime, atau countdown "Sisa waktu lisensi" yang berdetak tiap detik untuk week/month/year.
 
-- Hardware ID ditampilkan dalam format empat kelompok karakter.
-- License key dibuat untuk hardware ID tertentu menggunakan HMAC-SHA256 pada modul generator internal.
-- Lisensi yang aktif disimpan sebagai payload JSON yang di-encode Base64 di file `.ykk_lic` pada direktori user-data Electron.
-- Kunci lisensi dan `electron/license-secret.cjs` adalah artefak sensitif. Seharusnya jangan menaruh secret produksi di repository publik, tapi gapapalah.
+### Sync Cloud (Web Sync)
+
+Sync Cloud menghubungkan aplikasi kasir desktop (POS) dengan sebuah backend cloud berbasis Supabase, sehingga transaksi yang terjadi di warung dapat dipantau dari web-app terpisah. Fitur ini bersifat opsional: tanpa URL backend dan tanpa pairing, aplikasi tetap berjalan normal secara lokal.
+
+Cara kerja singkat:
+
+- Setiap perangkat memiliki **identitas perangkat** sendiri (`deviceId` + `deviceSecret`) yang dibuat otomatis dan disimpan secara lokal.
+- Perangkat **dipasangkan (pairing)** ke sebuah store pada web-app menggunakan **kode pairing** sekali pakai. Kode ditampilkan oleh POS pada tab Sync Cloud dan dimasukkan pada halaman "Hubungkan Perangkat" di web-app.
+- Setelah terpasang, POS **mengirim transaksi yang belum tersinkron secara otomatis setiap 5 menit** (auto-sync). Pengiriman manual juga tersedia.
+- Transaksi yang sudah berhasil dikirim ditandai `synced_at` pada database lokal, sehingga tidak dikirim ulang. Transaksi yang gagal **tidak** ditandai, dan akan dicoba lagi pada siklus berikutnya.
+- Setiap request ditandatangani dengan **HMAC-SHA256** (`timestamp.nonce.rawBody`) memakai kunci turunan dari device secret; server memverifikasi tanda tangan, batas waktu (300 detik), dan mencegah pengiriman ulang (replay) melalui tabel nonce.
+
+Komponen sisi POS:
+
+| Lokasi | Isi dan fungsi |
+| --- | --- |
+| `electron/device-identity.cjs` | Membuat, membaca, dan menandatangani identitas perangkat. Credential disimpan base64-JSON di `userData/.pos_device` (di luar `data/`, sehingga tidak ikut backup bisnis). |
+| `electron/device-sync-client.cjs` | Klien HTTP (fetch) bertanda tangan untuk register, status, heartbeat, dan upload transaksi. |
+| `electron/device-sync-service.cjs` | Menggabungkan identitas + klien, menyimpan `baseUrl` di `userData/device-sync.json`, menjalankan timer auto-sync 5 menit, dan mendaftarkan IPC. |
+| `electron/main.cjs` | Membuat `deviceIdentity` + `deviceSync`, menyuntikkan helper database dan `notify`, serta menghentikan auto-sync saat keluar. |
+| `src/hooks/useDeviceSync.js` | State + aksi UI (register, cek pairing, push manual, ubah URL) dan langganan notifikasi sync. |
+| `src/components/modals/settings-tabs/CloudSyncSettingsTab.jsx` | Tab admin "Sync Cloud" pada modal Settings. |
+
+Komponen sisi cloud (folder `supabase/`):
+
+- `supabase/migrations/0001_init.sql` — tabel `stores`, `devices`, `pairing_codes`, `store_users`, `synced_transactions`, `device_nonces`, beserta RLS dan RPC `pair_device(code)`.
+- `supabase/migrations/0002_device_management.sql` — RPC `revoke_device(text)` dan `activate_device(text)`.
+- `supabase/migrations/0003_fix_search_path.sql` — perbaikan `search_path` (`public, extensions`) untuk fungsi security definer (pgcrypto).
+- `supabase/migrations/0005_kds.sql` — tiket KDS, station, RLS, state machine, rate limit, audit status, dan RPC retensi.
+- `supabase/functions/` — Edge Function `devices-register`, `devices-status`, `devices-heartbeat`, dan `sync-upload`.
+- `supabase/functions/kds-create-ticket` dan `kds-cancel-tickets` — endpoint KDS bertanda tangan HMAC.
+- `supabase/config.toml` — konfigurasi `verify_jwt=false` untuk fungsi mesin.
+
+Web-app pemantau ada di folder `monitoring-frontend/` (React + Vite) dan memakai Supabase Auth + RLS pada project yang sama. Halaman utamanya mencakup Laporan, Riwayat, Data Tersinkron, Perangkat (pairing/revoke), dan Akun.
+
+Panduan operasional: `supabase/PANDUAN-PHASE-B.md` (setup backend), `monitoring-frontend/PANDUAN-WEBAPP-SYNC.md` (integrasi web-app), serta `updates/PLAN-WEBSYNC.md` dan `updates/PLAN-WEBSYNC-UI-CLOUD.md` (dokumen desain).
+
+Catatan:
+
+- Endpoint Edge Function **tidak** diperbarui otomatis. Deploy `kds-create-ticket` dan `kds-cancel-tickets` saat mengaktifkan KDS.
+- Perubahan pada `electron/*.cjs` memerlukan restart aplikasi POS.
+- Rotasi credential perangkat mengubah `deviceId` + secret dan melepas pairing, sehingga perangkat harus dipasangkan ulang.
 
 ### Sync Cloud (Web Sync)
 
@@ -324,8 +391,8 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `vite.config.js` | Konfigurasi Vite dan plugin React. |
 | `vitest.config.mjs` | Konfigurasi Vitest. |
 | `menuandcat.json` | Data atau fixture menu dan kategori yang digunakan untuk kebutuhan repository tertentu, bukan lokasi data runtime utama. |
-| `generator.cjs` | Generator license key berbasis runtime CommonJS. Gunakan hanya di lingkungan yang dipercaya. |
-| `generator.py` | Generator atau utilitas license key berbasis Python untuk kebutuhan operasional pengembang. |
+| `generator.cjs` | (dihapus) Generator HMAC lama. Diganti oleh `license-generator-android/`. |
+| `generator.py` | (dihapus) Generator HMAC lama. Diganti oleh `license-generator-android/`. |
 | `fix_photo.py` | Utilitas Python untuk perbaikan atau pemrosesan foto menu. |
 | `test-app-printer.js` | Skrip pengujian integrasi aplikasi/printer. |
 | `test-db.js` | Skrip pengujian akses database. |
@@ -344,12 +411,17 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `backup-restore.cjs` | Layanan backup penuh dan restore: validasi file backup, ringkasan, snapshot pengaman, penggantian penyimpanan JSON, dan daftar snapshot internal. |
 | `printing.cjs` | Printer enumeration, print HTML/PDF, print thermal ESC/POS, normalisasi lebar kertas, dan format struk langsung. |
 | `print-manager.cjs` | Modul pendukung alur manajemen printing. |
-| `license.cjs` | Pembacaan hardware ID, validasi license key, aktivasi, dan penyimpanan lisensi. |
-| `license-secret.cjs` | Implementasi secret/generator kunci lisensi. Lindungi dari publikasi. |
+| `license.cjs` | Pembacaan hardware ID, verifikasi token Ed25519, expiry/high-water/tombstone, gate IPC, dan aktivasi. |
+| `license-public-key.cjs` | Public key Ed25519 untuk verifikasi token. Private key tidak ada di desktop. |
+| `after-pack.cjs` | Hook electron-builder: mengaktifkan dan memverifikasi Electron fuse (ASAR integrity, OnlyLoadAppFromAsar, inspect off). |
 | `auth.cjs` | Hashing password scrypt, verifikasi panjang-tetap, migrasi lazy dari plaintext, dan penyimpanan sesi pengguna. |
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
+<<<<<<< HEAD
 | `update-check.cjs` | Pemeriksaan versi terbaru dari feed update dan perbandingan versi semantik. |
+=======
+| `update-check.cjs` | Pemeriksaan versi terbaru dari manifest `updates/latest.json` di repo production dan perbandingan versi semantik. |
+>>>>>>> Multi-Branch-Store
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
 | `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
@@ -493,6 +565,17 @@ npm run build
 ```
 
 Test unit renderer berada di `src/utilities/` dan `src/hooks/`, mencakup barcode, kalkulasi, category management, CSP, CSV, printer, receipt, stock, backup, ipc guard, pemulihan sesi login, utilitas IPC, data fitur lanjutan, cash flow, insight penjualan, report HTML, impor Excel, resep/HPP, dan Sync Cloud.
+<<<<<<< HEAD
+=======
+
+Test Cloudflare Worker (frontend monitoring) berada di `monitoring-frontend/worker/` dan ikut dijalankan oleh `npm test`:
+
+| Berkas test | Cakupan |
+| --- | --- |
+| `worker/release.test.js` | Parser rilis GitHub: pemilihan aset `.exe`, penolakan draft/prerelease, konversi tag ke versi, bentuk manifest. |
+| `worker/index.test.js` | Proksi `/api/releases/latest.json`: header GitHub, token opsional, 404 tanpa rilis, 502 saat GitHub gagal tanpa membocorkan isi, 500 bila `RELEASE_REPO` kosong, dan fallback aset SPA. |
+| `src/utils/report/csvbuild.test.js` | 57 tes CSV milik desktop yang dijalankan pada salinan web, membuktikan ekspor identik. |
+>>>>>>> Multi-Branch-Store
 
 Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`:
 
@@ -503,7 +586,11 @@ Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`
 | `electron/db.test.cjs` | CRUD transaksi, void, filter/paginasi, agregasi harian, shifts, `process-payment`, migrasi JSON ke SQLite. |
 | `electron/backup-restore.test.cjs` | `stats`, `createBackup`, `previewBackup`, `restoreBackup` (termasuk safety snapshot), `listInternalBackups`, registrasi handler. |
 | `electron/license.test.cjs` | `generateKey`, aktivasi, penolakan key perangkat lain, lisensi rusak, hardware ID tidak terbaca. |
+<<<<<<< HEAD
 | `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, dan jaminan tidak melempar saat offline. |
+=======
+| `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, feed default repo production, dan jaminan tidak melempar saat offline. |
+>>>>>>> Multi-Branch-Store
 | `electron/device-identity.test.cjs` | Pembuatan/pembacaan identity perangkat, penyimpanan secret dengan permission ketat, dan `rotate()` yang mengganti `deviceId` + secret. |
 | `electron/device-sync-client.test.cjs` | Penandatanganan request HMAC (header `ts`/`nonce`/`sign`), pemanggilan Edge Function, dan penanganan respons gagal. |
 | `electron/device-sync-service.test.cjs` | Orkestrasi pairing, heartbeat, dan push transaksi bertanda `synced_at`, termasuk retry saat offline. |
@@ -561,7 +648,32 @@ File installer yang dihasilkan mengikuti versi `package.json`, sehingga nama fil
 	- **Laporan lanjutan**: buka halaman Laporan dan pastikan insight penjualan, cash flow, dan ekspor PDF berjalan serta konsisten dengan transaksi yang ada.
 10. Uji printer thermal pada lebar yang dipakai dan uji printer PDF secara terpisah.
 11. Simpan installer dan checksum internal sesuai prosedur distribusi. Jangan memasukkan license secret atau license key pelanggan ke repository.
-12. Saat upgrade pada komputer pengguna, tutup aplikasi lebih dahulu, pasang installer baru, lalu verifikasi data dan lisensi. Migrasi JSON ke SQLite dilakukan saat startup dan membuat salinan migrasi di `json-backups`.
+12. Unggah installer ke GitHub Releases repo `DEN-POS.production` (lihat "Distribusi Installer" di bawah) supaya fitur periksa versi di aplikasi pengguna menemukan rilis baru.
+13. Saat upgrade pada komputer pengguna, tutup aplikasi lebih dahulu, pasang installer baru, lalu verifikasi data dan lisensi. Migrasi JSON ke SQLite dilakukan saat startup dan membuat salinan migrasi di `json-backups`.
+
+## Distribusi Installer
+
+Installer **tidak** disimpan di Cloudflare. R2 memerlukan aktivasi akun dan bucket yang sudah dibuat sebelum deploy, sehingga Cloudflare hanya dipakai untuk menyajikan web app. File `.exe` tetap di **GitHub Releases** repo `Danzel5005/DEN-POS.production`.
+
+Frontend monitoring berjalan sebagai Cloudflare Worker (`monitoring-frontend/wrangler.jsonc`) dengan aset statis dari `dist/` dan satu endpoint:
+
+| Endpoint | Akses | Fungsi |
+| --- | --- | --- |
+| `GET /api/releases/latest.json` | publik | Menerjemahkan rilis terbaru GitHub menjadi manifest yang dibaca `electron/update-check.cjs`. |
+
+Worker memanggil `https://api.github.com/repos/<RELEASE_REPO>/releases/latest`, memilih aset `.exe`, lalu mengembalikan `version`, `notes`, `url` (halaman rilis GitHub), dan `asset` (nama, ukuran, URL unduh). Hasilnya di-cache 5 menit. Rilis berstatus draft atau prerelease tidak diumumkan.
+
+Alur rilis:
+
+1. Build installer dengan `npm run electron:build`.
+2. Buat rilis baru di GitHub repo `DEN-POS.production` dengan tag `v<versi>` dan lampirkan file `.exe` dari `release/`.
+3. Aplikasi pengguna melihat banner "Versi baru x.y.z tersedia" pada pemeriksaan berikutnya; tombol **Unduh** membuka halaman rilis GitHub.
+
+`electron/update-check.cjs` memakai `https://raw.githubusercontent.com/Danzel5005/DEN-POS.production/master/updates/latest.json` sebagai feed default (dapat ditimpa lewat `KASIR_UPDATE_MANIFEST_URL`). Naikkan `version` dan `url` di `updates/latest.json` setiap rilis; tanpa itu pengguna tidak diberi tahu.
+
+Halaman `/{domain}/rilis` **tidak ada di navigasi** dan hanya bisa dibuka akun dengan `web_role = admin`. Halaman itu hanya menampilkan info rilis dan tautan unduhan; tidak ada unggahan atau penyimpanan file di Cloudflare.
+
+Deploy: `npx wrangler deploy` dari `monitoring-frontend/`. Tidak ada binding R2, jadi tidak ada prasyarat bucket. `RELEASE_REPO` di `wrangler.jsonc` menentukan repo sumber rilis. Bila rate limit GitHub (60 permintaan/jam per IP) mulai terasa, tambahkan secret `GITHUB_TOKEN` lewat `npx wrangler secret put GITHUB_TOKEN`. Nilai `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `wrangler.jsonc` adalah kredensial publik yang memang dipakai browser.
 
 ## Pemeliharaan dan Troubleshooting
 
@@ -595,7 +707,7 @@ File installer yang dihasilkan mengikuti versi `package.json`, sehingga nama fil
 
 ### Lisensi tidak cocok setelah pindah perangkat
 
-Lisensi memang terikat hardware ID. Catat hardware ID yang tampil pada layar aktivasi dan gunakan proses reset atau penerbitan ulang lisensi yang dikelola pemilik sistem. Jangan menyalin file `.ykk_lic` dari komputer lain sebagai solusi.
+Lisensi memang terikat hardware ID dan epoch. Catat Hardware ID yang tampil pada layar aktivasi, lalu terbitkan token Ed25519 baru dari generator internal sesuai epoch perangkat. Jangan menyalin file state lisensi dari komputer lain sebagai solusi.
 
 ### Backup atau restore gagal
 
@@ -645,7 +757,7 @@ Hotkey hanya diproses ketika fokus tidak berada di input, textarea, atau select:
 - Renderer mengakses kemampuan native melalui preload bridge, bukan melalui akses Node.js langsung.
 - Panggilan IPC yang dilewatkan utilitas backup dibungkus `safeIpc` sehingga kegagalan handler dilaporkan sebagai hasil terstruktur, bukan promise yang tidak tertangani.
 - `ErrorBoundary` menangkap error render pada level React dan menampilkan layar pemulihan, bukan window kosong.
-- Harusnya jangan mengirim `electron/license-secret.cjs`, license key, file `.ykk_lic`, database produksi, atau data pelanggan ke repository publik, tapi yaudahlah, pake lah.
+- Jangan mengirim private key generator (`.signing-key.json`), file state lisensi, database produksi, atau data pelanggan ke repository publik.
 - Backup harus dilakukan sebelum upgrade, migrasi, pemindahan komputer, atau tindakan pemulihan.
 - `package.json` dan source code adalah sumber kebenaran untuk script, versi, dependensi, dan konfigurasi packaging.
 

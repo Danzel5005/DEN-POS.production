@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { handlePreflight, json, fail } from "../_shared/cors.ts";
+=======
+import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
+>>>>>>> Multi-Branch-Store
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
 
@@ -19,6 +23,14 @@ interface StockRow {
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
+<<<<<<< HEAD
+=======
+  const res = await handle(req);
+  return withCors(req, res);
+});
+
+async function handle(req: Request): Promise<Response> {
+>>>>>>> Multi-Branch-Store
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
 
   const rawBody = await req.text();
@@ -36,7 +48,11 @@ Deno.serve(async (req) => {
   try { body = JSON.parse(rawBody || "{}"); }
   catch { return fail("INVALID_JSON", 400); }
 
+<<<<<<< HEAD
   const verified = await verifySignedRequest(req, rawBody, {});
+=======
+  const verified = await verifySignedRequest(req, rawBody, { rateLimitPerMinute: 30 });
+>>>>>>> Multi-Branch-Store
   if (!verified.ok) return fail(verified.error || "UNAUTHORIZED", verified.status || 401);
   const device = verified.device!;
   if (!device.store_id) return fail("DEVICE_NOT_PAIRED", 403);
@@ -96,7 +112,11 @@ Deno.serve(async (req) => {
     const { error } = await db.from("stock_items").upsert(stockRows, {
       onConflict: "store_id,item_type,item_id",
     });
+<<<<<<< HEAD
     if (error) return fail("STOCK_UPSERT_FAILED", 500, { detail: error.message });
+=======
+    if (error) return fail("STOCK_UPSERT_FAILED", 500);
+>>>>>>> Multi-Branch-Store
   }
 
   if (Array.isArray(body.deletedIds)) {
@@ -141,4 +161,8 @@ Deno.serve(async (req) => {
   if (countError) return fail("STOCK_COUNT_FAILED", 500, { detail: countError.message });
 
   return json({ ok: true, needFull: (count || 0) === 0, pending: pending || [], claimedEventIds });
+<<<<<<< HEAD
 });
+=======
+}
+>>>>>>> Multi-Branch-Store

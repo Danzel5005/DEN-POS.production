@@ -1,8 +1,12 @@
 let currentSoftwareUser = null;
+<<<<<<< HEAD
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+=======
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+>>>>>>> Multi-Branch-Store
 const path = require("path");
 const fs = require("fs");
-const { createLicenseService, getHardwareId } = require("./license.cjs");
+const { createLicenseService, installLicenseIpcGuard, getHardwareId } = require("./license.cjs");
 const { createBackupService } = require("./backup.cjs");
 const { createBackupRestoreService } = require("./backup-restore.cjs");
 const { createDatabaseService } = require("./db.cjs");
@@ -10,15 +14,25 @@ const { createPrintingService } = require("./printing.cjs");
 const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { checkForUpdate } = require("./update-check.cjs");
 <<<<<<< HEAD
+<<<<<<< HEAD
 const { createNetworkService } = require("./network/network-service.cjs");
 =======
 const { createDeviceIdentity } = require("./device-identity.cjs");
 const { createDeviceSyncService } = require("./device-sync-service.cjs");
 >>>>>>> tags-for-foods
+=======
+const { createDeviceIdentity } = require("./device-identity.cjs");
+const { createDeviceSyncService } = require("./device-sync-service.cjs");
+>>>>>>> Multi-Branch-Store
 
 let NodePrinterDriver = null;
 try { NodePrinterDriver = require("electron-printer"); }
 catch (err) { console.warn("[Main] electron-printer unavailable; continuing without legacy native printer driver:", err.message); }
+if (!NodePrinterDriver) {
+  // electron-printer tidak ada di package.json; di Windows pakai driver PowerShell RAW tanpa modul native.
+  NodePrinterDriver = require("./win-raw-printer.cjs").resolveDriver({ legacy: null });
+  if (NodePrinterDriver) console.warn("[Main] electron-printer tidak tersedia; memakai fallback driver Windows RAW (PowerShell) untuk ESC/POS dan cash drawer.");
+}
 
 // ── Single-instance guard ───────────────────────────────────────────────────
 // A stale Electron left behind by Ctrl-C still holds Chromium's singleton lock
@@ -43,6 +57,17 @@ if (!gotTheLock) {
 }
 
 const isDev = !app.isPackaged;
+
+// Produksi: tolak argumen debugger/inspect sebelum Electron memprosesnya.
+// Fuse EnableNodeCliInspectArguments juga mematikan ini di binary rilis, tetapi
+// pengecekan dini memberi pesan yang jelas dan menutup jalur saat fuse lupa
+// diterapkan.
+if (!isDev && process.argv.some((arg) => /^(--inspect|--inspect-brk|--remote-debugging-port|--remote-debugging-pipe)/.test(arg))) {
+  console.error("[Main] Argumen debug tidak diizinkan pada build produksi.");
+  app.quit();
+  process.exit(1);
+}
+
 const DATA_DIR = path.join(app.getPath("userData"), "data");
 const FILES = {
   dataDir: DATA_DIR,
@@ -69,7 +94,13 @@ const FILES = {
 
 const backup = createBackupService({ dataDir: DATA_DIR, files: FILES });
 const license = createLicenseService(app);
+// Dipasang sebelum handler lain didaftarkan supaya seluruh IPC data ikut
+// terkunci saat lisensi tidak valid (bukan hanya layar yang disembunyikan).
+installLicenseIpcGuard(ipcMain, () => license.isLocked(), [
+  "license-check", "license-state", "license-activate", "license-regenerate", "license-hwid",
+]);
 const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
+<<<<<<< HEAD
 <<<<<<< HEAD
 const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts });
 // Layanan hosting LAN (Fase 1): diteruskan ke semua window yang masih hidup
@@ -149,6 +180,9 @@ const network = createNetworkService({
     return database.saveTransactionFromSync ? database.saveTransactionFromSync(trx) : { ok: false, error: "sync transaksi belum tersedia" };
 =======
 const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
+=======
+const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
+>>>>>>> Multi-Branch-Store
 
 // Identitas perangkat untuk cloud sync (PLAN-WEBSYNC). Secret disimpan di
 // userData (.pos_device) — satu level di atas folder data/, jadi tidak ikut
@@ -186,7 +220,10 @@ const deviceSync = createDeviceSyncService({
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send("device-sync-event", payload);
     }
+<<<<<<< HEAD
 >>>>>>> tags-for-foods
+=======
+>>>>>>> Multi-Branch-Store
   },
 });
 
@@ -230,7 +267,9 @@ function registerFileHandlers() {
 
 function registerLicenseHandlers() {
   ipcMain.handle("license-check", () => license.checkLicense());
-  ipcMain.handle("license-activate", (_e, key) => license.activateLicense(key));
+  ipcMain.handle("license-state", () => license.currentStatus());
+  ipcMain.handle("license-activate", (_e, token) => license.activateLicense(token));
+  ipcMain.handle("license-regenerate", () => license.requestRegeneration());
   ipcMain.handle("license-hwid", () => getHardwareId());
   ipcMain.handle("get-data-path", () => DATA_DIR);
 }
@@ -260,6 +299,7 @@ registerFileHandlers();
 registerAuthHandlers({
   ipcMain,
 <<<<<<< HEAD
+<<<<<<< HEAD
   lan: {
     assignment: () => network.hostLicenseStore?.read(),
     disconnect: () => {
@@ -271,6 +311,10 @@ registerAuthHandlers({
   onAuthenticatedUser: (user) => { currentSoftwareUser = user; },
   onSessionClear: () => { currentSoftwareUser = null; },
 >>>>>>> tags-for-foods
+=======
+  onAuthenticatedUser: (user) => { currentSoftwareUser = user; },
+  onSessionClear: () => { currentSoftwareUser = null; },
+>>>>>>> Multi-Branch-Store
   store: {
     read: () => backup.rJSON(FILES.users) || [],
     write: (list) => backup.atomicWrite(FILES.users, list),
@@ -285,11 +329,29 @@ createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, 
 
 function createWindow() {
   console.log("[Main] Creating BrowserWindow...");
-  const mainWin = new BrowserWindow({ width: 1400, height: 860, minWidth: 1020, minHeight: 680, title: "Kasir — Warung", webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegration: false, contextIsolation: true } });
+  const mainWin = new BrowserWindow({ width: 1400, height: 860, minWidth: 1020, minHeight: 680, title: "Kasir — Warung", webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegration: false, contextIsolation: true, devTools: isDev } });
   mainWin.setMenuBarVisibility(false);
   if (isDev) mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
+<<<<<<< HEAD
   else mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
+=======
+  else {
+    // Produksi: satu-satunya jendela tidak boleh membuka DevTools / di-inspect.
+    mainWin.webContents.on("devtools-opened", () => mainWin.webContents.closeDevTools());
+    mainWin.webContents.on("before-input-event", (event, input) => {
+      const key = String(input.key || "").toLowerCase();
+      if (key === "f12" || (input.control && input.shift && (key === "i" || key === "j" || key === "c"))) event.preventDefault();
+    });
+    mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
+  }
+>>>>>>> Multi-Branch-Store
   mainWin.webContents.on("did-finish-load", () => startRawScannerFallback(mainWin));
+  // Link luar (mis. halaman rilis di banner update) dibuka di browser sistem,
+  // bukan sebagai jendela Electron kedua tanpa kontrol.
+  mainWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
   mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => console.error("[Main] Failed to load:", errorCode, errorDescription));
 }
 app.disableHardwareAcceleration();
@@ -297,7 +359,13 @@ app.whenReady().then(() => {
   console.log("[Main] App ready, initializing...");
   process.on("uncaughtException", (err) => console.error("[Main] Uncaught exception:", err));
   process.on("unhandledRejection", (reason) => console.error("[Main] Unhandled rejection:", reason));
-  try {
+
+  let businessReady = false;
+  // Lisensi diperiksa sebelum data bisnis disentuh. Saat terkunci cukup buka
+  // layar aktivasi; aktivasi yang berhasil memanggil init ini sekali.
+  function initializeBusinessData() {
+    if (businessReady) return;
+    businessReady = true;
     database.initDB();
     database.migrateJSONToSQLite();
     database.migrateMenuToProducts();
@@ -307,8 +375,30 @@ app.whenReady().then(() => {
     backup.dailyBackup();
     // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.
     deviceSync.syncAutoSyncState();
+<<<<<<< HEAD
+=======
+  }
+
+  const startupLicense = license.checkLicense();
+  try {
+    if (startupLicense.valid) initializeBusinessData();
+>>>>>>> Multi-Branch-Store
     createWindow();
   } catch (err) { console.error("[Main] Error during startup:", err); }
+  // Cek ulang berkala; callback mengirim status ke renderer agar layar terkunci
+  // tanpa menunggu restart.
+  const licenseTimer = setInterval(() => license.checkLicense(), 60 * 1000);
+  licenseTimer.unref();
+  license.onChange((status) => {
+    if (status.valid) {
+      try { initializeBusinessData(); } catch (err) { console.error("[Main] Init setelah aktivasi gagal:", err); }
+    } else {
+      try { deviceSync.stopAutoSync(); deviceSync.stopStockSync(); } catch { /* belum pernah start */ }
+    }
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("license-status", status);
+    }
+  });
   const updateCheck = checkForUpdate().catch(() => null);
   ipcMain.handle("update-check", () => updateCheck);
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

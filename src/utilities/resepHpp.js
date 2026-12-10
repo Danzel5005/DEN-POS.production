@@ -5,6 +5,8 @@
 // (map menuId -> [{ bahanId, qty }]), bahan baku dari utilities/bahanBaku.js.
 // Flag: advancedFeatures.resepHpp.
 
+import { isFreeTrx } from "./calculations.js";
+
 // Hitung HPP satu resep. resep: [{ bahanId, qty }]. bahanList: array bahan baku.
 export function hppFromResep(resep = [], bahanList = []) {
   const map = new Map(
@@ -123,6 +125,30 @@ export function hppForItem(item = {}, resep = {}, bahanList = []) {
   return { hpp: Math.round(hpp), missing };
 }
 
+<<<<<<< HEAD
+=======
+// modalInfo — sumber modal efektif per SATUAN DASAR untuk transaksi baru,
+// laporan, dan UI. Resep dianggap VALID bila punya ≥1 baris { bahanId, qty > 0 }
+// dan semua bahannya masih ada. Fitur mati / resep tidak valid → modal manual.
+// Menerima item katalog maupun baris keranjang/trx (modifierSnapshot ikut
+// dihitung lewat hppForItem, termasuk recipeEffects). Fungsi murni tanpa React.
+export function modalInfo(menuItem, { enabled = false, resep = {}, bahanList = [] } = {}) {
+  const manual = Number(menuItem?.modal) || 0;
+  const key = String(menuItem?.id ?? "").trim();
+  const lines = Array.isArray(resep?.[key]) ? resep[key] : [];
+  const hasResep = lines.some((line) => String(line?.bahanId || "").trim() && Number(line?.qty) > 0);
+  if (!enabled || !hasResep) return { modal: manual, fromResep: false, hasResep, missing: [] };
+  const { hpp, missing } = hppForItem(menuItem, resep, bahanList);
+  if (missing.length) return { modal: manual, fromResep: false, hasResep, missing };
+  return { modal: hpp, fromResep: true, hasResep, missing: [] };
+}
+
+// effectiveModal — resolver tunggal modal efektif (angka saja).
+export function effectiveModal(menuItem, options) {
+  return modalInfo(menuItem, options).modal;
+}
+
+>>>>>>> Multi-Branch-Store
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep. Untuk tiap item yang punya resep,
 // setiap baris resep (bahanId, qty) dikalikan dengan qty yang terjual (dalam
@@ -148,6 +174,72 @@ export function bahanDeltasFromItems(items = [], resep = {}, sign = -1) {
     }
   }
   return deltas;
+}
+
+// bahanStockRows — baris bahan baku untuk CSV Laporan Stok.
+//
+// Menggabungkan dua sumber pemakaian:
+//  - resep (settings) → "Dipakai di Menu" berisi LABEL menu, bukan id.
+//  - transaksi periode → Qty Terjual / Qty Gratis (qty bahan terpakai).
+//
+// Resep yatim (menu sudah dihapus) TIDAK ditampilkan: dulu id-nya bocor ke
+// laporan sebagai "Menu c_1794066113243_27". Bahan yang hanya dipakai menu
+// terhapus pun tidak ikut muncul karena memang tidak dipakai lagi.
+//
+// Return: [{ ...bahan, dipakai: string[], qty, qtyGratis }] urut bahanBaku.
+export function bahanStockRows({ resep = {}, bahanBaku = [], menu = [], trxs = [] } = {}) {
+  const nameMap = new Map(
+    (Array.isArray(menu) ? menu : []).map((m) => [String(m?.id ?? "").trim(), String(m?.nama || "").trim()])
+  );
+  const used = new Map();
+  const addUse = (bahanId, nama) => {
+    const id = String(bahanId || "").trim();
+    if (!id || !nama) return;
+    if (!used.has(id)) used.set(id, new Set());
+    used.get(id).add(nama);
+  };
+
+  for (const [menuId, lines] of Object.entries(resep || {})) {
+    const nama = nameMap.get(String(menuId).trim());
+    if (!nama) continue; // menu terhapus → jangan tampilkan key/id-nya
+    for (const line of Array.isArray(lines) ? lines : []) {
+      if (Number(line?.qty) > 0) addUse(line?.bahanId, nama);
+    }
+  }
+
+  const list = Array.isArray(trxs) ? trxs : [];
+  const consumed = new Map(); // bahanId -> { qty, qtyGratis }
+  for (const trx of list) {
+    const gratis = isFreeTrx(trx);
+    for (const item of Array.isArray(trx?.items) ? trx.items : []) {
+      const deltas = bahanDeltasFromItems([item], resep, 1);
+      const entries = Object.entries(deltas);
+      if (!entries.length) continue;
+      const nama = String(item?.nama || "").trim();
+      for (const [bahanId, qty] of entries) {
+        addUse(bahanId, nama);
+        const entry = consumed.get(bahanId) || { qty: 0, qtyGratis: 0 };
+        entry.qty += qty;
+        if (gratis) entry.qtyGratis += qty;
+        consumed.set(bahanId, entry);
+      }
+    }
+  }
+
+  return (Array.isArray(bahanBaku) ? bahanBaku : [])
+    .filter((b) => b && b.id && used.has(String(b.id).trim()))
+    .map((b) => {
+      const id = String(b.id).trim();
+      const entry = consumed.get(id) || { qty: 0, qtyGratis: 0 };
+      // Qty bahan bisa pecahan (kg/liter); 3 desimal cukup untuk laporan.
+      const round = (value) => Math.round(value * 1000) / 1000;
+      return {
+        ...b,
+        dipakai: [...used.get(id)].sort((a, c) => a.localeCompare(c)),
+        qty: round(entry.qty),
+        qtyGratis: round(entry.qtyGratis),
+      };
+    });
 }
 
 // bahanBakuUsage — daftar resep (menu) yang memakai sebuah bahan baku.

@@ -10,7 +10,11 @@ const path = require("path");
 //   • expose the on-disk data folder and quick stats for the settings UI
 //
 // Storage map is derived from `files` so it stays in sync with main.cjs.
+<<<<<<< HEAD
 function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJSON, closeDB, initDB, migrateJSONToSQLite, loadTrx, loadShifts, loadActivityLog, restoreActivityLog }) {
+=======
+function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJSON, closeDB, initDB, migrateJSONToSQLite, loadTrx, loadShifts, loadMenu, loadActivityLog, restoreActivityLog }) {
+>>>>>>> Multi-Branch-Store
   const FORMAT = "kasir-warung-backup";
   const VERSION = 1;
 
@@ -20,7 +24,11 @@ function createBackupRestoreService({ app, ipcMain, dialog, files, ensureDir, rJ
   // baca DUA store ini langsung dari DB lewat reader opsional yang
   // di-inject dari main.cjs (loadTrx/loadShifts dari database service).
   // Opsional supaya modul tetap bisa dites tanpa SQLite (test menyuntik JSON).
+<<<<<<< HEAD
   const DB_READERS = { transactions: loadTrx, shifts: loadShifts, activityLog: loadActivityLog };
+=======
+  const DB_READERS = { transactions: loadTrx, shifts: loadShifts, activityLog: loadActivityLog, menu: loadMenu };
+>>>>>>> Multi-Branch-Store
 
   // The JSON stores that make up "all the data". `db` (SQLite) is handled
   // separately because it must be closed before/after the file copy.

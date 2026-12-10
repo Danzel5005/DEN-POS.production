@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
-import { calcPrice } from "../utilities/calculations.js";
+import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
-import { G, OR, W, BD, MT, BG, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE, SPACING } from "../constants/design.js";
+import { G, OR, W, BD, TX, MT, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
 import { Tag } from "./Tag.jsx";
 import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
-// BillDetailModal — detail tagihan dengan aksi lengkap
+// BillDetailModal — detail tagihan dengan aksi lengkap.
+// Tampilan mengikuti PayModal (dialog tengah): header / body scroll / footer.
 export default function BillDetailModal({
   bill,
   receiptAdditionals = [],
@@ -42,6 +43,12 @@ export default function BillDetailModal({
   // Must mirror ViewOpenBill: pass bill.items + pricingConfig, otherwise the
   // modal would show different discount/tax/service/total than the bill card.
   const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
+<<<<<<< HEAD
+=======
+  // Bill belum punya field isFree; statusnya diturunkan dari angka yang sama
+  // dengan yang dipakai proses pembayaran.
+  const isFree = isFreeTrx({ subtotal: sub, discount: disc, total: tot });
+>>>>>>> Multi-Branch-Store
   const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
   const created = new Date(bill.createdAt);
   const timeStr = created.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
@@ -57,13 +64,7 @@ export default function BillDetailModal({
         // exists (and was not filled) — hiding it made the modal look like
         // the receipt additionals were lost.
         const isEmpty = val === undefined || val === null || val === "";
-        // Use field's icon if available, otherwise default
-        let icon = field.icon || "📋";
-        // Fallback icons for common fields
-        if (field.key === "tableNum" || field.key === "nomor_meja") icon = "🪑";
-        else if (field.key === "jumlah_pax") icon = "👥";
-        else if (field.key === "catatan") icon = "📝";
-        return { label: field.label, value: isEmpty ? "—" : val, icon, isEmpty };
+        return { label: field.label, value: isEmpty ? "—" : val, isEmpty };
       })
       .filter(Boolean);
   };
@@ -73,55 +74,24 @@ export default function BillDetailModal({
   // Customer/member snapshot denormalized on the bill (see useCart.saveOpenBill).
   const customerNama = (bill?.customerNama || "").trim();
   const customerTelepon = (bill?.customerTelepon || "").trim();
+  const tableLabel = bill.tableNumber || bill.tableNum;
 
   return (
     <div
       ref={overlayRef}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.4)",
-        display: "flex",
-        alignItems: "flex-end",
-        justifyContent: "center",
-        zIndex: 400,
-        animation: "fadeIn 0.15s ease"
-      }}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 400 }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="bill-detail-title"
     >
-      <style>{`
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-      `}</style>
-
       <div
         ref={contentRef}
-        style={{
-          background: W,
-          borderRadius: `${RADIUS.xl} ${RADIUS.xl} 0 0`,
-          width: "100%",
-          maxWidth: 420,
-          maxHeight: "90vh",
-          overflowY: "auto",
-          boxShadow: "0 -10px 40px rgba(0,0,0,0.15)",
-          animation: "slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)"
-        }}
+        style={{ background: W, borderRadius: RADIUS.lg, width: 400, maxWidth: "95vw", maxHeight: "80vh", boxShadow: "0 20px 60px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", padding: 0 }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Drag handle */}
-        <div style={{
-          width: 36,
-          height: 4,
-          background: BD,
-          borderRadius: 2,
-          margin: `${SPACING.md} auto ${SPACING.sm}`,
-          cursor: "grab"
-        }} />
-
         {/* Header */}
+<<<<<<< HEAD
         <div style={{
           padding: `0 ${SPACING.lg} ${SPACING.md}`,
           borderBottom: `1px solid ${BD}`,
@@ -150,44 +120,50 @@ export default function BillDetailModal({
               {dateStr} • {timeStr}
               {Number(bill.pax) > 0 && <> • 👥 {bill.pax} Pax</>}
               {customerEnabled && customerNama && <> • 👤 {customerNama}</>}
+=======
+        <div style={{ padding: "20px", flex: "0 0 auto" }}>
+          <div style={{ ...row, alignItems: "flex-start", gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div id="bill-detail-title" style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G }}>
+                Detail Tagihan
+              </div>
+              <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 2 }}>
+                Bill #{bill.id} · {dateStr} • {timeStr} · {itemCount} item
+                {Number(bill.pax) > 0 && <> · 👥 {bill.pax} Pax</>}
+                {customerEnabled && customerNama && <> · 👤 {customerNama}</>}
+              </div>
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
+                <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" />
+                {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3" />}
+                {tableLabel && <Tag label={`Meja ${tableLabel}`} bg="#e8f5ee" tc={G} />}
+              </div>
+>>>>>>> Multi-Branch-Store
             </div>
+            <button
+              onClick={onClose}
+              aria-label="Tutup"
+              style={{ padding: 4, background: "transparent", border: "none", borderRadius: RADIUS.md, cursor: "pointer", color: MT, fontSize: 20, lineHeight: 1, width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+            >
+              ✕
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              padding: SPACING.xs,
-              background: "transparent",
-              border: "none",
-              borderRadius: RADIUS.md,
-              cursor: "pointer",
-              color: MT,
-              fontSize: 20,
-              lineHeight: 1,
-              width: 32,
-              height: 32,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center"
-            }}
-            aria-label="Tutup"
-          >
-            ✕
-          </button>
         </div>
 
-        {/* Items */}
-        <div style={{ padding: SPACING.lg }}>
-          <div style={{
-            fontSize: TYPOGRAPHY.caption.fontSize,
-            fontWeight: 600,
-            color: MT,
-            textTransform: "uppercase",
-            letterSpacing: 0.5,
-            marginBottom: SPACING.sm
-          }}>
-            Item Pesanan ({itemCount})
-          </div>
+        {/* Body (scrollable) */}
+        <div style={{ padding: "0 20px 20px 20px", overflowY: "auto", flex: "1 1 auto" }}>
+          {(customerEnabled || receiptFields.length > 0) && (
+            <div style={{ background: COLOR_PALETTE.infoLight, borderRadius: RADIUS.md, padding: "8px 11px", marginBottom: 11, fontSize: TYPOGRAPHY.label.fontSize, color: TX }}>
+              {customerEnabled && (
+                <div>Nama Pelanggan: <b>{customerNama || "-"}</b>{customerTelepon ? ` · ${customerTelepon}` : ""}</div>
+              )}
+              {/* Field resi kosong tetap tampil "—" supaya kasir tahu field itu ada. */}
+              {receiptFields.map((field, idx) => (
+                <div key={idx}>{field.label}: <b>{field.value}</b></div>
+              ))}
+            </div>
+          )}
 
+<<<<<<< HEAD
           <div style={{ display: "grid", gap: SPACING.sm }}>
             {billItems.map((item, idx) => (
               <div
@@ -209,255 +185,58 @@ export default function BillDetailModal({
                     marginBottom: 2
                   }}>
                     {item.nama}
+=======
+          {/* Ringkasan order */}
+          <div style={{ background: LT, borderRadius: RADIUS.md, padding: "9px 11px", marginBottom: 11 }}>
+            {billItems.map((item, idx) => (
+              <div key={item.id || idx} style={{ marginBottom: 2 }}>
+                <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize }}>
+                  <span>{item.qty}x {item.nama}</span>
+                  <span>{fmt(item.harga * item.qty)}</span>
+                </div>
+                {item.catatan && (
+                  <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, fontStyle: "italic" }}>
+                    {item.catatan}
+>>>>>>> Multi-Branch-Store
                   </div>
-                  {item.catatan && (
-                    <div style={{
-                      fontSize: TYPOGRAPHY.caption.fontSize,
-                      color: MT,
-                      fontStyle: "italic"
-                    }}>
-                      {item.catatan}
-                    </div>
-                  )}
-                </div>
-                <div style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-end",
-                  gap: 2,
-                  marginLeft: SPACING.md
-                }}>
-                  <span style={{
-                    fontSize: TYPOGRAPHY.small.fontSize,
-                    fontWeight: 600,
-                    color: G
-                  }}>
-                    {fmt(item.harga * item.qty)}
-                  </span>
-                  <span style={{
-                    fontSize: TYPOGRAPHY.caption.fontSize,
-                    color: MT
-                  }}>
-                    {item.qty}x @{fmt(item.harga)}
-                  </span>
-                </div>
+                )}
               </div>
             ))}
-          </div>
-
-          {/* Pelanggan / Member */}
-          {customerEnabled && (
-          <div style={{ marginTop: SPACING.lg, paddingTop: SPACING.lg, borderTop: `1px solid ${BD}` }}>
-            <div style={{
-              fontSize: TYPOGRAPHY.caption.fontSize,
-              fontWeight: 600,
-              color: MT,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginBottom: SPACING.sm
-            }}>
-              Pelanggan
-            </div>
-            {customerNama ? (
-              <div style={{
-                ...row,
-                alignItems: "center",
-                gap: SPACING.sm,
-                padding: `${SPACING.xs} ${SPACING.sm}`,
-                background: "#f0fdf4",
-                border: "1px solid #a8d5b8",
-                borderRadius: RADIUS.md
-              }}>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize }}>👤</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
-                    Nama Pelanggan
-                  </div>
-                  <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, color: G }}>
-                    {customerNama}
-                    {customerTelepon && <span style={{ fontWeight: 500, color: MT }}> · {customerTelepon}</span>}
-                  </div>
-                </div>
+            <div style={{ borderTop: `1px solid ${BD}`, marginTop: 7, paddingTop: 7 }}>
+              <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Subtotal</span><span>{fmt(sub)}</span></div>
+              {disc > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: G }}><span>Diskon</span><span>-{fmt(disc)}</span></div>}
+              {p > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Pajak</span><span>{fmt(p)}</span></div>}
+              {s > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Service</span><span>{fmt(s)}</span></div>}
+              <div style={{ ...row, fontSize: 15, fontWeight: 700, marginTop: 5 }}>
+                <span>Total</span><span style={{ color: OR }}>{fmt(tot)}</span>
               </div>
-            ) : (
-              <div style={{
-                padding: `${SPACING.xs} ${SPACING.sm}`,
-                background: LT,
-                borderRadius: RADIUS.md,
-                fontSize: TYPOGRAPHY.caption.fontSize,
-                color: MT,
-                fontStyle: "italic"
-              }}>
-                Tanpa pelanggan
-              </div>
-            )}
-          </div>
-          )}
-
-          {/* Receipt Additionals */}
-          {receiptFields.length > 0 && (
-            <div style={{ marginTop: SPACING.lg, paddingTop: SPACING.lg, borderTop: `1px solid ${BD}` }}>
-              <div style={{
-                fontSize: TYPOGRAPHY.caption.fontSize,
-                fontWeight: 600,
-                color: MT,
-                textTransform: "uppercase",
-                letterSpacing: 0.5,
-                marginBottom: SPACING.sm
-              }}>
-                Informasi Tambahan
-              </div>
-              <div style={{ display: "grid", gap: SPACING.xs }}>
-                {receiptFields.map((field, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      ...row,
-                      alignItems: "center",
-                      gap: SPACING.sm,
-                      padding: `${SPACING.xs} ${SPACING.sm}`,
-                      background: LT,
-                      borderRadius: RADIUS.md
-                    }}
-                  >
-                    <span style={{ fontSize: TYPOGRAPHY.small.fontSize }}>{field.icon}</span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{
-                        fontSize: TYPOGRAPHY.caption.fontSize,
-                        color: MT
-                      }}>
-                        {field.label}
-                      </div>
-                      <div style={{
-                        fontSize: TYPOGRAPHY.small.fontSize,
-                        fontWeight: 500,
-                        color: G
-                      }}>
-                        {field.value}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Totals */}
-          <div style={{
-            marginTop: SPACING.lg,
-            paddingTop: SPACING.md,
-            borderTop: `2px solid ${BD}`
-          }}>
-            <div style={{ ...row, justifyContent: "space-between", marginBottom: SPACING.xs }}>
-              <span style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT }}>Subtotal</span>
-              <span style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 500, color: G }}>{fmt(sub)}</span>
-            </div>
-            {disc > 0 && (
-              <div style={{ ...row, justifyContent: "space-between", marginBottom: SPACING.xs }}>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT }}>Diskon</span>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 500, color: COLOR_PALETTE.danger }}>-{fmt(disc)}</span>
-              </div>
-            )}
-            {p > 0 && (
-              <div style={{ ...row, justifyContent: "space-between", marginBottom: SPACING.xs }}>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT }}>Pajak</span>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 500, color: G }}>{fmt(p)}</span>
-              </div>
-            )}
-            {s > 0 && (
-              <div style={{ ...row, justifyContent: "space-between", marginBottom: SPACING.xs }}>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT }}>Service</span>
-                <span style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 500, color: G }}>{fmt(s)}</span>
-              </div>
-            )}
-            <div style={{
-              ...row,
-              justifyContent: "space-between",
-              paddingTop: SPACING.sm,
-              borderTop: `1px dashed ${BD}`
-            }}>
-              <span style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G }}>Total</span>
-              <span style={{ fontSize: TYPOGRAPHY.h2.fontSize, fontWeight: 800, color: OR }}>{fmt(tot)}</span>
             </div>
           </div>
+        </div>
 
-          {/* Actions */}
-          <div style={{
-            marginTop: SPACING.lg,
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: SPACING.sm
-          }}>
+        {/* Footer */}
+        <div style={{ padding: "14px 20px", borderTop: `1px solid ${BD}`, flex: "0 0 auto" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button
               onClick={() => { onAddOrder(); onClose(); }}
-              style={{
-                padding: `${SPACING.xxl} ${SPACING.xxl}`,
-                background: COLOR_PALETTE.primaryLight,
-                color: G,
-                border: `1px solid #a8d5b8`,
-                borderRadius: RADIUS.md,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                fontSize: TYPOGRAPHY.small.fontSize,
-                fontWeight: 600,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: SPACING.xs
-              }}
+              style={{ padding: 10, border: `1px solid ${BD}`, borderRadius: RADIUS.md, background: W, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600 }}
             >
               + Tambah Pesanan
             </button>
             <button
               onClick={() => { onPay(); onClose(); }}
-              style={{
-                padding: `${SPACING.lg} ${SPACING.lg} ${SPACING.lg} ${SPACING.lg}`,
-                background: OR,
-                color: W,
-                border: "none",
-                borderRadius: RADIUS.lg,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                fontSize: TYPOGRAPHY.small.fontSize,
-                fontWeight: 700,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: SPACING.lg
-  
-              }}
+              style={{ padding: 10, border: "none", borderRadius: RADIUS.md, background: OR, color: W, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700 }}
             >
-            Bayar {fmt(tot)}
+              Bayar {fmt(tot)}
             </button>
           </div>
-
-          {/* Delete action */}
           <button
             onClick={() => { onDelete(); onClose(); }}
-            style={{
-              width: "100%",
-              marginTop: SPACING.sm,
-              padding: `${SPACING.sm} ${SPACING.md}`,
-              background: COLOR_PALETTE.dangerLight,
-              color: COLOR_PALETTE.danger,
-              border: "none",
-              borderRadius: RADIUS.md,
-              cursor: "pointer",
-              fontFamily: "inherit",
-              fontSize: TYPOGRAPHY.small.fontSize,
-              fontWeight: 600,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: SPACING.xs
-            }}
+            style={{ width: "100%", marginTop: 8, padding: "7px 10px", background: COLOR_PALETTE.dangerLight, color: COLOR_PALETTE.danger, border: "none", borderRadius: RADIUS.md, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600 }}
           >
-          Hapus Tagihan
+            Hapus Tagihan
           </button>
         </div>
-
-        {/* Bottom safe area */}
-        <div style={{ height: "env(safe-area-inset-bottom, 20px)" }} />
       </div>
     </div>
   );

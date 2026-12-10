@@ -3,7 +3,7 @@ import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
 
-const { checkForUpdate, compareVersions, parseVersion } = require("./update-check.cjs");
+const { checkForUpdate, compareVersions, parseVersion, DEFAULT_MANIFEST_URL } = require("./update-check.cjs");
 
 // ---------------------------------------------------------------------------
 // Gap #3 — cek versi ringan. Sifat wajib: TIDAK PERNAH melempar, dan saat
@@ -116,5 +116,10 @@ describe("checkForUpdate", () => {
     });
     expect(res.notes).toBeNull();
     expect(res.url).toBeNull();
+  });
+
+  it("feed default mengarah ke manifest GitHub repo production", () => {
+    expect(DEFAULT_MANIFEST_URL).toBe("https://raw.githubusercontent.com/Danzel5005/DEN-POS.production/master/updates/latest.json");
+    expect(DEFAULT_MANIFEST_URL).not.toContain("workers.dev");
   });
 });
