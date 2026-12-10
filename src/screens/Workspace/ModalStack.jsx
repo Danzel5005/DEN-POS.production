@@ -207,7 +207,7 @@ export default function ModalStack({
             {updateInfo.notes ? ` ${updateInfo.notes}` : ""}
           </span>
           {updateInfo.url && (
-            <a href={updateInfo.url} target="_blank" rel="noreferrer" style={{color:"#1b3a6b",fontWeight:700,textDecoration:"underline"}}>Halaman rilis</a>
+            <a href={updateInfo.url} target="_blank" rel="noreferrer" style={{color:"#1b3a6b",fontWeight:700,textDecoration:"underline"}}>Unduh</a>
           )}
           <button onClick={() => setUpdateInfo(null)} style={{background:"transparent",border:"1px solid #b9cdf5",color:"#1b3a6b",borderRadius:5,padding:"2px 9px",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>Tutup</button>
         </div>

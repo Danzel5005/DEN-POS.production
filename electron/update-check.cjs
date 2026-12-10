@@ -13,7 +13,7 @@ function electronAppVersion() {
 
 const DEFAULT_MANIFEST_URL =
   process.env.KASIR_UPDATE_MANIFEST_URL ||
-  "https://den-pos-monitoring.danzeltampilang.workers.dev/api/releases/latest.json";
+  "https://raw.githubusercontent.com/Danzel5005/DEN-POS.production/master/updates/latest.json";
 
 const TIMEOUT_MS = 6000;
 

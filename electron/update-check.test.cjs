@@ -118,8 +118,8 @@ describe("checkForUpdate", () => {
     expect(res.url).toBeNull();
   });
 
-  it("feed default mengarah ke Cloudflare, bukan GitHub", () => {
-    expect(DEFAULT_MANIFEST_URL).toBe("https://den-pos-monitoring.danzeltampilang.workers.dev/api/releases/latest.json");
-    expect(DEFAULT_MANIFEST_URL).not.toContain("github");
+  it("feed default mengarah ke manifest GitHub repo production", () => {
+    expect(DEFAULT_MANIFEST_URL).toBe("https://raw.githubusercontent.com/Danzel5005/DEN-POS.production/master/updates/latest.json");
+    expect(DEFAULT_MANIFEST_URL).not.toContain("workers.dev");
   });
 });
