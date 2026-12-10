@@ -11,16 +11,19 @@
 supabase/
 ├── config.toml                          # verify_jwt=false utk fungsi mesin
 ├── migrations/
-│   └── 0001_init.sql                    # tabel + RLS + can_access_store + pair_device
+│   ├── 0001_init.sql                    # tabel + RLS + can_access_store + pair_device
+│   └── 0012_branch_access.sql           # store=cabang: pair_device(code, store),
+│                                        # claim/grant/revoke access, device_events
 ├── functions/
 │   ├── _shared/
-│   │   ├── cors.ts                      # header CORS + helper json/fail
+│   │   ├── cors.ts                      # CORS berbasis origin + helper json/fail
 │   │   ├── supabase.ts                  # service_role client
-│   │   └── verify.ts                    # verifikasi HMAC + anti-replay nonce
+│   │   └── verify.ts                    # HMAC + anti-replay + rate limit per device
 │   ├── devices-register/index.ts        # POST /devices-register
 │   ├── devices-status/index.ts          # GET  /devices-status/:id
 │   ├── devices-heartbeat/index.ts       # POST /devices-heartbeat
 │   └── sync-upload/index.ts             # POST /sync-upload
+├── branch-access.test.mjs               # kontrak keamanan 0012 + CORS
 └── sync-parity.test.mjs                 # tes paritas kripto POS↔server
 scripts/
 └── sign-request.mjs                     # bikin header HMAC utk uji manual
@@ -220,18 +223,51 @@ curl.exe -X POST "$BASE/devices-register" -H "..." --data-binary "@body.json"
 
 ## 8. Uji pairing (web-app / SQL)
 
-`pair_device` butuh user login (`auth.uid()`), jadi paling mudah diuji lewat
-web-app. Untuk cepat, di SQL Editor bisa memeriksa data:
+`pair_device` butuh user login (`auth.uid()`) **dan** role admin pada cabang
+tujuan, jadi paling mudah diuji lewat web-app (halaman **Perangkat**). Untuk
+cepat, di SQL Editor bisa memeriksa data:
 
 ```sql
 select device_id, status, store_id, last_seen_at from devices;
 select device_id, expires_at, used_at from pairing_codes order by created_at desc limit 5;
+select * from device_events order by created_at desc limit 10;
 ```
 
-Setelah web-app memanggil `pair_device('AB12CD34')`, `devices.status` berubah
-jadi `active`, `devices.store_id` terisi, dan baris `store_users` dibuat.
-POS akan mendeteksi via polling `devices-status` (≤5 detik) dan menandai
-perangkat terpasang → auto-send 5 menit mulai berjalan.
+### Cabang (store) sejak v1.5.3
+
+`stores` = cabang. Satu desktop hanya terikat satu cabang, `store_users` =
+daftar akses web user. Alur:
+
+1. Buat cabang (sekali) dengan kode unik `public_id`:
+   ```sql
+   insert into stores (public_id, name) values ('WARUNG-A', 'Warung A');
+   ```
+2. Pemilik mengklaim cabang dari web app (atau SQL):
+   ```sql
+   select claim_store('WARUNG-A');
+   ```
+   Klaim hanya berhasil bila cabang belum punya anggota aktif. Setelah ada
+   anggota, tambah admin lain lewat `grant_store_access`:
+   ```sql
+   select grant_store_access('<user-uuid>', '<store-uuid>', 'admin');
+   select revoke_store_access('<user-uuid>', '<store-uuid>');
+   ```
+3. Tambahkan cabang kedua ke user yang sama:
+   ```sql
+   select grant_store_access('<user-uuid>', '<store-b-uuid>', 'manager');
+   ```
+4. Desktop meminta kode, lalu **admin cabang** memasangkan dari web app
+   (halaman Perangkat) — RPC `pair_device('AB12CD34', '<store-uuid>')`.
+
+Setelah itu `devices.status` berubah jadi `active`, `devices.store_id` terisi,
+dan baris `device_events` mencatat aksi `pair` beserta pelakunya. POS akan
+mendeteksi via polling `devices-status` (≤5 detik) dan menandai perangkat
+terpasang → auto-send 5 menit mulai berjalan.
+
+> Pairing **tidak** lagi membuat cabang baru. Desktop yang sudah terikat cabang
+> lain harus dicabut dulu (`DEVICE_ALREADY_PAIRED`), sehingga perpindahan
+> cabang selalu tercatat.
+
 
 ---
 
@@ -244,12 +280,24 @@ perangkat terpasang → auto-send 5 menit mulai berjalan.
 | Nonce diulang | kirim request sama 2× | `409 NONCE_REPLAY` |
 | Device revoked | `update devices set status='revoked'` lalu panggil status | `403 DEVICE_REVOKED` |
 | Device belum pair upload | `sync-upload` sebelum pairing | `403 DEVICE_NOT_PAIRED` |
-| Isolasi store (RLS) | login user A, `select * from synced_transactions` | hanya baris store A |
+| Cabang nonaktif | `update stores set status='inactive'` lalu `sync-upload` | `403 STORE_INACTIVE` |
+| Isolasi cabang (RLS) | login user A, `select * from synced_transactions` | hanya baris cabang A |
+| Staff pairing | login `web_role='kasir'`, `pair_device(code, store)` | `STORE_ACCESS_DENIED` |
+| Admin A pairing ke cabang B | admin cabang A memakai `pair_device(code, storeB)` | `STORE_ACCESS_DENIED` |
+| Admin A revoke device cabang B | `revoke_device('dev_...')` | `STORE_ACCESS_DENIED` |
+| Pairing code dipakai 2× | panggil `pair_device` dengan kode sama | `PAIRING_CODE_INVALID` |
+| Pindah cabang via pairing | `pair_device(code, storeLain)` untuk device terpasang | `DEVICE_ALREADY_PAIRED` |
+| Registrasi ulang menimpa credential | `devices-register` dengan `secretProof` berbeda | `403 DEVICE_CREDENTIAL_MISMATCH` |
+| Origin CORS asing | panggil dari domain tak terdaftar | tanpa header `Access-Control-Allow-Origin` |
+| Rate limit | >20 `devices-register` / menit, device sama | `429 RATE_LIMITED` |
 
 Contoh revoke:
 ```sql
 update devices set status = 'revoked' where device_id = 'dev_0123456789abcdef';
 ```
+Atau lewat web app (disarankan, sekaligus tercatat di `device_events`):
+halaman **Perangkat** → tombol **Cabut** (khusus admin cabang).
+
 POS akan otomatis `clearRegistration()` saat polling berikutnya (sudah berjalan
 di `device-sync-service.cjs`).
 
@@ -290,12 +338,26 @@ tanpa `/api` seperti di atas.
 
 - [x] `device_secret` tidak disimpan plaintext (server hanya `credential_hash`).
 - [x] `pairing_codes` disimpan sebagai hash; sekali pakai; kedaluwarsa 10 menit.
+      Kode lama dibatalkan saat kode baru diminta.
 - [x] Nonce + timestamp → anti-replay (`device_nonces`).
-- [x] RLS = isolasi store (web-app tak bisa lihat store lain).
+- [x] RLS = isolasi cabang (web-app tak bisa lihat cabang lain).
+- [x] Pairing/revoke/activate wajib admin cabang (`can_admin_store`).
+- [x] Pendaftaran ulang perangkat diverifikasi ke `credential_hash` di DB.
+- [x] Audit `device_events` untuk pairing, revoke, activate, membership.
+- [x] CORS dibatasi (`ALLOWED_ORIGINS`, fail-closed).
+- [x] Rate limit per perangkat (`rateLimitPerMinute` di `verify.ts`).
 - [x] `verify_jwt = false` **hanya** untuk fungsi mesin; fungsi memakai
       `service_role` di sisi server, tidak mengekspos data ke client tak sah.
-- [ ] Audit log `device_events` — fase lanjutan.
-- [ ] Rate limiting per-IP/per-device — lihat §12.
+- [ ] Cloudflare WAF / rate limiting di depan endpoint sensitif.
+- [ ] Rotasi `device_secret` terjadwal di POS.
+
+Wajib saat deploy produksi:
+
+```powershell
+supabase secrets set ALLOWED_ORIGINS="https://<domain-web-app-anda>"
+```
+Tanpa secret itu, hanya origin localhost yang diizinkan browser.
+
 
 ### Pembersihan berkala (opsional)
 Jalankan di SQL Editor atau `pg_cron`:

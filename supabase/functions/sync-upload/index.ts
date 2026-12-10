@@ -1,4 +1,4 @@
-import { handlePreflight, json, fail } from "../_shared/cors.ts";
+import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
 
@@ -21,6 +21,11 @@ const MAX_ROWS = 2000;
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
+  const res = await handle(req);
+  return withCors(req, res);
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
 
   // WAJIB raw body — signature dihitung atas string ini.
@@ -33,10 +38,11 @@ Deno.serve(async (req) => {
     return fail("INVALID_JSON", 400);
   }
 
-  const verified = await verifySignedRequest(req, rawBody, {});
+  const verified = await verifySignedRequest(req, rawBody, { rateLimitPerMinute: 10 });
   if (!verified.ok) return fail(verified.error || "UNAUTHORIZED", verified.status || 401);
 
   const device = verified.device!;
+  // store_id SELALU dari hasil verifikasi device, bukan dari body request.
   if (!device.store_id) return fail("DEVICE_NOT_PAIRED", 403);
 
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROWS) : [];
@@ -64,7 +70,7 @@ Deno.serve(async (req) => {
     .upsert(insertRows, { onConflict: "store_id,trx_id", ignoreDuplicates: true })
     .select("trx_id");
 
-  if (error) return fail("DB_UPSERT_FAILED", 500, { detail: error.message });
+  if (error) return fail("DB_UPSERT_FAILED", 500);
 
   const accepted = data?.length ?? 0;
   const duplicates = insertRows.length - accepted;
@@ -72,4 +78,4 @@ Deno.serve(async (req) => {
   await db.from("devices").update({ last_seen_at: new Date().toISOString() }).eq("device_id", device.device_id);
 
   return json({ ok: true, accepted, duplicates, total: insertRows.length });
-});
+}

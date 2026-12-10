@@ -1,5 +1,5 @@
 {
-  "version": "1.5.2",
-  "notes": "Lisensi Ed25519 (week/month/year/lifetime) + Regenerate HWID, Status Lisensi, CSV per tag, rincian per transaksi, Petty Cash, backup menu dari database.",
+  "version": "1.5.3",
+  "notes": "Cabang (branch) untuk store: pairing perangkat wajib lewat admin cabang, isolasi data per cabang, audit akses perangkat, CORS dibatasi, rate limit endpoint perangkat.",
   "url": "https://github.com/Danzel5005/DEN-POS.production/releases/latest"
 }

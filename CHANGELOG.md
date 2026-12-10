@@ -2,6 +2,57 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang
+
+### Fitur Baru dan Penyempurnaan
+
+- **`stores` kini diperlakukan sebagai cabang.** Satu desktop tetap terikat satu
+  cabang (`devices.store_id`), sementara `store_users` menjadi daftar akses web
+  user ke cabang. Web app punya pemilih cabang di topbar; seluruh halaman
+  (Presensi, Isi Stok, Laporan, Riwayat, Data Tersinkron, Perangkat, Dapur)
+  mengikuti cabang aktif dan tidak lagi mencampur data beberapa cabang.
+- **Pairing perangkat wajib lewat admin cabang.** `pair_device(p_code,
+  p_store_id)` hanya berhasil bila pemanggil adalah `web_role = 'admin'` pada
+  cabang tujuan, cabang berstatus aktif, dan desktop belum terikat cabang lain.
+  Pairing **tidak lagi membuat cabang baru** bernama "Toko Baru"; cabang dibuat
+  oleh pemilik aplikasi lalu diklaim sekali lewat RPC `claim_store(kode)`.
+- **RPC baru untuk akses cabang:** `grant_store_access`, `revoke_store_access`,
+  `list_my_stores`, `list_store_devices`, `claim_store`. Cabang tidak bisa
+  kehilangan admin terakhirnya, dan admin tidak dapat mencabut aksesnya sendiri.
+- **Audit akses perangkat.** Tabel `device_events` mencatat pairing, revoke,
+  activate, klaim cabang, serta perubahan membership (siapa, cabang mana,
+  kapan). Riwayat ini tampil di halaman Perangkat untuk admin cabang.
+- **Halaman Perangkat sadar cabang:** daftar perangkat, tombol pairing, dan
+  tombol Cabut/Aktifkan hanya untuk cabang aktif dan hanya untuk admin cabang.
+
+### Perbaikan Keamanan
+
+- **Pendaftaran ulang perangkat tidak bisa lagi menimpa kredensial.** Perangkat
+  yang sudah terdaftar diverifikasi terhadap `credential_hash` di database, bukan
+  terhadap `secretProof` kiriman body, sehingga pihak lain tidak dapat mengambil
+  alih perangkat aktif (`DEVICE_CREDENTIAL_MISMATCH`).
+- **Kode pairing sekali pakai lebih ketat:** kode lama yang belum dipakai
+  dibatalkan setiap kali perangkat meminta kode baru.
+- **CORS tidak lagi wildcard.** `Access-Control-Allow-Origin` hanya diberikan
+  untuk origin di secret `ALLOWED_ORIGINS` (default: localhost untuk dev).
+- **Rate limit per perangkat** pada `devices-register`, `devices-status`,
+  `devices-heartbeat`, `sync-upload`, `stock-exchange`, dan endpoint KDS.
+- **Cabang nonaktif menghentikan perangkat**, bukan hanya menyembunyikan UI
+  (`STORE_INACTIVE`).
+- **Staff tidak dapat memasangkan, mencabut, atau mengaktifkan perangkat**, dan
+  admin cabang A tidak dapat menyentuh perangkat cabang B.
+- Tabel `devices` kini hanya bisa dibaca web app; semua perubahan lewat RPC.
+- Pesan error Edge Function tidak lagi memuat detail internal database.
+
+### Perubahan Perilaku yang Disengaja
+
+- RPC `pair_device(text)` dihapus dan diganti `pair_device(text, uuid)`; web app
+  versi lama harus memuat ulang. Perpindahan desktop antar cabang kini ditolak
+  (`DEVICE_ALREADY_PAIRED`) sampai perangkat dicabut lebih dulu.
+- Hak isi stok mengikuti `web_role` cabang (`purchasing`/`admin`), bukan kolom
+  `permission` historis.
+- Logout dan pergantian sesi menghapus pilihan cabang dari cache browser.
+
 ## v1.5.2 — Nilai rupiah Laporan Stok, modal dari HPP resep, dan perapian Open Bill
 
 ### Fitur Baru dan Penyempurnaan

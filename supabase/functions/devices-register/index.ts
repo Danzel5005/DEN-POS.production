@@ -1,4 +1,4 @@
-import { corsHeaders, handlePreflight, json, fail } from "../_shared/cors.ts";
+import { handlePreflight, fail, json, withCors } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { sha256Hex, verifySignedRequest } from "../_shared/verify.ts";
 
@@ -31,6 +31,11 @@ function generatePairingCode(): string {
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
+  const res = await handle(req);
+  return withCors(req, res);
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
 
   // WAJIB: raw body (bukan req.json()) agar signature cocok.
@@ -50,51 +55,74 @@ Deno.serve(async (req) => {
   const claimedKey = String(body.secretProof || body.credentialHash || "").trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(claimedKey)) return fail("INVALID_SECRET_PROOF", 400);
 
+  const db = serviceClient();
+
+  // Perangkat yang SUDAH terdaftar diverifikasi terhadap credential di DB,
+  // bukan terhadap key kiriman body — tanpa ini siapa pun bisa mendaftarkan
+  // ulang device milik orang lain dan mengganti credential-nya.
+  const { data: existing, error: lookupError } = await db
+    .from("devices")
+    .select("device_id, status, credential_hash, store_id")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+  if (lookupError) return fail("DB_ERROR", 500);
+
+  let isReRegistration = false;
+  if (existing) {
+    if (existing.credential_hash !== claimedKey) {
+      // Kredensial berbeda: hanya boleh bila device sudah di-revoke DAN belum
+      // terikat cabang (registrasi ulang setelah rotate di POS).
+      if (existing.store_id || existing.status !== "revoked") {
+        return fail("DEVICE_CREDENTIAL_MISMATCH", 403);
+      }
+    }
+    isReRegistration = true;
+  }
+
   // Verifikasi tanda tangan memakai kandidat key (device mungkin belum terdaftar).
   const verified = await verifySignedRequest(req, rawBody, {
     allowUnregistered: true,
     keyOverride: claimedKey,
+    rateLimitPerMinute: 20,
   });
   if (!verified.ok) return fail(verified.error || "UNAUTHORIZED", verified.status || 401);
 
-  const db = serviceClient();
-
-  // Device yang sudah ada: kalau statusnya revoked, jangan diam-diam aktifkan.
-  const { data: existing } = await db
-    .from("devices")
-    .select("device_id, status, credential_hash")
-    .eq("device_id", deviceId)
-    .maybeSingle();
-
-  if (existing?.status === "revoked" && existing.credential_hash !== claimedKey) {
-    // Kredensial berbeda dari yang di-revoke → tolak (harus admin yang buka).
-    return fail("DEVICE_REVOKED", 403);
-  }
-
   const nowIso = new Date().toISOString();
-  const upsertRow = {
+  const upsertRow: Record<string, unknown> = {
     device_id: deviceId,
     device_name: String(body.deviceName || "Perangkat POS").slice(0, 120),
     credential_hash: claimedKey,
     last_seen_at: nowIso,
   };
+  // Jangan paksa cabang kembali ke NULL: pairing manual milik admin cabang.
+  if (!existing) upsertRow.store_id = null;
 
   const { error: upsertErr } = await db
     .from("devices")
     .upsert(upsertRow, { onConflict: "device_id" });
-  if (upsertErr) return fail("DB_UPSERT_FAILED", 500, { detail: upsertErr.message });
+  if (upsertErr) return fail("DB_UPSERT_FAILED", 500);
 
-  // Buat pairing code baru.
+  // Buat pairing code baru. Kode lama yang belum dipakai dibatalkan agar
+  // hanya satu kode aktif per perangkat (permukaan serangan lebih kecil).
   const code = generatePairingCode();
   const codeHash = await sha256Hex(code);
   const expiresAt = new Date(Date.now() + PAIRING_TTL_MINUTES * 60 * 1000).toISOString();
+
+  const { error: retireErr } = await db
+    .from("pairing_codes")
+    .update({ used_at: new Date().toISOString() })
+    .eq("device_id", deviceId)
+    .is("used_at", null);
+  if (retireErr) return fail("DB_CODE_FAILED", 500);
 
   const { error: codeErr } = await db.from("pairing_codes").insert({
     device_id: deviceId,
     code_hash: codeHash,
     expires_at: expiresAt,
   });
-  if (codeErr) return fail("DB_CODE_FAILED", 500, { detail: codeErr.message });
+  if (codeErr) return fail("DB_CODE_FAILED", 500);
+
+  console.log("[devices-register] code issued", { deviceId, isReRegistration });
 
   return json({
     ok: true,
@@ -103,4 +131,4 @@ Deno.serve(async (req) => {
     expires_at: expiresAt,
     qr_payload: `denpos://pair?code=${code}`,
   });
-});
+}

@@ -23,6 +23,7 @@ interface DeviceRow {
   credential_hash: string;
   status: string;
   store_id: string | null;
+  stores?: { status: string } | null;
 }
 
 export interface VerifyResult {
@@ -72,6 +73,24 @@ export interface VerifyOptions {
   allowUnregistered?: boolean;
   /** Kandidat signing key saat register (belum tersimpan di DB). */
   keyOverride?: string;
+  /** Tolak bila lebih dari N request per menit untuk device ini. */
+  rateLimitPerMinute?: number;
+}
+
+/** Hitung request device dalam 60 detik terakhir (dibersihkan berkala). */
+async function overRateLimit(
+  db: ReturnType<typeof serviceClient>,
+  deviceId: string,
+  limit: number,
+): Promise<boolean> {
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const { count, error } = await db
+    .from("device_nonces")
+    .select("device_id", { count: "exact", head: true })
+    .eq("device_id", deviceId)
+    .gte("seen_at", since);
+  // Gagal menghitung jangan sampai memblokir perangkat yang sah.
+  return !error && (count ?? 0) >= limit;
 }
 
 /**
@@ -108,16 +127,25 @@ export async function verifySignedRequest(
   if (!opts.allowUnregistered) {
     const { data, error } = await db
       .from("devices")
-      .select("device_id, device_name, credential_hash, status, store_id")
+      .select("device_id, device_name, credential_hash, status, store_id, stores(status)")
       .eq("device_id", deviceId)
       .maybeSingle<DeviceRow>();
     if (error) return { ok: false, status: 500, error: "DB_ERROR" };
     if (!data) return { ok: false, status: 404, error: "DEVICE_NOT_REGISTERED" };
     if (data.status === "revoked") return { ok: false, status: 403, error: "DEVICE_REVOKED" };
+    // Cabang nonaktif = perangkat berhenti melapor, bukan hanya UI yang sembunyi.
+    if (data.store_id && data.stores?.status && data.stores.status !== "active") {
+      return { ok: false, status: 403, error: "STORE_INACTIVE" };
+    }
     device = data;
     key = data.credential_hash;
   } else if (!key) {
     return { ok: false, status: 400, error: "MISSING_KEY_OVERRIDE" };
+  }
+
+  // Batasi frekuensi per perangkat (sebelum kerja mahal HMAC/DB tulis).
+  if (opts.rateLimitPerMinute && await overRateLimit(db, deviceId, opts.rateLimitPerMinute)) {
+    return { ok: false, status: 429, error: "RATE_LIMITED" };
   }
 
   const expected = await hmacHex(key, `${ts}.${nonce}.${rawBody}`);
