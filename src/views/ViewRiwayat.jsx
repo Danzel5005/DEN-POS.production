@@ -1,5 +1,5 @@
 import { memo, useState, useCallback } from "react";
-import { csvByDay, TRX_HEADER, trxRow } from "../utilities/csvbuild.js";
+import { csvByDay, trxRow, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
@@ -38,6 +38,7 @@ function ViewRiwayat({
   // Pagination
   totalCount, currentPage, pageSize, isLoading, hasMore, loadMore, refresh, loadAllForExport, sortOrder, toggleSort,
   voidProps = {},                          // App.jsx - void transaction controls
+  receiptAdditionals = [],                 // settingsH - kolom field resi di CSV
 }) {
   const { isVoiding = false, voidTrx = null, openVoidModal = null } = voidProps;
   const [showAllShifts, setShowAllShifts] = useState(false);
@@ -149,12 +150,13 @@ function ViewRiwayat({
   const handleCSVExport = useCallback(async () => {
     const allTrx = await loadAllForExport();
     if (!allTrx.length) return;
-    const saved = await doCSV("Transaksi", csvByDay(allTrx, TRX_HEADER, (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()));
+    const extra = receiptExtraFields(receiptAdditionals);
+    const saved = await doCSV("Transaksi", csvByDay(allTrx, trxHeaderWith(extra), (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, null, extra), at(), extra));
     if (saved) {
       setFFrom("");
       setFTo("");
     }
-  }, [loadAllForExport, doCSV, menuH, paymentMethods]);
+  }, [loadAllForExport, doCSV, menuH, paymentMethods, receiptAdditionals]);
 
   // ── Infinite scroll handler
   const handleScroll = useCallback((e) => {

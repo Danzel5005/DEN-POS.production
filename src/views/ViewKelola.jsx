@@ -7,6 +7,7 @@ import { isAdvancedFeatureOn } from "../constants/advancedFeatures.js";
 import StockInModal from "../components/modals/StockInModal.jsx";
 import OpnameModal from "../components/modals/OpnameModal.jsx";
 import { csvRestock } from "../utilities/csvbuild.js";
+import { modalInfo } from "../utilities/resepHpp.js";
 import { api } from "../utilities/utils.js";
 import { DEFAULT_LOW_STOCK_THRESHOLD } from "../utilities/stock.js";
 import ImportExcelPanel from "../components/advanced/ImportExcelPanel.jsx";
@@ -70,6 +71,24 @@ onImported,
 
   // Export the low-stock restock list as CSV (Windows-friendly, BOM added by saveCSV).
   const showResepHpp = isAdvancedFeatureOn({ advancedFeatures }, "resepHpp");
+  // Modal efektif per item: HPP resep bila fitur aktif & resep valid.
+  const modalInfoOf = (item) => (showResepHpp && advancedData
+    ? modalInfo(item, { enabled: true, resep: advancedData.resep || {}, bahanList: advancedData.bahanBaku || [] })
+    : null);
+  const modalLineOf = (item) => {
+    const info = modalInfoOf(item);
+    if (info?.fromResep) {
+      return <span>Modal: {fmt(info.modal)} <span style={{ color: MT }}>(HPP otomatis)</span></span>;
+    }
+    return (
+      <>
+        <span>Modal: {item.modal ? fmt(item.modal) : <span style={{ color: "#e8a040" }}>Belum diisi</span>}</span>
+        {info?.missing?.length > 0 && (
+          <span style={{ display: "block", color: "#e8a040" }}>Resep tidak lengkap, memakai modal manual</span>
+        )}
+      </>
+    );
+  };
 
  const exportRestock = (restockRows) => {
     if (!restockRows || restockRows.length === 0) return;
@@ -147,7 +166,7 @@ onImported,
                       <div style={{...row,marginBottom:1}}><span style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>{item.nama}</span><StockBadge stok={item.stok} threshold={lowStockThreshold}/></div>
                       {item.desc&&<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT,marginBottom:2}}>{item.desc}</div>}
                       <div style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700,color:G}}>{fmt(item.harga)}</div>
-                      <div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>Modal: {item.modal?fmt(item.modal):<span style={{color:"#e8a040"}}>Belum diisi</span>}</div>
+                      <div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>{modalLineOf(item)}</div>
 {showResepHpp&&advancedData&&advancedData.hppFor(item.id)!=null&&(()=>{const h=advancedData.hppFor(item.id);const m=advancedData.marginFor(item.id,item.harga);return(<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>HPP: {fmt(h)}{m&&<span style={{color:m.profit>=0?G:"#d32f2f"}}> &middot; margin {(Number(m.marginPct) * 100).toFixed(0)}%</span>}</div>);})()}
                       <div style={{display:"flex",gap:5,marginTop:6}}>
                         <button onClick={()=>openEdit(item)} style={{flex:1,background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Edit</button>

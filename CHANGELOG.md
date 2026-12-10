@@ -2,6 +2,85 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.2 — Nilai rupiah Laporan Stok, modal dari HPP resep, dan perapian Open Bill
+
+### Fitur Baru dan Penyempurnaan
+
+- **Laporan Stok menambah tiga kolom nilai.** Bagian menu kini memuat
+  `Harga Terjual`, `Harga Gratis`, dan `Harga Total` (qty × modal), bagian bahan
+  baku memuat kolom yang sama dengan qty × harga satuan (rupiah dibulatkan
+  karena qty bahan bisa pecahan). Qty yang dipakai persis sama dengan kolom
+  `Qty Terjual` / `Qty Gratis` / `Total Qty Keluar`.
+- **Modal efektif item menu = HPP resep** bila Fitur Tingkat Lanjut
+  "Resep & HPP Otomatis" aktif dan resepnya valid (punya minimal satu baris
+  bahan dengan qty > 0 dan semua bahannya masih ada). Perhitungannya lewat satu
+  resolver murni `modalInfo` / `effectiveModal` di
+  `src/utilities/resepHpp.js`, termasuk recipeEffects modifier. Fitur dimatikan
+  atau resep tidak lengkap → modal manual kembali otomatis; `modal` di data
+  menu/tabel `products` tidak pernah ditimpa.
+- **Transaksi baru menyimpan modal efektif** (HPP resep) di tiap baris item saat
+  checkout, sehingga laba per transaksi akurat. Transaksi lama tidak dimigrasi
+  dan open bill tetap memakai modal katalog.
+- **UI Kelola & editor menu menampilkan modal otomatis.** Baris menu menulis
+  `Modal: Rp X (HPP otomatis)` (plus peringatan "Resep tidak lengkap, memakai
+  modal manual" bila ada bahan hilang), dan field "Harga Modal" di form menu
+  menjadi read-only dengan hint "Diambil otomatis dari HPP resep" — nilai manual
+  tetap tersimpan.
+- **CSV "Semua Transaksi Detail" memuat field resi tambahan.** Field
+  `settings.receiptAdditionals` berkategori `receipt` dan tidak disembunyikan
+  kini menjadi kolom sendiri sebelum `Waktu Unduh`, baik di baris item maupun di
+  blok `RINCIAN PER TRANSAKSI`. Tanpa field resi, CSV tetap identik dengan
+  sebelumnya. Nilai teks bebas (koma, kutip, newline, formula `=+-@`) di-escape
+  dengan `csvCell`. Helper baru: `receiptExtraFields` dan `trxHeaderWith`.
+- **BillDetailModal mengikuti gaya PayModal:** dialog tengah dengan bagian
+  header / body scroll / footer, ringkasan order bergaya kotak LT, kotak info
+  pelanggan + field resi bergaya infoLight, dan tombol "Bayar" oranye. `zIndex`
+  tetap 400 dan semua aksi (Bayar, Tambah Pesanan, Hapus, Esc, klik luar) tidak
+  berubah.
+- **Halaman Open Bill disamakan dengan halaman lain:** toolbar `page-toolbar`
+  bergaya ViewKelola, kartu tagihan bergaya kartu Riwayat (border, radius,
+  hover), tombol "Hapus Semua" memakai gaya danger yang konsisten.
+
+### Perbaikan Bug
+
+- **Tag meja pada kartu Open Bill akhirnya menyala.** Strip status dan border
+  meja sebelumnya hanya membaca `bill.tableNum`, padahal bill baru menyimpan
+  `tableNumber` — akibatnya tagihan baru tidak pernah ter-highlight.
+- **Padding CSS tidak valid di Open Bill & BillDetailModal.** Nilai
+  `${SPACING.x} ...` tanpa satuan menghasilkan padding yang diabaikan browser;
+  semuanya diganti angka px valid.
+- **Emoji rusak pada empty state Open Bill.** Karakter pengganti (U+FFFD) diganti
+  ikon struk 🧾.
+- Subjudul toolbar Open Bill tidak lagi memakai ternary yang kedua cabangnya
+  sama.
+
+### Perubahan Perilaku yang Disengaja
+
+- Header CSV Laporan Stok berubah (kolom nilai baru), sehingga file lama tidak
+  bisa dibaca balik dengan format baru. File CSV transaksi hanya berubah bila
+  field resi tambahan diaktifkan.
+- Kolom nilai Laporan Stok memakai modal katalog **saat ini**, bukan snapshot
+  per transaksi; item bermodifier dengan recipeEffects bisa berbeda dari HPP
+  aktual per baris transaksi. Sudah ditandai `ponytail:` di `csvbuild.js`.
+- Transaksi baru ber-modal HPP tidak lagi ikut dihitung pada blok estimasi
+  "HPP dari Resep" di Laporan (tidak dobel hitung).
+- `updates/latest.json` masih menunjuk versi 1.5.0; versi di aplikasi dan
+  package sudah 1.5.2.
+
+### Pengujian
+
+- `src/utilities/csvbuild.test.js`: kolom nilai Laporan Stok (qty × modal,
+  transaksi gratis, `modalOf` vs `m.modal`), header baru, serta field resi
+  (header, urutan, escape, sel kosong, ringkasan per transaksi) dan jaminan
+  output lama identik tanpa field resi.
+- `src/utilities/advancedData.test.js`: `modalInfo` / `effectiveModal` (fitur
+  mati, resep valid, bahan hilang, tanpa resep, recipeEffects).
+- `src/hooks/useCart.resepModal.test.jsx`: modal HPP di transaksi baru, modal
+  manual saat fitur mati, dan resolver belum siap.
+- `src/components/BillDetailModal.test.jsx`: total sama dengan `calcPrice`,
+  aksi Bayar / Tambah Pesanan / Hapus berurutan dengan `onClose`, Esc, klik luar,
+  dan field resi kosong tampil "—".
+
 ## v1.5.1 — Laporan Stok dan Barang Keluar digabung
 
 ### Perbaikan Bug

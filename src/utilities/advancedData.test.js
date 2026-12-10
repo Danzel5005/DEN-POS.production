@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows } from "./resepHpp.js";
+import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows, modalInfo, effectiveModal } from "./resepHpp.js";
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
@@ -99,6 +99,42 @@ describe("resepHpp.js", () => {
   it("marginFromResep guards zero selling price", () => {
     const r = marginFromResep(0, [{ bahanId: "b1", qty: 20 }], bahan);
     expect(r.marginPct).toBe(0);
+  });
+
+  describe("effectiveModal", () => {
+    const menuItem = { id: "m1", nama: "Kopi", modal: 4000 };
+    const resepValid = { m1: [{ bahanId: "b1", qty: 20 }, { bahanId: "b2", qty: 10 }] }; // 10 + 2 = 12
+
+    it("keeps manual modal when the feature is off", () => {
+      expect(effectiveModal(menuItem, { enabled: false, resep: resepValid, bahanList: bahan })).toBe(4000);
+      expect(modalInfo(menuItem, { enabled: false, resep: resepValid, bahanList: bahan }).fromResep).toBe(false);
+    });
+
+    it("derives modal from a valid recipe when the feature is on", () => {
+      const info = modalInfo(menuItem, { enabled: true, resep: resepValid, bahanList: bahan });
+      expect(info).toMatchObject({ modal: 12, fromResep: true, missing: [] });
+    });
+
+    it("falls back to manual modal when a bahan is missing", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 20 }, { bahanId: "ghost", qty: 5 }] };
+      const info = modalInfo(menuItem, { enabled: true, resep, bahanList: bahan });
+      expect(info.modal).toBe(4000);
+      expect(info.fromResep).toBe(false);
+      expect(info.missing).toEqual(["ghost"]);
+    });
+
+    it("falls back to manual modal without a usable recipe", () => {
+      expect(effectiveModal(menuItem, { enabled: true, resep: {}, bahanList: bahan })).toBe(4000);
+      expect(effectiveModal(menuItem, { enabled: true, resep: { m1: [{ bahanId: "b1", qty: 0 }] }, bahanList: bahan })).toBe(4000);
+      expect(effectiveModal({ id: "lain", nama: "Teh" }, { enabled: true, resep: resepValid, bahanList: bahan })).toBe(0);
+    });
+
+    it("counts recipe effects from the line snapshot", () => {
+      const resep = { m1: [{ bahanId: "b1", qty: 20 }] }; // 10
+      const line = { ...menuItem, modifierSnapshot: { groups: [{ optionRecipeEffects: [{ bahanId: "b1", mode: "add", qty: 20 }], subOptions: [] }] } };
+      // 20 + 20 = 40 gram x 0.5 = 20
+      expect(effectiveModal(line, { enabled: true, resep, bahanList: bahan })).toBe(20);
+    });
   });
 
   describe("bahanDeltasFromItems", () => {

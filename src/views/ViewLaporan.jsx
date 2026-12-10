@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
+import { csvByDay, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
@@ -12,7 +12,7 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
-import { hasRecipeEffects, bahanStockRows } from "../utilities/resepHpp.js";
+import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_ }) {
@@ -60,6 +60,7 @@ function ViewLaporan({
   onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
   printerName = "", receiptPaperWidthMm = 80, printHTML,
   categoryTags = null,
+  receiptAdditionals = [],
 }) {
   const selShift = shifts.find(s=>s.id===selectedShiftId) || activeShift;
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
@@ -157,7 +158,17 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     menu,
     trxs: shiftTrx,
   });
- const showCashFlow = advOn("cashFlow");
+  // Modal efektif item katalog untuk kolom Modal & nilai di Laporan Stok:
+  // HPP resep bila fitur aktif & resep valid; null = modal manual (lama).
+  const modalOfMenu = !showResepHpp ? null : (m) => effectiveModal(m, {
+    enabled: true,
+    resep: advancedData?.resep || {},
+    bahanList: advancedData?.bahanBaku || [],
+  });
+  const showCashFlow = advOn("cashFlow");
+  // Field resi tambahan (sama dengan filter useCart/receipt.js) untuk ekspor
+  // "Semua Transaksi Detail"; kosong = CSV identik dengan versi lama.
+  const extraFields = receiptExtraFields(receiptAdditionals);
   const labelOf = (key) => {
     const k = String(key || "cash").trim();
     const m = (paymentMethods || []).find((x) => String(x.key || "").trim() === k);
@@ -764,15 +775,15 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar. Termasuk stok bahan baku resep HPP.",
+            desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
             btn:"Unduh CSV Stok",
             fn:()=>doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags))},
+              csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu))},
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
               fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvByDay(shiftTrx,TRX_HEADER,(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem), at()))},
+                csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields))},
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",

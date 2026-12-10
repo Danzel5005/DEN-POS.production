@@ -1,9 +1,21 @@
 import { fmt } from "../../utilities/receipt.js";
 import { G, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import { isAdvancedFeatureOn } from "../../constants/advancedFeatures.js";
+import { modalInfo } from "../../utilities/resepHpp.js";
 
-export default function ItemModal({ menuH, photoRef, fmt: fmtProp }) {
+export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = null, advancedData = null }) {
   // Gunakan fmt dari prop kalau ada (backward compat), fallback ke import lokal
   const fmtFn = fmtProp || fmt;
+  // Fitur resep HPP aktif & resep valid → modal diambil otomatis dari HPP.
+  // Nilai manual di form TETAP tersimpan (tidak dihapus), hanya tidak dipakai.
+  const autoModal = isAdvancedFeatureOn(settingsH?.settings, "resepHpp") && advancedData && menuH.editTarget
+    ? modalInfo(menuH.editTarget, {
+        enabled: true,
+        resep: advancedData.resep || {},
+        bahanList: advancedData.bahanBaku || [],
+      })
+    : null;
+  const hppAuto = autoModal?.fromResep ? autoModal.modal : null;
 
   return (
     <div
@@ -30,7 +42,9 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp }) {
           { l:"Harga Jual (Rp) *",  k:"harga",  p:"Contoh: 50000" },
           { l:"Harga Modal (Rp)",   k:"modal",  p:"Untuk laporan laba/rugi" },
           { l:"Deskripsi",          k:"desc",   p:"Contoh: Bestseller" },
-        ].map(f => (
+        ].map(f => {
+          const auto = f.k === "modal" && hppAuto != null;
+          return (
           <div key={f.k} style={{ marginBottom:8 }}>
             <label style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, display:"block", marginBottom:3 }}>{f.l}</label>
             <input
@@ -38,17 +52,22 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp }) {
               name={`item_${f.k}`}
               autoComplete="off"
               type="text"
-              placeholder={f.p}
-              value={menuH.form[f.k]}
+              placeholder={auto ? fmtFn(hppAuto) : f.p}
+              value={auto ? String(hppAuto) : menuH.form[f.k]}
+              disabled={auto}
               onChange={e => {
                 let v = e.target.value;
                 if (f.k === "harga" || f.k === "modal") v = v.replace(/\D/g, "");
                 menuH.setForm(x => ({ ...x, [f.k]:v }));
               }}
-              style={inp}
+              style={auto ? { ...inp, background:LT, color:MT, cursor:"not-allowed" } : inp}
             />
+            {auto && (
+              <div style={{ fontSize:9, color:G, marginTop:2 }}>Diambil otomatis dari HPP resep</div>
+            )}
           </div>
-        ))}
+          );
+        })}
 
         {/* Stok */}
         <div style={{ marginBottom:8 }}>
@@ -165,7 +184,7 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp }) {
 
         {menuH.form.harga && (
           <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:G, marginBottom:10, textAlign:"right", fontWeight:600 }}>
-            Jual: {fmtFn(parseInt(menuH.form.harga) || 0)} · Modal: {fmtFn(parseInt(menuH.form.modal) || 0)} · Est. laba/item: {fmtFn((parseInt(menuH.form.harga) || 0) - (parseInt(menuH.form.modal) || 0))}
+            Jual: {fmtFn(parseInt(menuH.form.harga) || 0)} · Modal: {fmtFn(hppAuto ?? (parseInt(menuH.form.modal) || 0))} · Est. laba/item: {fmtFn((parseInt(menuH.form.harga) || 0) - (hppAuto ?? (parseInt(menuH.form.modal) || 0)))}
           </div>
         )}
 

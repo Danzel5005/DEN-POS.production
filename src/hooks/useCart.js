@@ -54,6 +54,17 @@ function withUnitLabel(items) {
   });
 }
 
+// withEffectiveModal — stamp modal efektif (HPP resep) ke baris transaksi BARU.
+// resolveModal null (fitur mati / data belum siap) = baris dikembalikan apa
+// adanya, perilaku lama tanpa error.
+export function withEffectiveModal(items, resolveModal) {
+  if (typeof resolveModal !== "function") return items;
+  return items.map((line) => {
+    const modal = resolveModal(line);
+    return modal == null ? line : { ...line, modal };
+  });
+}
+
 // useCart — cart, activeBill (KEPUTUSAN EKSPLISIT USER: activeBill tetap di
 // sini, BUKAN di useBills, karena dia selalu direset bersamaan dengan
 // clearCart() — menyatukan mereka membuat relasi itu eksplisit di satu hook).
@@ -76,7 +87,7 @@ function withUnitLabel(items) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null }) {
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null, resolveModal = null }) {
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -556,8 +567,11 @@ const processPayment = useCallback(async ({
     ?? metode.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   
   const trxId = generateTrxId();
+  // Modal efektif (HPP resep) hanya di-stamp ke transaksi BARU (objek trx ini),
+  // bukan ke open bill/keranjang, dan transaksi lama tidak dimigrasi.
+  const trxItems = withEffectiveModal(withUnitLabel(items), resolveModal);
   const trx = {
-    id: trxId, ...t, items: withUnitLabel(items),
+    id: trxId, ...t, items: trxItems,
     subtotal, pajak: p, service: s, discount: d, total: tot,
     kdsSourceRef: String(billIdToClose || trxId),
     kdsTicketSent: kdsSettings.enabled || kdsSent,
@@ -617,7 +631,7 @@ const processPayment = useCallback(async ({
   clearCart();
   if (onSuccess) onSuccess(savedTrx);
   return savedTrx;
-}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets]);
+}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
 
   return {
     cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,

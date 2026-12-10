@@ -25,7 +25,8 @@ import { useCustomers } from "./hooks/useCustomers.js";
 import { useReceiptPrinting } from "./hooks/useReceiptPrinting.js";
 import { useAdvancedData } from "./hooks/useAdvancedData.js";
 import { loyalDiscountRules } from "./utilities/loyalty.js";
-import { LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis } from "./constants/advancedFeatures.js";
+import { LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis, isAdvancedFeatureOn } from "./constants/advancedFeatures.js";
+import { modalInfo } from "./utilities/resepHpp.js";
 import { useShiftCashFlow } from "./hooks/useShiftCashFlow.js";
 import { row } from "./constants/design.js";
 import { canAccessView, isAdmin } from "./utilities/permissions.js";
@@ -75,6 +76,11 @@ function KasirWorkspace() {
   // deklarasi itu (pola sama seperti historyRefreshRef/menuSetRef).
   const bahanUsageRef = useRef(null);
   const applyBahanUsage = useCallback((items, sign) => bahanUsageRef.current?.(items, sign), []);
+  // modalResolverRef — modal efektif (HPP resep) juga butuh data advanced yang
+  // dideklarasikan SETELAH useCart. Resolver tetap stabil, isinya diisi setelah
+  // advDataH & settingsH ada; null = pakai modal manual (perilaku lama).
+  const modalResolverRef = useRef(null);
+  const resolveModal = useCallback((line) => modalResolverRef.current?.(line) ?? null, []);
   const voidH     = useHistoryVoid({
     toast_: toastH.toast_,
     addUndo: toastH.addUndo,
@@ -96,7 +102,7 @@ function KasirWorkspace() {
   const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage, kdsEnabledRef });
   const cartH     = useCart({
     toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu, categories: menuH.cats,
-    applyBahanUsage,
+    applyBahanUsage, resolveModal,
   });  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
   historyRefreshRef.current = historyH.refresh;
   // refreshKey = jumlah riwayat transaksi — total belanja kumulatif pelanggan
@@ -123,6 +129,16 @@ function KasirWorkspace() {
     }
   });
   settingsHRef.current = settingsH;
+  // Modal efektif untuk transaksi baru: hanya bila fitur resepHpp aktif DAN
+  // resepnya valid; selain itu null → modal manual baris dipakai apa adanya.
+  modalResolverRef.current = (line) => {
+    const info = modalInfo(line, {
+      enabled: isAdvancedFeatureOn(settingsH.settings, "resepHpp"),
+      resep: advDataH.resep,
+      bahanList: advDataH.bahanBaku,
+    });
+    return info.fromResep ? info.modal : null;
+  };
 
   // ── Cetak struk & preview tagihan (thermal ESC/POS + PDF/HTML fallback).
   const { printReceipt, printPreview, printingPreview } = useReceiptPrinting({
@@ -634,7 +650,8 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             isLoading={historyH.isLoading} hasMore={historyH.hasMore} loadMore={historyH.loadMore}
             refresh={historyH.refresh} loadAllForExport={historyH.loadAllForExport}
             sortOrder={historyH.sortOrder} toggleSort={historyH.toggleSort}
-            voidProps={{ isVoiding: voidH.isVoiding, voidTrx: voidH.voidTrx, openVoidModal: voidH.openVoidModal }} />
+            voidProps={{ isVoiding: voidH.isVoiding, voidTrx: voidH.voidTrx, openVoidModal: voidH.openVoidModal }}
+            receiptAdditionals={settingsH.settings.receiptAdditionals || []} />
         )}
 
         {/* ══════ LAPORAN VIEW ════════════════════════════════════════════ */}
@@ -652,7 +669,8 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             onOpenExpenseModal={() => setExpenseModal(true)}
             onOpenCashModal={openOpeningCashModal} advancedFeatures={settingsH.settings.advancedFeatures} isAdvancedActive={settingsH.isAdvancedActive} receiptPaxEnabled={settingsH.settings.receiptPaxEnabled === true} warungName={settingsH.settings.warungName} warungAddress={settingsH.settings.warungAddress} warungPhone={settingsH.settings.warungPhone} currentUser={authH.currentUser} toast_={toastH.toast_}
               printerName={settingsH.settings.printerName} receiptPaperWidthMm={settingsH.settings.receiptPaperWidthMm} printHTML={settingsH.printHTML}
-              advancedData={advDataH} categoryTags={settingsH.settings.categoryTags} />
+              advancedData={advDataH} categoryTags={settingsH.settings.categoryTags}
+              receiptAdditionals={settingsH.settings.receiptAdditionals || []} />
         )}
 
         {/* ══════ KELOLA MENU VIEW ════════════════════════════════════════ */}
@@ -689,7 +707,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
         <span style={{fontSize:9,color:MT}}>Terima kasih berkunjung ke <span style={{color:OR,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
         {dataPath&&<span style={{fontSize:8,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
-        <span style={{fontSize:9,color:MT}}>v1.5.1</span>
+        <span style={{fontSize:9,color:MT}}>v1.5.2</span>
       </footer>
 
       <ModalStack

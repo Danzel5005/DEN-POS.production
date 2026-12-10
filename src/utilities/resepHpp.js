@@ -125,6 +125,27 @@ export function hppForItem(item = {}, resep = {}, bahanList = []) {
   return { hpp: Math.round(hpp), missing };
 }
 
+// modalInfo — sumber modal efektif per SATUAN DASAR untuk transaksi baru,
+// laporan, dan UI. Resep dianggap VALID bila punya ≥1 baris { bahanId, qty > 0 }
+// dan semua bahannya masih ada. Fitur mati / resep tidak valid → modal manual.
+// Menerima item katalog maupun baris keranjang/trx (modifierSnapshot ikut
+// dihitung lewat hppForItem, termasuk recipeEffects). Fungsi murni tanpa React.
+export function modalInfo(menuItem, { enabled = false, resep = {}, bahanList = [] } = {}) {
+  const manual = Number(menuItem?.modal) || 0;
+  const key = String(menuItem?.id ?? "").trim();
+  const lines = Array.isArray(resep?.[key]) ? resep[key] : [];
+  const hasResep = lines.some((line) => String(line?.bahanId || "").trim() && Number(line?.qty) > 0);
+  if (!enabled || !hasResep) return { modal: manual, fromResep: false, hasResep, missing: [] };
+  const { hpp, missing } = hppForItem(menuItem, resep, bahanList);
+  if (missing.length) return { modal: manual, fromResep: false, hasResep, missing };
+  return { modal: hpp, fromResep: true, hasResep, missing: [] };
+}
+
+// effectiveModal — resolver tunggal modal efektif (angka saja).
+export function effectiveModal(menuItem, options) {
+  return modalInfo(menuItem, options).modal;
+}
+
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep. Untuk tiap item yang punya resep,
 // setiap baris resep (bahanId, qty) dikalikan dengan qty yang terjual (dalam

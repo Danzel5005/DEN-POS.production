@@ -13,6 +13,8 @@ import {
   csvMetodeBayar,
   csvStok,
   csvRestock,
+  receiptExtraFields,
+  trxHeaderWith,
 } from "./csvbuild.js";
 import { calcPrice } from "./calculations.js";
 import { normalizeConfig } from "./categoryTags.js";
@@ -205,6 +207,81 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
 
       // Waktu Unduh tetap di kolom terakhir setelah alasan berkoma.
       expect(trxSummaryRow(trx, timeDownload).endsWith(`,"Salah input, ""retur""",${timeDownload}`)).toBe(true);
+    });
+  });
+
+  describe("field resi tambahan pada CSV transaksi", () => {
+    const receiptAdditionals = [
+      { key: "catatan", label: "Catatan", category: "receipt" },
+      { key: "nomor_meja", label: "Nomor Meja", category: "receipt", visible: false },
+      { key: "nama_pelanggan", label: "Pelanggan", category: "footer" },
+      { key: "shift_note", label: "Shift Note", category: "receipt" },
+    ];
+    const extra = receiptExtraFields(receiptAdditionals);
+
+    it("keeps TRX_HEADER and the old output byte-for-byte without extra fields", () => {
+      expect(receiptExtraFields()).toEqual([]);
+      expect(trxHeaderWith([])).toBe(TRX_HEADER);
+      const trx = { ...sampleTrx1, catatan: "pedas" };
+      expect(trxRow(trx, timeDownload, [], [])).toEqual(trxRow(trx, timeDownload, [], [], null, []));
+      expect(csvByDay([sampleTrx1], TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload))
+        .toBe(csvByDay([sampleTrx1], TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload, []));
+      const csv = csvByDay([sampleTrx1], TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload);
+      expect(csv).not.toContain("Catatan");
+    });
+
+    it("only keeps visible receipt-category fields, in settings order", () => {
+      expect(extra.map((field) => field.key)).toEqual(["catatan", "shift_note"]);
+      expect(trxHeaderWith(extra)).toContain("Catatan");
+      expect(trxHeaderWith(extra)).not.toContain("Nomor Meja");
+      expect(trxHeaderWith(extra)).not.toContain("Pelanggan");
+    });
+
+    it("inserts the field labels right before Waktu Unduh", () => {
+      const cells = trxHeaderWith(extra).split(",");
+      expect(cells.slice(-3)).toEqual(['"Catatan"', '"Shift Note"', "Waktu Unduh"]);
+      expect(cells.slice(0, -3)).toEqual(TRX_HEADER.split(",").slice(0, -1));
+    });
+
+    it("repeats the field value on every item row of the same transaction", () => {
+      const trx = { ...sampleTrx1, catatan: "pedas", shift_note: "shift 1" };
+      const rows = trxRow(trx, timeDownload, [], [], null, extra);
+      expect(rows).toHaveLength(2);
+      rows.forEach((row) => {
+        const cells = row.split(",");
+        expect(cells.slice(-3)).toEqual(['"pedas"', '"shift 1"', timeDownload]);
+        expect(cells).toHaveLength(trxHeaderWith(extra).split(",").length);
+      });
+    });
+
+    it("escapes commas/quotes and prefixes formula-like values", () => {
+      const trx = { ...sampleTrx1, catatan: 'pedas, "extra"', shift_note: "=1+1" };
+      const row = trxRow(trx, timeDownload, [], [], null, extra)[0];
+      expect(row).toContain('"pedas, ""extra"""');
+      expect(row).toContain(`"'=1+1"`);
+    });
+
+    it("leaves empty cells for transactions without the field value", () => {
+      const rows = trxRow(sampleTrx1, timeDownload, [], [], null, extra);
+      const cells = rows[0].split(",");
+      expect(cells.slice(-3)).toEqual(['""', '""', timeDownload]);
+      const headerCells = trxHeaderWith(extra).split(",");
+      rows.forEach((row) => expect(row.split(",")).toHaveLength(headerCells.length));
+    });
+
+    it("adds the same field columns to the RINCIAN PER TRANSAKSI summary", () => {
+      const trx = { ...sampleTrx1, catatan: "pedas", shift_note: "shift 1" };
+      const csv = csvByDay([trx], trxHeaderWith(extra), (t, at) => trxRow(t, at, [], [], null, extra), timeDownload, extra);
+      const lines = csv.split("\n");
+      const summaryHeader = lines[lines.indexOf("===== RINCIAN PER TRANSAKSI =====") + 1];
+      expect(summaryHeader.split(",").slice(-3)).toEqual(['"Catatan"', '"Shift Note"', "Waktu Unduh"]);
+      const summaryRow = lines[lines.indexOf(summaryHeader) + 1];
+      expect(summaryRow.endsWith(`,"pedas","shift 1",${timeDownload}`)).toBe(true);
+
+      const plain = csvByDay([trx], TRX_HEADER, (t, at) => trxRow(t, at, [], []), timeDownload);
+      const plainLines = plain.split("\n");
+      expect(plainLines[plainLines.indexOf("===== RINCIAN PER TRANSAKSI =====") + 1]).toBe(TRX_SUMMARY_HEADER);
+      expect(trxSummaryRow(trx, timeDownload)).toBe(trxSummaryRow(trx, timeDownload, []));
     });
   });
 
@@ -442,7 +519,9 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       const header = csv.split("\n")[0].split(",");
       expect(header).toEqual([
         "Nama Menu", "Kategori", "Harga Jual", "Modal", "Stok Tersedia",
-        "Qty Terjual", "Qty Gratis", "Total Qty Keluar", "Status", "Waktu Unduh",
+        "Qty Terjual", "Qty Gratis", "Total Qty Keluar",
+        "Harga Terjual", "Harga Gratis", "Harga Total",
+        "Status", "Waktu Unduh",
       ]);
       // Kopi Black terjual 2x (satu di tiap transaksi contoh).
       expect(csv).toContain('"Kopi Black",Minuman,20000,8000,0,2,0,2,');
@@ -481,7 +560,60 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         dipakai: ["Kopi Black"], qty: 3, qtyGratis: 1,
       }];
       const csv = csvStok(mockMenuList, [], timeDownload, rows);
-      expect(csv).toContain('"Gula",kg,2,5,15000,30000,2,1,3,"Kopi Black",RENDAH');
+      expect(csv).toContain('"Gula",kg,2,5,15000,30000,2,1,3,30000,15000,45000,"Kopi Black",RENDAH');
+    });
+
+    it("adds rupiah value columns computed from the same qty as the qty columns", () => {
+      const csv = csvStok(mockMenuList, [], timeDownload, null, [sampleTrx1, sampleTrx2]);
+      const headers = csv.split("\n")[0].split(",");
+      const kopi = csv.split("\n").find((line) => line.startsWith('"Kopi Black"')).split(",");
+      // 2 terjual x modal 8000; 0 gratis; 2 keluar.
+      expect(kopi[headers.indexOf("Harga Terjual")]).toBe("16000");
+      expect(kopi[headers.indexOf("Harga Gratis")]).toBe("0");
+      expect(kopi[headers.indexOf("Harga Total")]).toBe("16000");
+    });
+
+    it("counts free qty into Harga Gratis and Harga Total, not Harga Terjual", () => {
+      const free = {
+        id: "TRX-FREE2", hari: "Rabu", tgl: "15", bln: "Januari", thn: "2025",
+        jam: "10", mnt: "00", dtk: "00", metodeBayar: "cash",
+        subtotal: 20000, discount: 20000, total: 0, bayar: 0, kembalian: 0,
+        items: [{ nama: "Kopi Black", kategori: "Minuman", harga: 20000, qty: 1, modal: 8000 }],
+      };
+      const paid = {
+        id: "TRX-PAID2", hari: "Rabu", tgl: "15", bln: "Januari", thn: "2025",
+        jam: "11", mnt: "00", dtk: "00", metodeBayar: "cash",
+        subtotal: 20000, total: 20000, bayar: 20000, kembalian: 0,
+        items: [{ nama: "Kopi Black", kategori: "Minuman", harga: 20000, qty: 2, modal: 8000 }],
+      };
+      const csv = csvStok(mockMenuList, [], timeDownload, null, [free, paid]);
+      const headers = csv.split("\n")[0].split(",");
+      const kopi = csv.split("\n").find((line) => line.startsWith('"Kopi Black"')).split(",");
+      expect(kopi[headers.indexOf("Qty Terjual")]).toBe("2");
+      expect(kopi[headers.indexOf("Qty Gratis")]).toBe("1");
+      expect(kopi[headers.indexOf("Harga Terjual")]).toBe("16000");
+      expect(kopi[headers.indexOf("Harga Gratis")]).toBe("8000");
+      expect(kopi[headers.indexOf("Harga Total")]).toBe("24000");
+    });
+
+    it("uses modalOf for the Modal column and value columns when given", () => {
+      const trx = {
+        id: "TRX-HPP", hari: "Rabu", tgl: "15", bln: "Januari", thn: "2025",
+        jam: "10", mnt: "00", dtk: "00", metodeBayar: "cash",
+        subtotal: 20000, total: 20000, bayar: 20000, kembalian: 0,
+        items: [{ nama: "Kopi Black", kategori: "Minuman", harga: 20000, qty: 2, modal: 8000 }],
+      };
+      const modalOf = (m) => (m.nama === "Kopi Black" ? 2500 : Number(m.modal) || 0);
+      const csv = csvStok(mockMenuList, [], timeDownload, null, [trx], null, modalOf);
+      const headers = csv.split("\n")[0].split(",");
+      const kopi = csv.split("\n").find((line) => line.startsWith('"Kopi Black"')).split(",");
+      expect(kopi[headers.indexOf("Modal")]).toBe("2500");
+      expect(kopi[headers.indexOf("Harga Terjual")]).toBe("5000");
+      expect(kopi[headers.indexOf("Harga Total")]).toBe("5000");
+      // Tanpa modalOf tetap memakai m.modal (backward compatible).
+      const plain = csvStok(mockMenuList, [], timeDownload, null, [trx]);
+      const plainKopi = plain.split("\n").find((line) => line.startsWith('"Kopi Black"')).split(",");
+      expect(plainKopi[headers.indexOf("Modal")]).toBe("8000");
     });
 
     it("should generate stock report CSV with categories and status", () => {
@@ -490,7 +622,7 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         { key: "Makanan", label: "Makanan" }
       ];
       const csv = csvStok(mockMenuList, mockCategories, timeDownload);
-      expect(csv).toContain("Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Qty Terjual,Qty Gratis,Total Qty Keluar,Status,Waktu Unduh");
+      expect(csv).toContain("Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh");
       expect(csv).toContain('"Kopi Black",Minuman');
       expect(csv).toContain("TERSEDIA");
     });
