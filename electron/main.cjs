@@ -1,5 +1,5 @@
 let currentSoftwareUser = null;
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { createLicenseService, installLicenseIpcGuard, getHardwareId } = require("./license.cjs");
@@ -227,6 +227,12 @@ function createWindow() {
     mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
   }
   mainWin.webContents.on("did-finish-load", () => startRawScannerFallback(mainWin));
+  // Link luar (mis. halaman rilis di banner update) dibuka di browser sistem,
+  // bukan sebagai jendela Electron kedua tanpa kontrol.
+  mainWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
   mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => console.error("[Main] Failed to load:", errorCode, errorDescription));
 }
 

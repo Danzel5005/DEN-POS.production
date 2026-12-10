@@ -357,7 +357,7 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `auth.cjs` | Hashing password scrypt, verifikasi panjang-tetap, migrasi lazy dari plaintext, dan penyimpanan sesi pengguna. |
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
-| `update-check.cjs` | Pemeriksaan versi terbaru dari feed update dan perbandingan versi semantik. |
+| `update-check.cjs` | Pemeriksaan versi terbaru dari feed update Cloudflare (`/api/releases/latest.json`) dan perbandingan versi semantik. |
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
 | `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
@@ -502,6 +502,13 @@ npm run build
 
 Test unit renderer berada di `src/utilities/` dan `src/hooks/`, mencakup barcode, kalkulasi, category management, CSP, CSV, printer, receipt, stock, backup, ipc guard, pemulihan sesi login, utilitas IPC, data fitur lanjutan, cash flow, insight penjualan, report HTML, impor Excel, resep/HPP, dan Sync Cloud.
 
+Test Cloudflare Worker (frontend monitoring) berada di `monitoring-frontend/worker/` dan ikut dijalankan oleh `npm test`:
+
+| Berkas test | Cakupan |
+| --- | --- |
+| `worker/release.test.js` | Validasi versi `x.y.z`, bentuk manifest untuk `update-check.cjs`, pembacaan metadata R2. |
+| `worker/index.test.js` | Akses manifest publik, penolakan unggah/unduh tanpa token admin, validasi versi sebelum simpan, header unduhan, dan fallback aset SPA. |
+
 Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`:
 
 | Berkas test | Cakupan |
@@ -511,7 +518,7 @@ Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`
 | `electron/db.test.cjs` | CRUD transaksi, void, filter/paginasi, agregasi harian, shifts, `process-payment`, migrasi JSON ke SQLite. |
 | `electron/backup-restore.test.cjs` | `stats`, `createBackup`, `previewBackup`, `restoreBackup` (termasuk safety snapshot), `listInternalBackups`, registrasi handler. |
 | `electron/license.test.cjs` | `generateKey`, aktivasi, penolakan key perangkat lain, lisensi rusak, hardware ID tidak terbaca. |
-| `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, dan jaminan tidak melempar saat offline. |
+| `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, feed default Cloudflare, dan jaminan tidak melempar saat offline. |
 | `electron/device-identity.test.cjs` | Pembuatan/pembacaan identity perangkat, penyimpanan secret dengan permission ketat, dan `rotate()` yang mengganti `deviceId` + secret. |
 | `electron/device-sync-client.test.cjs` | Penandatanganan request HMAC (header `ts`/`nonce`/`sign`), pemanggilan Edge Function, dan penanganan respons gagal. |
 | `electron/device-sync-service.test.cjs` | Orkestrasi pairing, heartbeat, dan push transaksi bertanda `synced_at`, termasuk retry saat offline. |
@@ -569,7 +576,33 @@ File installer yang dihasilkan mengikuti versi `package.json`, sehingga nama fil
 	- **Laporan lanjutan**: buka halaman Laporan dan pastikan insight penjualan, cash flow, dan ekspor PDF berjalan serta konsisten dengan transaksi yang ada.
 10. Uji printer thermal pada lebar yang dipakai dan uji printer PDF secara terpisah.
 11. Simpan installer dan checksum internal sesuai prosedur distribusi. Jangan memasukkan license secret atau license key pelanggan ke repository.
-12. Saat upgrade pada komputer pengguna, tutup aplikasi lebih dahulu, pasang installer baru, lalu verifikasi data dan lisensi. Migrasi JSON ke SQLite dilakukan saat startup dan membuat salinan migrasi di `json-backups`.
+12. Unggah installer ke halaman rilis tersembunyi (lihat "Distribusi Installer" di bawah) supaya fitur periksa versi di aplikasi pengguna menemukan rilis baru.
+13. Saat upgrade pada komputer pengguna, tutup aplikasi lebih dahulu, pasang installer baru, lalu verifikasi data dan lisensi. Migrasi JSON ke SQLite dilakukan saat startup dan membuat salinan migrasi di `json-backups`.
+
+## Distribusi Installer
+
+Frontend monitoring kini juga berjalan sebagai Cloudflare Worker (`monitoring-frontend/wrangler.jsonc`) dengan aset statis dari `dist/`. Worker menambahkan tiga endpoint rilis:
+
+| Endpoint | Akses | Fungsi |
+| --- | --- | --- |
+| `GET /api/releases/latest.json` | publik | Manifest versi terbaru; dibaca `electron/update-check.cjs`. |
+| `GET /api/releases/exe` | admin toko | Mengunduh installer `.exe` dari bucket R2. |
+| `PUT /api/releases/exe?version=x.y.z` | admin toko | Mengganti installer dan metadata versinya. |
+
+Halaman `/{domain}/rilis` **tidak ada di navigasi** dan hanya bisa dibuka akun dengan `web_role = admin`. Halaman itu yang dipakai untuk mengunggah installer, jadi file `.exe` tidak pernah bisa diunduh tanpa login admin — bukan sekadar URL yang sulit ditebak.
+
+Alur rilis:
+
+1. Build installer dengan `npm run electron:build`.
+2. Buka `https://<domain-worker>/rilis`, isi versi (harus sama dengan `package.json`), catatan, dan pilih file dari `release/`.
+3. Klik **Unggah installer**. Worker menyimpan file ke R2 dengan metadata versi.
+4. Aplikasi pengguna melihat banner "Versi baru x.y.z tersedia" pada pemeriksaan berikutnya dan tombolnya membuka halaman rilis.
+
+`electron/update-check.cjs` memakai `https://den-pos-monitoring.danzeltampilang.workers.dev/api/releases/latest.json` sebagai feed default (dapat ditimpa lewat `KASIR_UPDATE_MANIFEST_URL`). Samakan host itu dengan subdomain Worker di dashboard Cloudflare setelah deploy pertama.
+
+Versi yang sudah terpasang masih membaca feed lama di GitHub (`updates/latest.json`). Karena itu, saat merilis versi pertama lewat Cloudflare, naikkan juga `version` dan `url` di `updates/latest.json` ke versi baru dan halaman rilis. Setelah pengguna memasang versi tersebut, semua pemeriksaan berikutnya langsung memakai feed Cloudflare dan berkas itu tidak dipakai lagi.
+
+Prasyarat deploy: bucket R2 `den-pos-releases` harus ada di akun Cloudflare (`npx wrangler r2 bucket create den-pos-releases`), atau biarkan Wrangler membuatnya otomatis saat deploy pertama. Nilai `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `wrangler.jsonc` adalah kredensial publik yang memang dipakai browser.
 
 ## Pemeliharaan dan Troubleshooting
 

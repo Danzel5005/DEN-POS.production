@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.2",
   "notes": "Lisensi Ed25519 (week/month/year/lifetime) + Regenerate HWID, Status Lisensi, CSV per tag, rincian per transaksi, Petty Cash, backup menu dari database.",
-  "url": "https://github.com/Danzel5005/.kasir-warung/releases/latest"
+  "url": "https://den-pos-monitoring.danzeltampilang.workers.dev/rilis"
 }
