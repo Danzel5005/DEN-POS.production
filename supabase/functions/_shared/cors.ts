@@ -1,17 +1,3 @@
-<<<<<<< HEAD
-// CORS untuk Edge Functions. POS (Electron) tidak butuh CORS, tapi web-app
-// dan pengujian lewat browser butuh ini.
-export const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-device-id, x-device-timestamp, x-device-nonce, x-device-signature",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
-
-export function handlePreflight(req: Request): Response | null {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders });
-=======
 // CORS untuk Edge Function.
 //
 // POS (Electron) TIDAK mengirim header Origin, jadi tidak butuh CORS sama
@@ -51,17 +37,10 @@ export function corsHeaders(origin: string | null): Record<string, string> {
 export function handlePreflight(req: Request): Response | null {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders(req.headers.get("Origin")) });
->>>>>>> Multi-Branch-Store
   }
   return null;
 }
 
-<<<<<<< HEAD
-export function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-=======
 /** Tempel header CORS origin-aware pada response handler. */
 export function withCors(req: Request, res: Response): Response {
   const headers = new Headers(res.headers);
@@ -75,7 +54,6 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
->>>>>>> Multi-Branch-Store
   });
 }
 

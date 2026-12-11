@@ -11,14 +11,6 @@
 supabase/
 ├── config.toml                          # verify_jwt=false utk fungsi mesin
 ├── migrations/
-<<<<<<< HEAD
-│   └── 0001_init.sql                    # tabel + RLS + can_access_store + pair_device
-├── functions/
-│   ├── _shared/
-│   │   ├── cors.ts                      # header CORS + helper json/fail
-│   │   ├── supabase.ts                  # service_role client
-│   │   └── verify.ts                    # verifikasi HMAC + anti-replay nonce
-=======
 │   ├── 0001_init.sql                    # tabel + RLS + can_access_store + pair_device
 │   └── 0012_branch_access.sql           # store=cabang: pair_device(code, store),
 │                                        # claim/grant/revoke access, device_events
@@ -27,15 +19,11 @@ supabase/
 │   │   ├── cors.ts                      # CORS berbasis origin + helper json/fail
 │   │   ├── supabase.ts                  # service_role client
 │   │   └── verify.ts                    # HMAC + anti-replay + rate limit per device
->>>>>>> Multi-Branch-Store
 │   ├── devices-register/index.ts        # POST /devices-register
 │   ├── devices-status/index.ts          # GET  /devices-status/:id
 │   ├── devices-heartbeat/index.ts       # POST /devices-heartbeat
 │   └── sync-upload/index.ts             # POST /sync-upload
-<<<<<<< HEAD
-=======
 ├── branch-access.test.mjs               # kontrak keamanan 0012 + CORS
->>>>>>> Multi-Branch-Store
 └── sync-parity.test.mjs                 # tes paritas kripto POS↔server
 scripts/
 └── sign-request.mjs                     # bikin header HMAC utk uji manual
@@ -235,26 +223,13 @@ curl.exe -X POST "$BASE/devices-register" -H "..." --data-binary "@body.json"
 
 ## 8. Uji pairing (web-app / SQL)
 
-<<<<<<< HEAD
-`pair_device` butuh user login (`auth.uid()`), jadi paling mudah diuji lewat
-web-app. Untuk cepat, di SQL Editor bisa memeriksa data:
-=======
 `pair_device` butuh user login (`auth.uid()`) **dan** role admin pada cabang
 tujuan, jadi paling mudah diuji lewat web-app (halaman **Perangkat**). Untuk
 cepat, di SQL Editor bisa memeriksa data:
->>>>>>> Multi-Branch-Store
 
 ```sql
 select device_id, status, store_id, last_seen_at from devices;
 select device_id, expires_at, used_at from pairing_codes order by created_at desc limit 5;
-<<<<<<< HEAD
-```
-
-Setelah web-app memanggil `pair_device('AB12CD34')`, `devices.status` berubah
-jadi `active`, `devices.store_id` terisi, dan baris `store_users` dibuat.
-POS akan mendeteksi via polling `devices-status` (≤5 detik) dan menandai
-perangkat terpasang → auto-send 5 menit mulai berjalan.
-=======
 select * from device_events order by created_at desc limit 10;
 ```
 
@@ -293,7 +268,6 @@ terpasang → auto-send 5 menit mulai berjalan.
 > lain harus dicabut dulu (`DEVICE_ALREADY_PAIRED`), sehingga perpindahan
 > cabang selalu tercatat.
 
->>>>>>> Multi-Branch-Store
 
 ---
 
@@ -306,9 +280,6 @@ terpasang → auto-send 5 menit mulai berjalan.
 | Nonce diulang | kirim request sama 2× | `409 NONCE_REPLAY` |
 | Device revoked | `update devices set status='revoked'` lalu panggil status | `403 DEVICE_REVOKED` |
 | Device belum pair upload | `sync-upload` sebelum pairing | `403 DEVICE_NOT_PAIRED` |
-<<<<<<< HEAD
-| Isolasi store (RLS) | login user A, `select * from synced_transactions` | hanya baris store A |
-=======
 | Cabang nonaktif | `update stores set status='inactive'` lalu `sync-upload` | `403 STORE_INACTIVE` |
 | Isolasi cabang (RLS) | login user A, `select * from synced_transactions` | hanya baris cabang A |
 | Staff pairing | login `web_role='kasir'`, `pair_device(code, store)` | `STORE_ACCESS_DENIED` |
@@ -319,18 +290,14 @@ terpasang → auto-send 5 menit mulai berjalan.
 | Registrasi ulang menimpa credential | `devices-register` dengan `secretProof` berbeda | `403 DEVICE_CREDENTIAL_MISMATCH` |
 | Origin CORS asing | panggil dari domain tak terdaftar | tanpa header `Access-Control-Allow-Origin` |
 | Rate limit | >20 `devices-register` / menit, device sama | `429 RATE_LIMITED` |
->>>>>>> Multi-Branch-Store
 
 Contoh revoke:
 ```sql
 update devices set status = 'revoked' where device_id = 'dev_0123456789abcdef';
 ```
-<<<<<<< HEAD
-=======
 Atau lewat web app (disarankan, sekaligus tercatat di `device_events`):
 halaman **Perangkat** → tombol **Cabut** (khusus admin cabang).
 
->>>>>>> Multi-Branch-Store
 POS akan otomatis `clearRegistration()` saat polling berikutnya (sudah berjalan
 di `device-sync-service.cjs`).
 
@@ -371,14 +338,6 @@ tanpa `/api` seperti di atas.
 
 - [x] `device_secret` tidak disimpan plaintext (server hanya `credential_hash`).
 - [x] `pairing_codes` disimpan sebagai hash; sekali pakai; kedaluwarsa 10 menit.
-<<<<<<< HEAD
-- [x] Nonce + timestamp → anti-replay (`device_nonces`).
-- [x] RLS = isolasi store (web-app tak bisa lihat store lain).
-- [x] `verify_jwt = false` **hanya** untuk fungsi mesin; fungsi memakai
-      `service_role` di sisi server, tidak mengekspos data ke client tak sah.
-- [ ] Audit log `device_events` — fase lanjutan.
-- [ ] Rate limiting per-IP/per-device — lihat §12.
-=======
       Kode lama dibatalkan saat kode baru diminta.
 - [x] Nonce + timestamp → anti-replay (`device_nonces`).
 - [x] RLS = isolasi cabang (web-app tak bisa lihat cabang lain).
@@ -399,7 +358,6 @@ supabase secrets set ALLOWED_ORIGINS="https://<domain-web-app-anda>"
 ```
 Tanpa secret itu, hanya origin localhost yang diizinkan browser.
 
->>>>>>> Multi-Branch-Store
 
 ### Pembersihan berkala (opsional)
 Jalankan di SQL Editor atau `pg_cron`:

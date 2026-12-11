@@ -1,9 +1,5 @@
 let currentSoftwareUser = null;
-<<<<<<< HEAD
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
-=======
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
->>>>>>> Multi-Branch-Store
 const path = require("path");
 const fs = require("fs");
 const { createLicenseService, installLicenseIpcGuard, getHardwareId } = require("./license.cjs");
@@ -13,17 +9,8 @@ const { createDatabaseService } = require("./db.cjs");
 const { createPrintingService } = require("./printing.cjs");
 const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { checkForUpdate } = require("./update-check.cjs");
-<<<<<<< HEAD
-<<<<<<< HEAD
-const { createNetworkService } = require("./network/network-service.cjs");
-=======
 const { createDeviceIdentity } = require("./device-identity.cjs");
 const { createDeviceSyncService } = require("./device-sync-service.cjs");
->>>>>>> tags-for-foods
-=======
-const { createDeviceIdentity } = require("./device-identity.cjs");
-const { createDeviceSyncService } = require("./device-sync-service.cjs");
->>>>>>> Multi-Branch-Store
 
 let NodePrinterDriver = null;
 try { NodePrinterDriver = require("electron-printer"); }
@@ -100,89 +87,7 @@ installLicenseIpcGuard(ipcMain, () => license.isLocked(), [
   "license-check", "license-state", "license-activate", "license-regenerate", "license-hwid",
 ]);
 const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
-<<<<<<< HEAD
-<<<<<<< HEAD
-const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts });
-// Layanan hosting LAN (Fase 1): diteruskan ke semua window yang masih hidup
-// sebagai event `hosting:event` / `discovery:hosts` supaya UI Host/Client
-// bisa update live tanpa polling.
-const network = createNetworkService({
-  ipcMain,
-  app,
-  emit: (channel, payload) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(channel, payload);
-    }
-  },
-  // Snapshot awal (Fase 3) — satu-satunya full-dump yang dikirim Host ke
-  // follower saat di-approve. Dibaca lewat sumber data yang sama dengan
-  // renderer supaya tidak ada jalur baca yang berbeda/divergen.
-  snapshotProvider: async () => ({
-    menu: database.loadMenuList(),
-    cats: backup.rJSON(FILES.cats) || [],
-    settings: backup.rJSON(FILES.settings) || {},
-    bills: backup.rJSON(FILES.bills) || [],
-    resep: backup.rJSON(FILES.resep) || {},
-    bahanBaku: backup.rJSON(FILES.bahanBaku) || [],
-    generatedAt: new Date().toISOString(),
-  }),
-  getUsers: () => backup.rJSON(FILES.users) || [],
-  // Sisi Client (Fase 3): terapkan snapshot awal dari Host ke storage lokal
-  // saat pertama kali di-assign. Ini satu-satunya full-dump yang ditulis.
-  clientSnapshotApplier: (snapshot) => {
-    if (!snapshot || typeof snapshot !== "object") return;
-    if (Array.isArray(snapshot.users)) {
-      const assigned = snapshot.users.filter((u) => u && u.username !== "admin" && u.role !== "admin" && typeof u.password === "string");
-      const usernames = new Set(assigned.map((u) => u.username));
-      backup.atomicWrite(FILES.users, [...(backup.rJSON(FILES.users) || []).filter((u) => !usernames.has(u.username)), ...assigned]);
-    }
-    try { if (Array.isArray(snapshot.menu)) database.replaceMenuList(snapshot.menu); }
-    catch (err) { console.warn("[Main] apply snapshot menu error:", err.message); }
-    if (snapshot.settings && typeof snapshot.settings === "object") backup.atomicWrite(FILES.settings, snapshot.settings);
-    if (Array.isArray(snapshot.cats)) backup.atomicWrite(FILES.cats, snapshot.cats);
-    if (Array.isArray(snapshot.bills)) backup.atomicWrite(FILES.bills, snapshot.bills);
-    if (snapshot.resep && typeof snapshot.resep === "object") backup.atomicWrite(FILES.resep, snapshot.resep);
-    if (Array.isArray(snapshot.bahanBaku)) backup.atomicWrite(FILES.bahanBaku, snapshot.bahanBaku);
-  },
-
-  // ── Fase 4: otoritas stok (reserve-stock synchronous, §5.1) ─────────────
-  // Host memegang satu-satunya sumber kebenaran stok. Client mengirim
-  // reserve-stock; Host decrement dalam satu SQLite transaction lalu
-  // mem-broadcast HANYA baris yang berubah (§5.2).
-  applyStockDelta: (deltas, meta) => database.applyStockDelta(deltas, meta),
-  // Pembaca stok untuk pemeriksaan kecukupan SEBELUM decrement. Memakai
-  // loadMenuList (sumber yang sama dengan renderer) supaya tidak divergen.
-  loadStock: (ids) => {
-    const wanted = new Set((ids || []).map((id) => String(id)));
-    const map = {};
-    for (const item of database.loadMenuList() || []) {
-      if (wanted.has(String(item.id))) map[String(item.id)] = item.stok === undefined ? null : item.stok;
-    }
-    return map;
-  },
-  // Sisi Client (Fase 4): terapkan delta stok yang di-broadcast Host ke
-  // storage lokal. Delta = baris final dari Host (bukan delta negatif), jadi
-  // kita SET stok ke nilai itu — idempoten & tahan replay.
-  clientDeltaApplier: (rows) => {
-    if (!Array.isArray(rows) || !rows.length) return;
-    const menu = database.loadMenuList() || [];
-    let changed = false;
-    const byId = new Map(rows.map((r) => [String(r.productId), r]));
-    for (const item of menu) {
-      const row = byId.get(String(item.id));
-      if (!row) continue;
-      if (item.stok !== row.newStock) { item.stok = row.newStock; changed = true; }
-    }
-    if (changed) database.replaceMenuList(menu);
-  },
-  saveRemoteTransaction: (trx) => {
-    if (!trx || !trx.id) return { ok: false, error: "transaksi tidak valid" };
-    return database.saveTransactionFromSync ? database.saveTransactionFromSync(trx) : { ok: false, error: "sync transaksi belum tersedia" };
-=======
-const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
-=======
 const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
->>>>>>> Multi-Branch-Store
 
 // Identitas perangkat untuk cloud sync (PLAN-WEBSYNC). Secret disimpan di
 // userData (.pos_device) — satu level di atas folder data/, jadi tidak ikut
@@ -220,10 +125,6 @@ const deviceSync = createDeviceSyncService({
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send("device-sync-event", payload);
     }
-<<<<<<< HEAD
->>>>>>> tags-for-foods
-=======
->>>>>>> Multi-Branch-Store
   },
 });
 
@@ -298,23 +199,8 @@ function startRawScannerFallback(win) {
 registerFileHandlers();
 registerAuthHandlers({
   ipcMain,
-<<<<<<< HEAD
-<<<<<<< HEAD
-  lan: {
-    assignment: () => network.hostLicenseStore?.read(),
-    disconnect: () => {
-      network.hostClient.disconnect();
-      network.hostLicenseStore?.clear();
-    },
-  },
-=======
   onAuthenticatedUser: (user) => { currentSoftwareUser = user; },
   onSessionClear: () => { currentSoftwareUser = null; },
->>>>>>> tags-for-foods
-=======
-  onAuthenticatedUser: (user) => { currentSoftwareUser = user; },
-  onSessionClear: () => { currentSoftwareUser = null; },
->>>>>>> Multi-Branch-Store
   store: {
     read: () => backup.rJSON(FILES.users) || [],
     write: (list) => backup.atomicWrite(FILES.users, list),
@@ -322,7 +208,6 @@ registerAuthHandlers({
 });
 database.registerHandlers();
 backupRestore.registerHandlers();
-network.registerHandlers();
 registerLicenseHandlers();
 deviceSync.registerHandlers(ipcMain);
 createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, ensureDir: backup.ensureDir, rJSON: backup.rJSON, files: FILES, nodePrinterDriver: NodePrinterDriver });
@@ -332,9 +217,6 @@ function createWindow() {
   const mainWin = new BrowserWindow({ width: 1400, height: 860, minWidth: 1020, minHeight: 680, title: "Kasir — Warung", webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegration: false, contextIsolation: true, devTools: isDev } });
   mainWin.setMenuBarVisibility(false);
   if (isDev) mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
-<<<<<<< HEAD
-  else mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
-=======
   else {
     // Produksi: satu-satunya jendela tidak boleh membuka DevTools / di-inspect.
     mainWin.webContents.on("devtools-opened", () => mainWin.webContents.closeDevTools());
@@ -344,7 +226,6 @@ function createWindow() {
     });
     mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
   }
->>>>>>> Multi-Branch-Store
   mainWin.webContents.on("did-finish-load", () => startRawScannerFallback(mainWin));
   // Link luar (mis. halaman rilis di banner update) dibuka di browser sistem,
   // bukan sebagai jendela Electron kedua tanpa kontrol.
@@ -354,7 +235,7 @@ function createWindow() {
   });
   mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => console.error("[Main] Failed to load:", errorCode, errorDescription));
 }
-app.disableHardwareAcceleration();
+
 app.whenReady().then(() => {
   console.log("[Main] App ready, initializing...");
   process.on("uncaughtException", (err) => console.error("[Main] Uncaught exception:", err));
@@ -375,14 +256,11 @@ app.whenReady().then(() => {
     backup.dailyBackup();
     // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.
     deviceSync.syncAutoSyncState();
-<<<<<<< HEAD
-=======
   }
 
   const startupLicense = license.checkLicense();
   try {
     if (startupLicense.valid) initializeBusinessData();
->>>>>>> Multi-Branch-Store
     createWindow();
   } catch (err) { console.error("[Main] Error during startup:", err); }
   // Cek ulang berkala; callback mengirim status ke renderer agar layar terkunci
@@ -407,8 +285,5 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   deviceSync.stopAutoSync();
   database.closeDB();
-  network.shutdown();
   if (process.platform !== "darwin") app.quit();
 });
-
-app.on("before-quit", () => { network.shutdown(); });

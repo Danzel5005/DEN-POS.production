@@ -9,16 +9,12 @@ import {
   PricingSettingsTab,
   BackupSettingsTab,
   UsersSettingsTab,
-  HostingSettingsTab,
   AdvancedSettingsTab,
   CloudSyncSettingsTab,
   KdsSettingsTab,
   RecycleBinSettingsTab,
   ModifierSettingsTab,
-<<<<<<< HEAD
-=======
   LicenseSettingsTab,
->>>>>>> Multi-Branch-Store
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
 
@@ -32,15 +28,11 @@ const SETTINGS_TABS = [
   ["pricing", "Harga"],
   ["backup", "Backup"],
   ["users", "Kelola Pengguna"],
-  ["hosting", "Hosting LAN"],
   ["advanced", "Fitur Lanjutan"],
   ["cloud", "Sync Cloud"],
   ["kds", "KDS"],
   ["trash", "Tempat Sampah"],
-<<<<<<< HEAD
-=======
   ["license", "Status Lisensi"],
->>>>>>> Multi-Branch-Store
 ];
 
 function SettingsTabButton({ tab, activeTab, onSelect, children }) {
@@ -59,22 +51,11 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "pricing": return <PricingSettingsTab {...panelProps} />;
     case "backup": return <BackupSettingsTab {...panelProps} />;
     case "users": return <UsersSettingsTab authH={authH} />;
-<<<<<<< HEAD
-<<<<<<< HEAD
-    case "hosting": return <HostingSettingsTab authH={authH} />;
-    case "advanced": return <AdvancedSettingsTab {...panelProps} />;
-=======
-=======
->>>>>>> Multi-Branch-Store
     case "advanced": return <AdvancedSettingsTab {...panelProps} authH={authH} />;
     case "cloud": return <CloudSyncSettingsTab authH={authH} deviceH={deviceH} />;
     case "kds": return <KdsSettingsTab settingsH={settingsH} cats={cats} deviceH={deviceH} />;
     case "trash": return <RecycleBinSettingsTab historyH={historyH} applyStockView={applyStockView} />;
-<<<<<<< HEAD
->>>>>>> tags-for-foods
-=======
     case "license": return <LicenseSettingsTab />;
->>>>>>> Multi-Branch-Store
     default: return null;
   }
 }

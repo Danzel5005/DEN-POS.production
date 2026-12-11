@@ -150,21 +150,13 @@ function ViewRiwayat({
   const handleCSVExport = useCallback(async () => {
     const allTrx = await loadAllForExport();
     if (!allTrx.length) return;
-<<<<<<< HEAD
-    const saved = await doCSV("Transaksi", csvByDay(allTrx, TRX_HEADER, (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods), at()));
-=======
     const extra = receiptExtraFields(receiptAdditionals);
     const saved = await doCSV("Transaksi", csvByDay(allTrx, trxHeaderWith(extra), (t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, null, extra), at(), extra));
->>>>>>> Multi-Branch-Store
     if (saved) {
       setFFrom("");
       setFTo("");
     }
-<<<<<<< HEAD
-  }, [loadAllForExport, doCSV, menuH, paymentMethods]);
-=======
   }, [loadAllForExport, doCSV, menuH, paymentMethods, receiptAdditionals]);
->>>>>>> Multi-Branch-Store
 
   // ── Infinite scroll handler
   const handleScroll = useCallback((e) => {

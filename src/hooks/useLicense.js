@@ -10,19 +10,8 @@ function useLicense() {
   const [copied, setCopied]               = useState(false);
 
   const checkLicenseOnLoad = useCallback(async () => {
-<<<<<<< HEAD
-    if (window.kasirAPI?.checkLicense) {
-      const [status, hostStatus, hwid] = await Promise.all([
-        window.kasirAPI.checkLicense(),
-        window.kasirAPI.hostLicenseStatus?.() || { activated: false },
-        window.kasirAPI.getHardwareId(),
-      ]);
-      setHardwareId(hwid || "");
-      setLicenseStatus(hostStatus?.activated ? { valid: true, viaHost: true, ...hostStatus } : status);
-=======
     if (window.kasirAPI?.licenseState) {
       setLicenseStatus(await window.kasirAPI.licenseState());
->>>>>>> Multi-Branch-Store
     } else {
       // Dev mode (browser biasa) — skip license
       setLicenseStatus({ valid: true, hardwareId: "DEV", displayId: "DEV", epoch: 1 });

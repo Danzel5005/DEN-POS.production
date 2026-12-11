@@ -464,34 +464,14 @@ describe("db.cjs: initDB & registerHandlers", () => {
     expect(services.svc.initDB()).toBe(true);
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
-<<<<<<< HEAD
-<<<<<<< HEAD
-      "apply-stock", "customer-totals",
-      "device-assign", "device-remove", "device-revoke", "device-upsert", "devices-list",
-      "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
-      "process-payment", "shifts-load", "shifts-save",
-      "stock-in", "stock-movements", "stock-opname", "stock-set",
-      "trx-clear", "trx-count-for-day", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
-      "trx-load", "trx-load-filtered", "trx-restore", "trx-restore-cleared",
-=======
       "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
       "stock-in", "stock-movements", "stock-opname", "stock-set",
-=======
-      "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
-      "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
-      "process-payment", "shifts-load", "shifts-save",
-      "stock-in", "stock-movements", "stock-opname", "stock-set",
->>>>>>> Multi-Branch-Store
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-list-unsynced",
       "trx-load", "trx-load-filtered", "trx-mark-synced", "trx-restore", "trx-restore-cleared",
-<<<<<<< HEAD
->>>>>>> tags-for-foods
-=======
->>>>>>> Multi-Branch-Store
       "trx-restore-preview",
       "trx-save", "trx-settle", "trx-void",
     ]);
@@ -644,20 +624,6 @@ describe("db.cjs: CRUD transaksi (jalur SQLite)", () => {
     expect(page1.transactions).toHaveLength(2);
     expect(page2.transactions).toHaveLength(2);
     expect(page1.transactions.map((t) => t.id)).not.toEqual(page2.transactions.map((t) => t.id));
-  });
-
-  it("trx-count-for-day menghitung total hari tanpa terpotong paginasi", () => {
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    // 5 transaksi (semua bertimestamp hari ini di fake db).
-    for (let i = 0; i < 5; i += 1) call("trx-save", { id: `d${i}`, total: i });
-    const res = call("trx-count-for-day", { date: iso });
-    expect(res.ok).toBe(true);
-    expect(res.count).toBe(5);
-    // Tanggal lain -> 0.
-    expect(call("trx-count-for-day", { date: "2000-01-01" }).count).toBe(0);
-    // Tanpa date -> ok:false.
-    expect(call("trx-count-for-day", {}).ok).toBe(false);
   });
 });
 
@@ -966,20 +932,6 @@ describe("db.cjs: process-payment", () => {
     expect(services.walCleared).toBe(1);
   });
 
-<<<<<<< HEAD
-  it("stockReserved:true tidak mendekrement stok lagi (reserve Host sudah terjadi)", () => {
-    services.svc.initDB();
-    services.svc.registerHandlers();
-    call("menu-upsert", { id: "m-res", nama: "Kopi", stok: 8 });
-    const res = call("process-payment", {
-      trx: { id: "p-res", total: 100, items: [{ id: "m-res", nama: "Kopi", qty: 2 }] },
-      stockReserved: true,
-    });
-    expect(res.ok).toBe(true);
-    expect(res.stock).toEqual({});
-    expect(call("menu-load").find((m) => m.id === "m-res").stok).toBe(8);
-    expect(call("trx-load").map((t) => t.id)).toContain("p-res");
-=======
   it("process-payment total 0 (gratis diskon 100%) tetap memotong stok dan mencatat mutasi 'sale'", () => {
     services.svc.initDB();
     services.svc.registerHandlers();
@@ -1003,7 +955,6 @@ describe("db.cjs: process-payment", () => {
     const voided = call("trx-void", "gratis-1", { reason: "promotion", actor: "admin" });
     expect(voided.ok).toBe(true);
     expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(10);
->>>>>>> Multi-Branch-Store
   });
 
   it("jalur fallback (tanpa SQLite) memakai JSON store dan tetap sukses", () => {

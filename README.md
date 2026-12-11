@@ -4,11 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-<<<<<<< HEAD
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.4.5` untuk Windows 10 ke atas.
-=======
 Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.0` untuk Windows 10 ke atas.
->>>>>>> Multi-Branch-Store
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -51,15 +47,9 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 - Ekspor transaksi menambahkan kolom `Status` dan `Alasan Void`.
 
 ### Tag kategori dan modifier
-<<<<<<< HEAD
-
-Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
-
-=======
 ![Tags & Modifier](<Pictures/Tags & Modifier.png>)
 Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
->>>>>>> Multi-Branch-Store
 - Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
 - Opsi **Multi Opsi** mengizinkan beberapa opsi dalam grup yang sama dipilih sekaligus. Harga dan efek resep/bahan baku dari semua opsi terpilih dijumlahkan.
 - Modifier dan sub-opsi dapat memiliki penyesuaian harga serta efek resep, seperti mengurangi bahan tertentu atau menambahkan pemakaian bahan.
@@ -83,8 +73,6 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
 - Log aktivitas mencatat klik **Unduh CSV Per Item** pada kartu Sales Report, termasuk aktor, shift, nama file, dan jumlah transaksi. Log juga mencatat hasil sukses/gagal dari setiap pembukaan Cash Drawer manual. Pencatatan ekspor bersifat best-effort; kegagalan mencatat log tidak membatalkan ekspor. Belum tersedia halaman viewer log di UI.
-<<<<<<< HEAD
-=======
 
 ### Halaman Fitur Lanjutan
 ![Halaman Fitur Lanjutan](<Pictures/Halaman Fitur Lanjutan.png>)
@@ -94,7 +82,6 @@ Halaman Fitur Lanjutan tampil ketika master switch fitur lanjutan dinyalakan, da
 - Menyediakan akses ke impor menu dari Excel, pengelolaan bahan baku, supplier, resep dan HPP, serta pengaturan loyalty tier.
 - Laporan tambahan (insight penjualan, cash flow, ekspor PDF) tetap berada pada halaman Laporan.
 
->>>>>>> Multi-Branch-Store
 
 ### Laporan lanjutan
 
@@ -217,12 +204,8 @@ Catatan:
 ### Backup dan restore
 ![Backup & Restore Page](<Pictures/Backup & Restore.png>)
 - Backup dibuat dari panel pada tab Backup dan disimpan sebagai file JSON dengan format `kasir-warung-backup`.
-<<<<<<< HEAD
-- Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo.
-=======
 - Backup mencakup penyimpanan data utama: menu, kategori, settings, pengguna, pelanggan, QRIS, open bill, shift, transaksi, log aktivitas, dan logo, serta data Fitur Lanjutan (resep, bahan baku, supplier, loyalty tiers).
 - Item menu dibaca dari tabel `products` di SQLite, bukan dari `menu.json` yang hanya cermin/bisa basi. Transaksi dan shift juga dibaca dari SQLite.
->>>>>>> Multi-Branch-Store
 - File backup dapat divalidasi dan diringkas sebelum dipulihkan.
 - Pemulihan menulis snapshot pengaman sebelum perubahan, menutup database, menulis ulang penyimpanan JSON, menghapus `kasir.db` beserta `-wal` dan `-shm`, lalu menjalankan ulang inisialisasi dan migrasi.
 - Snapshot internal dibuat otomatis dan dibatasi hingga 20 file terbaru.
@@ -242,49 +225,6 @@ Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke ha
 - Pelanggan dengan key HMAC lama harus diterbitkan ulang token Ed25519 sebelum upgrade; jalur HMAC sudah dihapus.
 - Enforcement bersifat offline best-effort: pengguna dengan kontrol penuh atas OS tetap dapat memodifikasi binary atau state.
 - Tab **Pengaturan → Status Lisensi** (paling bawah) menampilkan status perangkat: "Perangkat ini memiliki Lisensi Lifetime" untuk lifetime, atau countdown "Sisa waktu lisensi" yang berdetak tiap detik untuk week/month/year.
-
-### Sync Cloud (Web Sync)
-
-Sync Cloud menghubungkan aplikasi kasir desktop (POS) dengan sebuah backend cloud berbasis Supabase, sehingga transaksi yang terjadi di warung dapat dipantau dari web-app terpisah. Fitur ini bersifat opsional: tanpa URL backend dan tanpa pairing, aplikasi tetap berjalan normal secara lokal.
-
-Cara kerja singkat:
-
-- Setiap perangkat memiliki **identitas perangkat** sendiri (`deviceId` + `deviceSecret`) yang dibuat otomatis dan disimpan secara lokal.
-- Perangkat **dipasangkan (pairing)** ke sebuah store pada web-app menggunakan **kode pairing** sekali pakai. Kode ditampilkan oleh POS pada tab Sync Cloud dan dimasukkan pada halaman "Hubungkan Perangkat" di web-app.
-- Setelah terpasang, POS **mengirim transaksi yang belum tersinkron secara otomatis setiap 5 menit** (auto-sync). Pengiriman manual juga tersedia.
-- Transaksi yang sudah berhasil dikirim ditandai `synced_at` pada database lokal, sehingga tidak dikirim ulang. Transaksi yang gagal **tidak** ditandai, dan akan dicoba lagi pada siklus berikutnya.
-- Setiap request ditandatangani dengan **HMAC-SHA256** (`timestamp.nonce.rawBody`) memakai kunci turunan dari device secret; server memverifikasi tanda tangan, batas waktu (300 detik), dan mencegah pengiriman ulang (replay) melalui tabel nonce.
-
-Komponen sisi POS:
-
-| Lokasi | Isi dan fungsi |
-| --- | --- |
-| `electron/device-identity.cjs` | Membuat, membaca, dan menandatangani identitas perangkat. Credential disimpan base64-JSON di `userData/.pos_device` (di luar `data/`, sehingga tidak ikut backup bisnis). |
-| `electron/device-sync-client.cjs` | Klien HTTP (fetch) bertanda tangan untuk register, status, heartbeat, dan upload transaksi. |
-| `electron/device-sync-service.cjs` | Menggabungkan identitas + klien, menyimpan `baseUrl` di `userData/device-sync.json`, menjalankan timer auto-sync 5 menit, dan mendaftarkan IPC. |
-| `electron/main.cjs` | Membuat `deviceIdentity` + `deviceSync`, menyuntikkan helper database dan `notify`, serta menghentikan auto-sync saat keluar. |
-| `src/hooks/useDeviceSync.js` | State + aksi UI (register, cek pairing, push manual, ubah URL) dan langganan notifikasi sync. |
-| `src/components/modals/settings-tabs/CloudSyncSettingsTab.jsx` | Tab admin "Sync Cloud" pada modal Settings. |
-
-Komponen sisi cloud (folder `supabase/`):
-
-- `supabase/migrations/0001_init.sql` — tabel `stores`, `devices`, `pairing_codes`, `store_users`, `synced_transactions`, `device_nonces`, beserta RLS dan RPC `pair_device(code)`.
-- `supabase/migrations/0002_device_management.sql` — RPC `revoke_device(text)` dan `activate_device(text)`.
-- `supabase/migrations/0003_fix_search_path.sql` — perbaikan `search_path` (`public, extensions`) untuk fungsi security definer (pgcrypto).
-- `supabase/migrations/0005_kds.sql` — tiket KDS, station, RLS, state machine, rate limit, audit status, dan RPC retensi.
-- `supabase/functions/` — Edge Function `devices-register`, `devices-status`, `devices-heartbeat`, dan `sync-upload`.
-- `supabase/functions/kds-create-ticket` dan `kds-cancel-tickets` — endpoint KDS bertanda tangan HMAC.
-- `supabase/config.toml` — konfigurasi `verify_jwt=false` untuk fungsi mesin.
-
-Web-app pemantau ada di folder `monitoring-frontend/` (React + Vite) dan memakai Supabase Auth + RLS pada project yang sama. Halaman utamanya mencakup Laporan, Riwayat, Data Tersinkron, Perangkat (pairing/revoke), dan Akun.
-
-Panduan operasional: `supabase/PANDUAN-PHASE-B.md` (setup backend), `monitoring-frontend/PANDUAN-WEBAPP-SYNC.md` (integrasi web-app), serta `updates/PLAN-WEBSYNC.md` dan `updates/PLAN-WEBSYNC-UI-CLOUD.md` (dokumen desain).
-
-Catatan:
-
-- Endpoint Edge Function **tidak** diperbarui otomatis. Deploy `kds-create-ticket` dan `kds-cancel-tickets` saat mengaktifkan KDS.
-- Perubahan pada `electron/*.cjs` memerlukan restart aplikasi POS.
-- Rotasi credential perangkat mengubah `deviceId` + secret dan melepas pairing, sehingga perangkat harus dipasangkan ulang.
 
 ### Sync Cloud (Web Sync)
 
@@ -417,11 +357,7 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `auth.cjs` | Hashing password scrypt, verifikasi panjang-tetap, migrasi lazy dari plaintext, dan penyimpanan sesi pengguna. |
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
-<<<<<<< HEAD
-| `update-check.cjs` | Pemeriksaan versi terbaru dari feed update dan perbandingan versi semantik. |
-=======
 | `update-check.cjs` | Pemeriksaan versi terbaru dari manifest `updates/latest.json` di repo production dan perbandingan versi semantik. |
->>>>>>> Multi-Branch-Store
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
 | `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
@@ -565,8 +501,6 @@ npm run build
 ```
 
 Test unit renderer berada di `src/utilities/` dan `src/hooks/`, mencakup barcode, kalkulasi, category management, CSP, CSV, printer, receipt, stock, backup, ipc guard, pemulihan sesi login, utilitas IPC, data fitur lanjutan, cash flow, insight penjualan, report HTML, impor Excel, resep/HPP, dan Sync Cloud.
-<<<<<<< HEAD
-=======
 
 Test Cloudflare Worker (frontend monitoring) berada di `monitoring-frontend/worker/` dan ikut dijalankan oleh `npm test`:
 
@@ -575,7 +509,6 @@ Test Cloudflare Worker (frontend monitoring) berada di `monitoring-frontend/work
 | `worker/release.test.js` | Parser rilis GitHub: pemilihan aset `.exe`, penolakan draft/prerelease, konversi tag ke versi, bentuk manifest. |
 | `worker/index.test.js` | Proksi `/api/releases/latest.json`: header GitHub, token opsional, 404 tanpa rilis, 502 saat GitHub gagal tanpa membocorkan isi, 500 bila `RELEASE_REPO` kosong, dan fallback aset SPA. |
 | `src/utils/report/csvbuild.test.js` | 57 tes CSV milik desktop yang dijalankan pada salinan web, membuktikan ekspor identik. |
->>>>>>> Multi-Branch-Store
 
 Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`:
 
@@ -586,11 +519,7 @@ Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`
 | `electron/db.test.cjs` | CRUD transaksi, void, filter/paginasi, agregasi harian, shifts, `process-payment`, migrasi JSON ke SQLite. |
 | `electron/backup-restore.test.cjs` | `stats`, `createBackup`, `previewBackup`, `restoreBackup` (termasuk safety snapshot), `listInternalBackups`, registrasi handler. |
 | `electron/license.test.cjs` | `generateKey`, aktivasi, penolakan key perangkat lain, lisensi rusak, hardware ID tidak terbaca. |
-<<<<<<< HEAD
-| `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, dan jaminan tidak melempar saat offline. |
-=======
 | `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, feed default repo production, dan jaminan tidak melempar saat offline. |
->>>>>>> Multi-Branch-Store
 | `electron/device-identity.test.cjs` | Pembuatan/pembacaan identity perangkat, penyimpanan secret dengan permission ketat, dan `rotate()` yang mengganti `deviceId` + secret. |
 | `electron/device-sync-client.test.cjs` | Penandatanganan request HMAC (header `ts`/`nonce`/`sign`), pemanggilan Edge Function, dan penanganan respons gagal. |
 | `electron/device-sync-service.test.cjs` | Orkestrasi pairing, heartbeat, dan push transaksi bertanda `synced_at`, termasuk retry saat offline. |

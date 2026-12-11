@@ -15,8 +15,6 @@ function createCashDrawerCommand(pin = 0, command = "escp") {
   if (command === "dle") return Buffer.from([0x10, 0x14, 0x01, pin, 0x03]);
   throw new RangeError("Mode perintah cash drawer tidak valid");
 }
-<<<<<<< HEAD
-=======
 
 const printDirectRaw = (driver, printerName, data) => new Promise((resolve, reject) => driver.printDirect({ data, printer: printerName, type: "RAW", docname: false, success: resolve, error: reject }));
 
@@ -28,7 +26,6 @@ async function executeEscPosInChunks(printer, printerName) {
   const step = Number(driver.chunkSize) > 0 ? driver.chunkSize : 512;
   for (let offset = 0; offset < buffer.length; offset += step) { await printDirectRaw(driver, printerName, buffer.subarray(offset, Math.min(offset + step, buffer.length))); if (offset + step < buffer.length) await new Promise((resolve) => setTimeout(resolve, 25)); }
 }
->>>>>>> Multi-Branch-Store
 
 function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, ensureDir, rJSON, files, nodePrinterDriver }) {
   const PAGE_WIDTH_MM = 210;
@@ -183,11 +180,7 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       }
     }
     printer.drawLine();
-<<<<<<< HEAD
-    kvReportLine("Hasil Bersih (Subtotal)", fmtRp(summary?.netSubtotal));
-=======
     kvReportLine("Hasil Bersih", fmtRp(summary?.netSubtotal));
->>>>>>> Multi-Branch-Store
     kvReportLine("Total Biaya Service", fmtRp(summary?.service));
     kvReportLine("Total Biaya Pajak", fmtRp(summary?.pajak));
     printer.bold(true);
@@ -355,8 +348,4 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
   });
 }
 
-<<<<<<< HEAD
-module.exports = { createPrintingService, createCashDrawerCommand };
-=======
 module.exports = { createPrintingService, createCashDrawerCommand, executeEscPosInChunks };
->>>>>>> Multi-Branch-Store

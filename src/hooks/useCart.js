@@ -87,11 +87,7 @@ export function withEffectiveModal(items, resolveModal) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-<<<<<<< HEAD
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null }) {
-=======
 function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null, resolveModal = null }) {
->>>>>>> Multi-Branch-Store
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -104,10 +100,6 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   const [manualDiscountValue, setManualDiscountValue] = useState("");
   const [manualDiscountType, setManualDiscountType] = useState("");
   const [activeBill, setActiveBill] = useState(null);
-  // Fase 4: true saat menunggu konfirmasi stok dari Host (reserve-stock §5.1).
-  // Dipakai tombol bayar untuk menampilkan state loading — bagian dari fitur,
-  // bukan kosmetik (Rule 6: loading/failure states).
-  const [reservingStock, setReservingStock] = useState(false);
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
   const [pendingItem, setPendingItem] = useState(null);
   // Reactive state for receiptAdditionals - initialized from props, can be updated via setter
@@ -457,30 +449,8 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     // Stok dihitung di main process (Langkah 2) dan persist ke SQLite/JSON;
     // view di-patch dari hasil { stock } supaya UI tetap akurat.
     if (stockDelta && Object.keys(stockDelta).length > 0) {
-<<<<<<< HEAD
-<<<<<<< HEAD
-      // Fase 4: lewat reserve-stock supaya race "stok habis di device lain"
-      // bisa dicegah saat app jalan sebagai Client LAN (§5.1). Di standalone,
-      // main process meneruskan ini ke applyStock lokal seperti biasa.
-      const res = await api.reserveStock(stockDelta, { type: "openbill", ref: activeBill?.id || billId });
-      if (res?.ok) {
-        if (res.offline) toast_("Host offline — stok dipotong lokal, akan disinkron nanti", "warn");
-        const patch = res.reserved || res.stock;
-        if (patch && applyStockView) applyStockView(patch);
-      } else if (res?.reason === "insufficient") {
-        const short = res.shortfalls?.[0];
-        toast_(short ? `Stok "${short.productId}" tidak cukup: butuh ${short.needed}, tersedia ${short.available}` : "Stok tidak mencukupi", "err");
-        return;
-      } else {
-        toast_(`Gagal memotong stok${res?.error ? `: ${res.error}` : ""}`, "err");
-        return;
-      }
-=======
-=======
->>>>>>> Multi-Branch-Store
       const res = await api.applyStock(stockDelta, { type: "openbill", ref: billToUpdate?.id || billId });
       if (res?.ok && res.stock && applyStockView) applyStockView(res.stock);
->>>>>>> tags-for-foods
     }
     
     await persistBills(updatedBills);
@@ -596,16 +566,10 @@ const processPayment = useCallback(async ({
     ?? globalThis.METODE_LABELS?.[metode]
     ?? metode.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   
-<<<<<<< HEAD
-  // generateTrxId sekarang async (hitung nomor urut dari total transaksi hari
-  // itu di backend, bukan dari state paginasi). processPayment sudah async.
-  const trxId = await generateTrxId();
-=======
   const trxId = generateTrxId();
   // Modal efektif (HPP resep) hanya di-stamp ke transaksi BARU (objek trx ini),
   // bukan ke open bill/keranjang, dan transaksi lama tidak dimigrasi.
   const trxItems = withEffectiveModal(withUnitLabel(items), resolveModal);
->>>>>>> Multi-Branch-Store
   const trx = {
     id: trxId, ...t, items: trxItems,
     subtotal, pajak: p, service: s, discount: d, total: tot,
@@ -613,12 +577,9 @@ const processPayment = useCallback(async ({
     kdsTicketSent: kdsSettings.enabled || kdsSent,
     manualDiscountValue,
     manualDiscountType: effectiveManualDiscountType,
-<<<<<<< HEAD
-=======
     // Penanda eksplisit transaksi gratis (diskon 100%): subtotal tetap tercatat
     // barang keluar, total 0, dan tidak dihitung sebagai pendapatan.
         ...(isFreeTrx({ total: tot, subtotal, discount: d }) ? { isFree: true } : {}),
->>>>>>> Multi-Branch-Store
     metodeBayar: metode,
     metodeBayarLabel: metodeLabel, // NEW: store label in transaction
     bayar: metode === "cash" ? paidNum : tot,
@@ -635,66 +596,12 @@ const processPayment = useCallback(async ({
     ...(tableEnabled ? { tableNumber: String(tableNumber || "").trim() } : {}),
     ...receiptAdditionalData, // Include receipt additional fields
   };
-  // ── Fase 4: reserve stok synchronous sebelum finalisasi (LAN) ───────────
-  // Semua yang mengurangi stok lewat reserve-stock supaya race "stok habis di
-  // device lain" bisa dicegah (§5.1). Di standalone, main process meneruskan
-  // ini ke applyStock lokal; hasilnya sama seperti sebelumnya.
-  // Bayar dari open-bill TIDAK reserve lagi (stok sudah dipotong saat bill
-  // dibuat), sama seperti main process menskip lewat activeBillId.
-  let stockReserved = false;
-  if (!billIdToClose) {
-    const deltas = {};
-    for (const it of trx.items || []) {
-      if (!it || it.id === undefined || it.id === null) continue;
-      const qty = Number(it.baseQty ?? it.qty) || 0;
-      if (qty === 0) continue;
-      deltas[String(it.id)] = (deltas[String(it.id)] || 0) - qty;
-    }
-    if (Object.keys(deltas).length > 0) {
-      if (setReservingStock) setReservingStock(true); // indikator "menunggu konfirmasi stok"
-      try {
-        const reserved = await api.reserveStock(deltas, { type: "sale", ref: trx.id });
-        if (!reserved?.ok) {
-          if (reserved?.reason === "insufficient") {
-            const short = reserved.shortfalls?.[0];
-            toast_(short
-              ? `Stok habis — "${short.productId}" baru saja terjual di device lain. Tersedia ${short.available}.`
-              : "Stok habis — item ini baru saja terjual di device lain.", "err");
-          } else {
-            toast_(`Gagal memastikan stok${reserved?.error ? `: ${reserved.error}` : ""}. Coba lagi.`, "err");
-          }
-          return null;
-        }
-        stockReserved = true;
-        if (reserved.offline) toast_("Host offline — transaksi disimpan lokal, akan disinkron nanti", "warn");
-      } finally {
-        if (setReservingStock) setReservingStock(false);
-      }
-    }
-  }
-
-  // Stok TIDAK dihitung ulang di renderer (Langkah 2). Main process yang
+  // Stok TIDAK dihitung di renderer (Langkah 2). Main process yang
   // menghitung & menulis delta di dalam SATU transaksi SQLite bersama
   // INSERT transaksi. Open bill: stok sudah dikurangi saat bill dibuat,
   // main process melewatkan deduksi ulang karena activeBillId dikirim.
-  // Fase 4: kalau Client LAN sudah reserve stok (stockReserved), main process
-  // juga melewati deduksi supaya tidak dobel.
-  const result = await api.processPayment({ trx, activeBillId: billIdToClose, stockReserved });
+  const result = await api.processPayment({ trx, activeBillId: billIdToClose });
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-  if (!result.ok) { toast_("Gagal menyimpan transaksi", "err"); return null; }
-  // Fase 5: Client mengirim transaksi yang sudah tersimpan lokal ke Host.
-  // Host memakai INSERT OR IGNORE sehingga retry/reconnect aman dan tidak
-  // menggandakan riwayat. Kegagalan jaringan tidak membatalkan transaksi lokal.
-  if (!result.offline) {
-    const synced = await api.transactionSync(trx);
-    if (synced?.reason === "offline" || synced?.reason === "timeout") {
-      toast_("Transaksi tersimpan lokal — belum tersinkron ke Device A", "warn");
-    }
-=======
-=======
->>>>>>> Multi-Branch-Store
   if (!result.ok) { toast_(`Gagal menyimpan transaksi${result.error ? `: ${result.error}` : ""}`, "err"); return null; }
   const savedTrx = result.trx || trx;
 
@@ -712,10 +619,6 @@ const processPayment = useCallback(async ({
         createdByLabel: savedTrx.operator,
       },
     });
-<<<<<<< HEAD
->>>>>>> tags-for-foods
-=======
->>>>>>> Multi-Branch-Store
   }
 
   if (result.stock && applyStockView) applyStockView(result.stock); // patch view setelah IPC sukses
@@ -728,11 +631,7 @@ const processPayment = useCallback(async ({
   clearCart();
   if (onSuccess) onSuccess(savedTrx);
   return savedTrx;
-<<<<<<< HEAD
-}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets]);
-=======
 }, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
->>>>>>> Multi-Branch-Store
 
   return {
     cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,
@@ -745,15 +644,7 @@ const processPayment = useCallback(async ({
     saveOpenBill, loadBillToCart, processPayment, checkRequiredAdditionals, checkRequiredManualDiscount, getCanPay,
     setReceiptAdditionals,
     setPricingConfig,
-<<<<<<< HEAD
-<<<<<<< HEAD
-    reservingStock,
-=======
     setTagConfig,
->>>>>>> tags-for-foods
-=======
-    setTagConfig,
->>>>>>> Multi-Branch-Store
   };
 }
 

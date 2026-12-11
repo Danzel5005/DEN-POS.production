@@ -82,8 +82,6 @@ describe("ReceiptModal item details", () => {
     expect(markup).not.toContain("Tag: minuman");
   });
 });
-<<<<<<< HEAD
-=======
 
 describe("ReceiptModal gratis badge", () => {
   const base = {
@@ -109,4 +107,3 @@ describe("ReceiptModal gratis badge", () => {
     expect(markup).not.toContain("GRATIS");
   });
 });
->>>>>>> Multi-Branch-Store

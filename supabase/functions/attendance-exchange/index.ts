@@ -1,22 +1,15 @@
-<<<<<<< HEAD
-import { handlePreflight, json, fail } from "../_shared/cors.ts";
-=======
 import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
->>>>>>> Multi-Branch-Store
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
 
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
-<<<<<<< HEAD
-=======
   const res = await handle(req);
   return withCors(req, res);
 });
 
 async function handle(req: Request): Promise<Response> {
->>>>>>> Multi-Branch-Store
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
   const rawBody = await req.text();
   if (new TextEncoder().encode(rawBody).length > 65536) return fail("BODY_TOO_LARGE", 413);
@@ -127,8 +120,4 @@ async function handle(req: Request): Promise<Response> {
     return json({ ok: true });
   }
   return fail("INVALID_ACTION", 400);
-<<<<<<< HEAD
-});
-=======
 }
->>>>>>> Multi-Branch-Store

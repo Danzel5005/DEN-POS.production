@@ -2,8 +2,6 @@
 
 All notable changes to this project are documented in this file.
 
-<<<<<<< HEAD
-=======
 ## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang
 
 ### Fitur Baru dan Penyempurnaan
@@ -315,7 +313,6 @@ All notable changes to this project are documented in this file.
 - Versi aplikasi disetel ke `1.5.0` pada `package.json`, `package-lock.json`,
   `src/App.jsx`, `README.md`, dan `updates/latest.json`.
 
->>>>>>> Multi-Branch-Store
 ## v1.4.5 — Modifier, Cash Drawer, dan audit aktivitas
 
 ### Fitur Baru dan Penyempurnaan

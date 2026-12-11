@@ -42,8 +42,6 @@ describe("petty cash", () => {
     expect(csv).toContain('"Pengeluaran","Beli gula",2000,13000');
     expect(csv).toContain('"2026-12-01","Shift 2","-"');
   });
-<<<<<<< HEAD
-=======
 
   it("spells out carry-in plus the cash added at shift start", () => {
     const csv = csvPettyCashReport([{
@@ -70,5 +68,4 @@ describe("petty cash", () => {
 
     expect(csv).toContain('"Modal awal shift"');
   });
->>>>>>> Multi-Branch-Store
 });

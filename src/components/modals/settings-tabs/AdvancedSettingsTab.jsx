@@ -4,10 +4,6 @@ import { ADVANCED_FEATURE_GROUPS, DEFAULT_ADVANCED_FEATURES, LOYALTY_TIER_BASIS,
 import { isAdmin } from "../../../utilities/permissions.js";
 
 const AttendanceAdminTab = lazy(() => import("../AttendanceAdminTab.jsx"));
-<<<<<<< HEAD
-const WebAttendanceUsersTab = lazy(() => import("../WebAttendanceUsersTab.jsx"));
-=======
->>>>>>> Multi-Branch-Store
 
 // ToggleSwitch — saklar gaya iOS minimal, tanpa dependensi. Dipakai untuk
 // saklar induk maupun tiap sub-fitur supaya tidak ada dua gaya kontrol.
@@ -125,10 +121,6 @@ export function AdvancedSettingsTab({ settingsH, authH }) {
         <section style={{ padding: "12px 14px", background: W, border: `1px solid ${BD}`, borderRadius: RADIUS.md, marginBottom: 14 }}>
           <div style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G, marginBottom: 10 }}>Pengaturan Presensi</div>
           <Suspense fallback={<p style={{ color: MT, fontSize: 12 }}>Memuat pengaturan presensi…</p>}>
-<<<<<<< HEAD
-            <WebAttendanceUsersTab isAdmin={admin} />
-=======
->>>>>>> Multi-Branch-Store
             <AttendanceAdminTab />
           </Suspense>
         </section>

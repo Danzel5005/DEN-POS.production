@@ -41,7 +41,6 @@ const ViewLaporan = lazy(() => import("./views/ViewLaporan.jsx"));
 const ViewKelola = lazy(() => import("./views/ViewKelola.jsx"));
 const ViewFiturLanjutan = lazy(() => import("./views/ViewFiturLanjutan.jsx"));
 import CustomerPicker from "./components/CustomerPicker.jsx";
-import LanSyncStatus from "./components/LanSyncStatus.jsx";
 
   import { useHistoryVoid } from "./hooks/useHistoryVoid.js";
 
@@ -514,7 +513,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
   const doCSV = historyH.doCSV;
 
   const showLicenseScreen = licenseH.licenseStatus !== null && (!licenseH.licenseStatus.valid || licenseTransitioning);
-  const showLoginScreen = licenseH.licenseStatus !== null && (!authH.activeShift || !authH.currentUser || loginTransitioning);
+  const showLoginScreen = licenseH.licenseStatus !== null && (!authH.activeShift || loginTransitioning);
 
   let content;
 
@@ -566,9 +565,6 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         navigate={navigate}
         logoRef={logoRef}
       />
-      <div style={{ display: "flex", justifyContent: "flex-end", padding: "5px 16px", background: W, borderBottom: `1px solid ${BD}` }}>
-        <LanSyncStatus />
-      </div>
 
       {/* ══ BODY ══════════════════════════════════════════════════════════════ */}
       <div style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>

@@ -1,10 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-<<<<<<< HEAD
-import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage } from "./resepHpp.js";
-=======
 import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows, modalInfo, effectiveModal } from "./resepHpp.js";
->>>>>>> Multi-Branch-Store
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";

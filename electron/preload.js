@@ -17,7 +17,6 @@ const kasirAPI = {
 settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   // New: Filtered & paginated transactions
   loadTrxFiltered: (filters) => ipcRenderer.invoke("trx-load-filtered", filters),
-  countTrxForDay: (date) => ipcRenderer.invoke("trx-count-for-day", { date }),
   getTrxDailyStats: (filters) => ipcRenderer.invoke("trx-get-daily-stats", filters),
   getTrxShiftIds: () => ipcRenderer.invoke("trx-get-shift-ids"),
   // Open Bills
@@ -95,11 +94,6 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   loadShifts:  ()      => ipcRenderer.invoke("shifts-load"),
   saveShifts:  (list)  => ipcRenderer.invoke("shifts-save", list),
   // License
-<<<<<<< HEAD
-  checkLicense:    ()    => ipcRenderer.invoke("license-check"),
-  activateLicense: (key) => ipcRenderer.invoke("license-activate", key),
-  getHardwareId:   ()    => ipcRenderer.invoke("license-hwid"),
-=======
   checkLicense:    ()      => ipcRenderer.invoke("license-check"),
   licenseState:    ()      => ipcRenderer.invoke("license-state"),
   activateLicense: (token) => ipcRenderer.invoke("license-activate", token),
@@ -110,7 +104,6 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     ipcRenderer.on("license-status", listener);
     return () => ipcRenderer.removeListener("license-status", listener);
   },
->>>>>>> Multi-Branch-Store
   // Device identity & cloud sync (PLAN-WEBSYNC)
   deviceIdentity:        ()     => ipcRenderer.invoke("device-identity"),
   deviceStatus:          ()     => ipcRenderer.invoke("device-status"),
@@ -142,50 +135,6 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   // Info
   getDataPath:  ()      => ipcRenderer.invoke("get-data-path"),
   processPayment: (data) => ipcRenderer.invoke("process-payment", data),
-  transactionSync: (trx) => ipcRenderer.invoke("transaction-sync", trx),
-  // Hosting LAN (Fase 1)
-  hostingStart: (opts) => ipcRenderer.invoke("hosting-start", opts),
-  hostingStop:  ()     => ipcRenderer.invoke("hosting-stop"),
-  hostingStatus: ()    => ipcRenderer.invoke("hosting-status"),
-  discoveryBrowseStart: (opts) => ipcRenderer.invoke("discovery-browse-start", opts),
-  discoveryBrowseStop:  ()     => ipcRenderer.invoke("discovery-browse-stop"),
-  onHostingEvent: (callback) => {
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("hosting:event", listener);
-    return () => ipcRenderer.removeListener("hosting:event", listener);
-  },
-  onDiscoveryHosts: (callback) => {
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("discovery:hosts", listener);
-    return () => ipcRenderer.removeListener("discovery:hosts", listener);
-  },
-  // Client join / aktivasi-via-host (Fase 2)
-  clientJoin:       (hostInfo) => ipcRenderer.invoke("client-join", hostInfo),
-  clientDisconnect: ()         => ipcRenderer.invoke("client-disconnect"),
-  clientStatus:     ()         => ipcRenderer.invoke("client-status"),
-  hostLicenseStatus: ()        => ipcRenderer.invoke("host-license-status"),
-  hostLicenseClear:  ()        => ipcRenderer.invoke("host-license-clear"),
-  onClientEvent: (callback) => {
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("client:event", listener);
-    return () => ipcRenderer.removeListener("client:event", listener);
-  },
-  // Pairing (Fase 3) — Host: daftar pending, assign akun non-admin, snapshot awal
-  pairingList:            ()      => ipcRenderer.invoke("pairing-list"),
-  pairingAssignableUsers: ()      => ipcRenderer.invoke("pairing-assignable-users"),
-  pairingApprove:         (d)     => ipcRenderer.invoke("pairing-approve", d),
-  pairingReject:          (d)     => ipcRenderer.invoke("pairing-reject", d),
-  // Reserve-stock (Fase 4) — Client minta Host memotong stok secara synchronous;
-  // Host offline → fallback lokal + outbox (§5.3).
-  reserveStock: (deltas, meta) => ipcRenderer.invoke("reserve-stock", { deltas, meta }),
-  outboxStatus: ()             => ipcRenderer.invoke("outbox-status"),
-  outboxFlush:  ()             => ipcRenderer.invoke("outbox-flush"),
-  // Devices registry (Fase 3)
-  loadDevices:  ()      => ipcRenderer.invoke("devices-list"),
-  upsertDevice: (d)     => ipcRenderer.invoke("device-upsert", d),
-  assignDevice: (d)     => ipcRenderer.invoke("device-assign", d),
-  revokeDevice: (d)     => ipcRenderer.invoke("device-revoke", d),
-  removeDevice: (d)     => ipcRenderer.invoke("device-remove", d),
   onBarcodeScanned: (callback) => {
     const listener = (_event, code) => callback(code);
     ipcRenderer.on("barcode-scanned", listener);

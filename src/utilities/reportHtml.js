@@ -54,15 +54,11 @@ function buildReportHTML(opts = {}) {
   .store-name { font-size:15px; }
   .kv { display:flex; justify-content:space-between; gap:8px; width:100%; min-width:0; font-size:12.5px; margin:2px 0; }
   .kv .k { min-width:0; overflow-wrap:anywhere; }
-<<<<<<< HEAD
-  .kv .v { min-width:0; max-width:65%; text-align:right; overflow-wrap:anywhere; }
-=======
   /* Nilai uang tidak boleh terbelah: label yang menyusut, angka tetap 1 baris. */
   .kv .v { flex:0 0 auto; white-space:nowrap; text-align:right; }
   /* Baris subtotal memakai ukuran font yang sama dengan baris lain; label boleh
      turun baris, nominal tetap satu baris. */
   .kv.subtotal .k { flex:0 1 auto; overflow-wrap:anywhere; }
->>>>>>> Multi-Branch-Store
   .period { text-align:center; font-size:11px; margin-top:4px; }
   .methods { margin-top:6px; border-top:1px dashed #999; padding-top:6px; }
   .methods-title { text-align:center; margin-bottom:4px; font-size:12.5px; }
@@ -82,11 +78,7 @@ function buildReportHTML(opts = {}) {
     <div class="section methods">
       <div class="methods-title">Metode Pembayaran</div>
       ${methodRows || '<div class="kv"><span class="k">-</span><span class="v">Rp 0</span></div>'}
-<<<<<<< HEAD
-      <div class="kv"><span class="k">Hasil Bersih (Subtotal)</span><span class="v">${escapeHtml(rupiah(summary.netSubtotal))}</span></div>
-=======
       <div class="kv subtotal"><span class="k">Hasil Bersih</span><span class="v">${escapeHtml(rupiah(summary.netSubtotal))}</span></div>
->>>>>>> Multi-Branch-Store
       <div class="kv"><span class="k">Total Biaya Service</span><span class="v">${escapeHtml(rupiah(summary.service))}</span></div>
       <div class="kv"><span class="k">Total Biaya Pajak</span><span class="v">${escapeHtml(rupiah(summary.pajak))}</span></div>
       <div class="kv grand"><span class="k">Total</span><span class="v">${escapeHtml(rupiah(summary.total))}</span></div>

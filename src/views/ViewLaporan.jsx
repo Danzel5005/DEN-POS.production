@@ -1,10 +1,6 @@
 import { memo, useEffect, useState } from "react";
-<<<<<<< HEAD
-import { csvByDay, TRX_HEADER, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok } from "../utilities/csvbuild.js";
-=======
 import { csvByDay, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
->>>>>>> Multi-Branch-Store
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js";
@@ -16,11 +12,7 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
-<<<<<<< HEAD
-import { hasRecipeEffects, recipeEffectsFromSnapshot } from "../utilities/resepHpp.js";
-=======
 import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
->>>>>>> Multi-Branch-Store
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_ }) {
@@ -68,35 +60,14 @@ function ViewLaporan({
   onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
   printerName = "", receiptPaperWidthMm = 80, printHTML,
   categoryTags = null,
-<<<<<<< HEAD
-=======
   receiptAdditionals = [],
->>>>>>> Multi-Branch-Store
 }) {
   const selShift = shifts.find(s=>s.id===selectedShiftId) || activeShift;
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
   const [shiftTrx, setShiftTrx] = useState([]);
   const [isReportLoading, setIsReportLoading] = useState(true);
-<<<<<<< HEAD
-<<<<<<< HEAD
-  const [allCashTrx, setAllCashTrx] = useState([]);
-  const [showAllShifts, setShowAllShifts] = useState(false);
-  const [shiftSearch, setShiftSearch] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    if (advancedFeatures?.enabled && advancedFeatures?.cashFlow) {
-      loadAllForReport().then((rows) => { if (!cancelled) setAllCashTrx((rows || []).filter((t) => !isVoided(t))); });
-    }
-    return () => { cancelled = true; };
-  }, [loadAllForReport, history, shifts, advancedFeatures?.enabled, advancedFeatures?.cashFlow]);
-=======
   const [pettyCashFrom, setPettyCashFrom] = useState("");
   const [pettyCashTo, setPettyCashTo] = useState("");
->>>>>>> tags-for-foods
-=======
-  const [pettyCashFrom, setPettyCashFrom] = useState("");
-  const [pettyCashTo, setPettyCashTo] = useState("");
->>>>>>> Multi-Branch-Store
 
   useEffect(() => {
     let cancelled = false;
@@ -180,26 +151,6 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       },0)
     : 0;
   const hasHppResep=showResepHpp&&hppResep>0;
-<<<<<<< HEAD
-    const bahanResepRows = !showResepHpp ? null : (() => {
-    const resep = advancedData?.resep || {};
-    const used = {};
-    Object.entries(resep).forEach(([menuId, lines]) => {
-      const nama = menu.find(m => String(m.id) === String(menuId))?.nama || `Menu ${menuId}`;
-      (lines || []).forEach(l => { (used[l.bahanId] ||= []).push(nama); });
-    });
-    shiftTrx.forEach((trx) => (trx.items || []).forEach((item) => {
-      const nama = String(item.nama || `Menu ${item.id}`);
-      recipeEffectsFromSnapshot(item.modifierSnapshot).forEach((effect) => {
-        (used[effect.bahanId] ||= []).push(nama);
-      });
-    }));
-    return (advancedData?.bahanBaku || [])
-      .filter(b => used[b.id])
-      .map(b => ({ ...b, dipakai: [...new Set(used[b.id])] }));
-  })();
- const showCashFlow = advOn("cashFlow");
-=======
   // Bahan baku untuk CSV Laporan Stok: label menu (bukan id) + qty keluar.
   const bahanResepRows = !showResepHpp ? null : bahanStockRows({
     resep: advancedData?.resep || {},
@@ -218,7 +169,6 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   // Field resi tambahan (sama dengan filter useCart/receipt.js) untuk ekspor
   // "Semua Transaksi Detail"; kosong = CSV identik dengan versi lama.
   const extraFields = receiptExtraFields(receiptAdditionals);
->>>>>>> Multi-Branch-Store
   const labelOf = (key) => {
     const k = String(key || "cash").trim();
     const m = (paymentMethods || []).find((x) => String(x.key || "").trim() === k);
@@ -319,46 +269,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     const found = expenseCategories.find((cat) => String(cat.key || "").trim() === normalizedKey);
     return found?.label || normalizedKey;
   };
-<<<<<<< HEAD
-<<<<<<< HEAD
-  const activeCashShifts = shifts.filter((s) => s.status === "open");
-  const cashTransactions = allCashTrx.filter((t) => activeCashShifts.some((s) => s.id === t.shiftId));
-  const cashFlow = showCashFlow ? buildCashFlow(cashTransactions, activeCashShifts, getExpenseCategoryLabel, labelOf) : null;
-  // Rincian grafik arus kas per shift. Kalau sebuah shift berjalan lebih dari
-  // sehari (mis. lupa ditutup berhari-hari), grafiknya memakai mode harian
-  // (sumbu X = tanggal) karena sumbu jam tak lagi bermakna.
-  const shiftChartSplits = useMemo(() => {
-    const jamParts = (s) => {
-      const m = String(s || "").match(/(\d{1,2})/);
-      if (!m) return null;
-      const h = Number(m[1]);
-      return Number.isFinite(h) && h >= 0 && h <= 23 ? h : null;
-    };
-    const daysOf = (list) => new Set(
-      list.map((b) => b?.date).filter(Boolean)
-    ).size;
-    return [...activeCashShifts]
-      .reverse() // paling baru di atas, paling lama di bawah
-      .map((s) => {
-        const trx = allCashTrx.filter((t) => t.shiftId === s.id);
-        const cf = buildCashFlow(trx, [s], getExpenseCategoryLabel, labelOf);
-        const multiDay = (cf.spanDays || 0) > 1;
-        const start = jamParts(s?.startJam);
-        let end = jamParts(s?.endJam);
-        if (end == null && s?.status === "open") end = new Date().getHours();
-        const hourRange = start != null && end != null && end >= start ? { start, end } : null;
-        return { shift: s, cashFlow: cf, hourRange, mode: multiDay ? "day" : "hour", days: daysOf(cf.daily || []) };
-      });
-  }, [activeCashShifts, allCashTrx, getExpenseCategoryLabel, labelOf]);
-  // Tampilkan rincian per-shift hanya kalau memang perlu: "Semua Shift" yang
-  // mencakup >1 hari, atau satu shift tunggal yang berjalan >1 hari.
-  const showShiftSplits = shiftChartSplits.length > 0;
-=======
   const cashFlow = showCashFlow ? buildCashFlow(shiftTrx, selectedShiftList, getExpenseCategoryLabel, labelOf) : null;
->>>>>>> tags-for-foods
-=======
-  const cashFlow = showCashFlow ? buildCashFlow(shiftTrx, selectedShiftList, getExpenseCategoryLabel, labelOf) : null;
->>>>>>> Multi-Branch-Store
 //Pelunasan manual (buku hutang): tandai piutang pelanggan jadi lunas.
   const handleSettleDebt = async (debt) => {
     const name = String(debt?.name || "").trim();
@@ -677,13 +588,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                           <td style={{padding:"4px 6px"}}>{row.kategori}</td>
                           <td style={{padding:"4px 6px"}}>{row.nama}</td>
                           <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
-<<<<<<< HEAD
-                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.hargaSatuan)}</td>
-=======
                           {/* Harga satuan diturunkan dari pendapatan ternet supaya
                               kolom Harga × Qty = Total (diskon sudah dialokasikan). */}
                           <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.qty > 0 ? Math.round(row.total / row.qty) : row.hargaSatuan)}</td>
->>>>>>> Multi-Branch-Store
                           <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
                         </tr>
                       ))}
@@ -750,111 +657,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </div>
       )}
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-      {showCashFlow && cashFlow && (
-        <div style={{marginBottom:20}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-            <strong style={{fontSize:11,color:G}}>Arus Kas — Shift Aktif</strong>
-            <button type="button" onClick={() => { setShiftSearch(""); setShowAllShifts(true); }} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
-              Tampilkan Semua Grafik Shift
-            </button>
-          </div>
-          {showAllShifts && (
-            <div onClick={() => setShowAllShifts(false)} style={{position:"fixed",inset:0,background:"rgba(17,24,39,0.4)",zIndex:100,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
-              <section role="dialog" aria-modal="true" aria-label="Semua shift" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") setShowAllShifts(false); }} style={{background:W,borderRadius:12,padding:20,width:800,maxWidth:"95vw",maxHeight:"85vh",overflowY:"auto"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}><strong>Arus Kas — Semua Shift</strong><button type="button" onClick={() => setShowAllShifts(false)} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Tutup</button></div>
-                <input autoFocus aria-label="Cari akun atau tanggal shift" placeholder="Cari nama akun atau tanggal shift…" value={shiftSearch} onChange={(e) => setShiftSearch(e.target.value)} style={{width:"100%",boxSizing:"border-box",padding:10,marginBottom:16}} />
-                {[...shifts].reverse().filter((s) => `${s.shiftNum} ${s.username || ""} ${s.operator || ""} ${s.hari || ""} ${s.tgl || ""} ${s.bln || ""} ${s.thn || ""} ${s.dateKey || ""}`.toLowerCase().includes(shiftSearch.trim().toLowerCase())).map((s) => {
-                  const cf = buildCashFlow(allCashTrx.filter((t) => t.shiftId === s.id), [s], getExpenseCategoryLabel, labelOf);
-                  const dateLabel = [s.hari, s.tgl, s.bln, s.thn].filter(Boolean).join(" ");
-                  const operator = s.username || s.operator || "Akun tidak diketahui";
-                  return <div key={s.id} style={{border:`1px solid ${BD}`,borderRadius:8,padding:12,marginBottom:12}}><strong>Shift {s.shiftNum} · {operator} · {dateLabel} · {s.status === "open" ? "Aktif" : "Ditutup"}</strong><CashFlowChart mode={cf.spanDays > 1 ? "day" : "hour"} data={cf.spanDays > 1 ? cf.daily : null} hourly={cf.hourly} /></div>;
-                })}
-              </section>
-            </div>
-          )}
-          {!cashFlow.hasData ? (
-            <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px",color:MT,fontSize:12}}>Belum ada data arus kas pada periode ini.</div>
-          ) : (
-            <div style={{display:"grid",gap:12}}>
-              {showShiftSplits ? (
-                shiftChartSplits.map(({ shift, cashFlow: cf, hourRange, mode, days }) => (
-                  <div key={shift.id} style={{display:"grid",gap:8}}>
-                    <div style={{display:"flex",alignItems:"baseline",gap:8,flexWrap:"wrap"}}>
-                      <span style={{fontSize:11,fontWeight:700,color:TX}}>
-                        Shift {shift.shiftNum} · {shift.hari} {shift.tgl} {shift.bln} {shift.thn}
-                      </span>
-                      <span style={{fontSize:10,color:MT}}>
-                        {shift.startJam}{shift.endJam?`–${shift.endJam}`:""} · {shift.operator}{shift.status==="open"?" 🟢 Aktif":""}
-                      </span>
-                    </div>
-                    {mode === "day" && (
-                      <div style={{fontSize:10,color:"#b87a00",background:"#fff7e6",border:"1px solid #f0d9a8",borderRadius:7,padding:"6px 10px"}}>
-                        Shift ini berjalan lebih dari sehari{days ? ` (${days} hari)` : ""} — mungkin lupa ditutup. Grafik ditampilkan per hari.
-                      </div>
-                    )}
-                    <CashFlowChart
-                      mode={mode}
-                      data={mode === "day" ? cf.daily : null}
-                      hourly={cf.hourly}
-                      hourRange={hourRange}
-                    />
-                  </div>
-                ))
-              ) : (
-                <CashFlowChart hourly={cashFlow.hourly} hourRange={shiftHourRange} />
-              )}
-              {cashFlow.incomeBySource && cashFlow.incomeBySource.length > 0 && (
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Pemasukan per Sumber</div>
-                  <div style={{display:"grid",gap:6}}>
-                    {cashFlow.incomeBySource.map((item, idx) => (
-                      <div key={idx} style={{display:"flex",justifyContent:"space-between",fontSize:12,color:TX}}>
-                        <span>{item.label}</span>
-                        <span style={{color:MT}}>{fmt(item.total)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {cashFlow.expenseBySource && cashFlow.expenseBySource.length > 0 && (
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Pengeluaran per Kategori</div>
-                  <div style={{display:"grid",gap:6}}>
-                    {cashFlow.expenseBySource.map((item, idx) => (
-                      <div key={idx} style={{display:"flex",justifyContent:"space-between",fontSize:12,color:TX}}>
-                        <span>{item.label}</span>
-                        <span style={{color:MT}}>{fmt(item.total)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {cashFlow.outstanding > 0 && (
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Piutang</div>
-                  <div style={{display:"grid",gap:6}}>
-                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:TX}}>
-                      <span>Total belum dibayar</span>
-                      <span style={{color:"#dc2626"}}>{fmt(cashFlow.outstanding)}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-               
-            </div>
-          )}
-        </div>
-      )}      {showCashFlow && (
-=======
       {showCashFlow && <CashFlowShifts shifts={shifts} activeShift={activeShift} loadAllForReport={loadAllForReport} labelExpense={getExpenseCategoryLabel} labelIncome={labelOf} refreshKey={shiftTrx} />}
       {showCashFlow && (
->>>>>>> tags-for-foods
-=======
-      {showCashFlow && <CashFlowShifts shifts={shifts} activeShift={activeShift} loadAllForReport={loadAllForReport} labelExpense={getExpenseCategoryLabel} labelIncome={labelOf} refreshKey={shiftTrx} />}
-      {showCashFlow && (
->>>>>>> Multi-Branch-Store
         <div style={{marginBottom:20}}>
           <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Buku Hutang</div>
           {!cashFlow || cashFlow.debts.length === 0 ? (
@@ -955,61 +759,31 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       {/* CSV cards */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
         {[
-<<<<<<< HEAD
-<<<<<<< HEAD
-
-=======
-=======
->>>>>>> Multi-Branch-Store
           {title:"Petty Cash Report",
             desc:"Rincian modal awal, waktu dan keterangan pengeluaran, serta sisa Petty Cash per shift. Gunakan rentang tanggal di atas.",
             btn:"Unduh Petty Cash Report CSV",
             canExport:pettyCashReportShifts.length > 0 && !invalidPettyCashRange,
             fn:()=>doCSV(`Petty_Cash_Report_${selectedShiftId==="all"?"Semua_Shift":`Shift${selShift?.shiftNum||""}`}_${pettyCashFrom||"Awal"}_${pettyCashTo||"Akhir"}`,
               csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }))},
-<<<<<<< HEAD
->>>>>>> tags-for-foods
-=======
->>>>>>> Multi-Branch-Store
           {title:"Sales Rate",
             desc:"Top 10 terlaku, top 10 paling sedikit, dan menu belum terjual — dipisah per tag (Makanan, Minuman, dll).",
             btn:"Unduh CSV Sales Rate",
               fn:()=>doCSV(`Sales_Rate_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-<<<<<<< HEAD
-<<<<<<< HEAD
-                csvSalesRate(shiftTrx,menu,at()))},
-          {title:"Sales Report",
-            desc:"Total qty, pendapatan, modal, laba, dan margin % untuk setiap item.",
-=======
-              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem))},
-          {title:"Sales Report",
-            desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
->>>>>>> tags-for-foods
-=======
               csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags))},
           {title:"Sales Report",
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
->>>>>>> Multi-Branch-Store
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
             desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
             btn:"Unduh CSV Stok",
             fn:()=>doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-<<<<<<< HEAD
-              csvStok(menu, menuH?.cats || [], at(), bahanResepRows))},
-=======
               csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu))},
->>>>>>> Multi-Branch-Store
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
               fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-<<<<<<< HEAD
-              csvByDay(shiftTrx,TRX_HEADER,(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem), at()))},
-=======
                 csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields))},
->>>>>>> Multi-Branch-Store
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",

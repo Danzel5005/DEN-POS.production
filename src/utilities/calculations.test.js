@@ -161,8 +161,6 @@ describe("calculations.js - calcPrice", () => {
     expect(calcPrice(0, { ...options, manualDiscount: { type: "fixed", value: 20000 } }).total).toBe(0);
     expect(calcPrice(0, { ...options, manualDiscount: { type: "fixed", value: "" } }).total).toBe(9000);
   });
-<<<<<<< HEAD
-=======
 });
 
 describe("isFreeTrx", () => {
@@ -208,5 +206,4 @@ describe("itemNetRevenue & trxNetRevenues", () => {
     expect(trxNetRevenues({ subtotal: 40000, discount: 0, items: [{ harga: 20000, qty: 2 }] })).toEqual([40000]);
     expect(trxNetRevenues({ subtotal: 0, items: [{ harga: 5000, qty: 1 }] })).toEqual([5000]);
   });
->>>>>>> Multi-Branch-Store
 });

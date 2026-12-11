@@ -103,8 +103,6 @@ describe("reportSections: aggregation by tag", () => {
     expect(sections[0].total).toBe(2370000);
   });
 
-<<<<<<< HEAD
-=======
   it("nets item revenue against the transaction discount so the section total matches Hasil Bersih", () => {
     const sections = buildTagSections([
       trx([
@@ -129,7 +127,6 @@ describe("reportSections: aggregation by tag", () => {
     expect(sections[0].total).toBe(0);
   });
 
->>>>>>> Multi-Branch-Store
   it("handles an empty report", () => {
     expect(buildTagSections([], cats, tagConfig)).toEqual([]);
     expect(buildTagSections(undefined, cats, tagConfig)).toEqual([]);

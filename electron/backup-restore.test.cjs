@@ -65,10 +65,7 @@ function makeHarness({ saveDialog, openDialog, loadMenu } = {}) {
     initDB: () => { inited += 1; },
     migrateJSONToSQLite: () => { migrated += 1; },
     loadActivityLog: () => activityLog,
-<<<<<<< HEAD
-=======
     loadMenu,
->>>>>>> Multi-Branch-Store
     restoreActivityLog: (entries) => { activityLog.splice(0, activityLog.length, ...entries); return entries.length; },
   });
 

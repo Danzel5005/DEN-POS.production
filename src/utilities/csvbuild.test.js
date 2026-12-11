@@ -508,13 +508,6 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
   });
 
   describe("csvStok", () => {
-<<<<<<< HEAD
-it("appends bahan baku section only when bahanRows given", () => {
-  const rows = [{ nama: "Gula", satuan: "kg", stok: 2, minStok: 5, hargaSatuan: 15000, dipakai: ["Kopi Black"] }];
-  expect(csvStok(mockMenuList, [], timeDownload, rows)).toContain("STOK BAHAN BAKU (RESEP HPP)");
-  expect(csvStok(mockMenuList, [], timeDownload)).not.toContain("BAHAN BAKU");
-});
-=======
     it("appends bahan baku section only when bahanRows given", () => {
       const rows = [{ nama: "Gula", satuan: "kg", stok: 2, minStok: 5, hargaSatuan: 15000, dipakai: ["Kopi Black"] }];
       expect(csvStok(mockMenuList, [], timeDownload, rows)).toContain("STOK BAHAN BAKU (RESEP HPP)");
@@ -622,7 +615,6 @@ it("appends bahan baku section only when bahanRows given", () => {
       const plainKopi = plain.split("\n").find((line) => line.startsWith('"Kopi Black"')).split(",");
       expect(plainKopi[headers.indexOf("Modal")]).toBe("8000");
     });
->>>>>>> Multi-Branch-Store
 
     it("should generate stock report CSV with categories and status", () => {
       const mockCategories = [

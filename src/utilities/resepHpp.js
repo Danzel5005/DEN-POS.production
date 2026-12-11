@@ -125,8 +125,6 @@ export function hppForItem(item = {}, resep = {}, bahanList = []) {
   return { hpp: Math.round(hpp), missing };
 }
 
-<<<<<<< HEAD
-=======
 // modalInfo — sumber modal efektif per SATUAN DASAR untuk transaksi baru,
 // laporan, dan UI. Resep dianggap VALID bila punya ≥1 baris { bahanId, qty > 0 }
 // dan semua bahannya masih ada. Fitur mati / resep tidak valid → modal manual.
@@ -148,7 +146,6 @@ export function effectiveModal(menuItem, options) {
   return modalInfo(menuItem, options).modal;
 }
 
->>>>>>> Multi-Branch-Store
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep. Untuk tiap item yang punya resep,
 // setiap baris resep (bahanId, qty) dikalikan dengan qty yang terjual (dalam

@@ -60,11 +60,7 @@ describe("reportHtml", () => {
     expect(html).toContain("22 November 2026");
     expect(html).toContain("admin");
     expect(html).toContain("Tunai");
-<<<<<<< HEAD
-    expect(html).toContain("Hasil Bersih (Subtotal)");
-=======
     expect(html).toContain("Hasil Bersih");
->>>>>>> Multi-Branch-Store
     expect(html).toContain("Rp 82.000");
     expect(html).not.toContain("Total Diskon");
     expect(html).toContain("Total Biaya Service");
@@ -95,12 +91,6 @@ describe("reportHtml", () => {
     const html80 = buildReportHTML({ summary, paperWidthMm: 80 });
     expect(html58).toContain("size:58mm 210mm");
     expect(html58).toContain("width:58mm");
-<<<<<<< HEAD
-    expect(html58).toContain("max-width:65%");
-    expect(html58).toContain("overflow-wrap:anywhere");
-    expect(html80).toContain("size:80mm 210mm");
-    expect(html80).toContain("width:80mm");
-=======
     expect(html58).toContain("white-space:nowrap");
     expect(html58).not.toContain("max-width:65%");
     expect(html80).toContain("size:80mm 210mm");
@@ -130,6 +120,5 @@ describe("reportHtml", () => {
     // .v tidak boleh punya overflow-wrap/max-width yang memecah angka di tengah.
     expect(html).toMatch(/\.kv \.v \{[^}]*white-space:nowrap/);
     expect(html).not.toMatch(/\.kv \.v \{[^}]*max-width/);
->>>>>>> Multi-Branch-Store
   });
 });

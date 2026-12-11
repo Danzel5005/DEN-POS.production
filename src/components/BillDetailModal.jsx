@@ -43,12 +43,9 @@ export default function BillDetailModal({
   // Must mirror ViewOpenBill: pass bill.items + pricingConfig, otherwise the
   // modal would show different discount/tax/service/total than the bill card.
   const { pajak: p, service: s, discount: disc, total: tot } = calcPrice(sub, { ...pricingConfig, items: billItems, manualDiscount: { type: bill.manualDiscountType || pricingConfig.manualCartDiscount?.type, value: bill.manualDiscountValue } });
-<<<<<<< HEAD
-=======
   // Bill belum punya field isFree; statusnya diturunkan dari angka yang sama
   // dengan yang dipakai proses pembayaran.
   const isFree = isFreeTrx({ subtotal: sub, discount: disc, total: tot });
->>>>>>> Multi-Branch-Store
   const itemCount = bill.items?.reduce((sum, i) => sum + (i.qty || 0), 0) || 0;
   const created = new Date(bill.createdAt);
   const timeStr = created.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
@@ -91,36 +88,6 @@ export default function BillDetailModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-<<<<<<< HEAD
-        <div style={{
-          padding: `0 ${SPACING.lg} ${SPACING.md}`,
-          borderBottom: `1px solid ${BD}`,
-          ...row,
-          justifyContent: "space-between",
-          alignItems: "flex-start"
-        }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ ...row, alignItems: "center", gap: SPACING.sm, marginBottom: SPACING.xs }}>
-              <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" size="sm" />
-              {(bill.tableNumber || bill.tableNum) && (
-                <span style={{
-                  fontSize: TYPOGRAPHY.body.fontSize,
-                  fontWeight: 700,
-                  color: G,
-                  background: "#f0fdf4",
-                  padding: `${SPACING.xs} ${SPACING.sm}`,
-                  borderRadius: RADIUS.md,
-                  border: "1px solid #a8d5b8"
-                }}>
-                  Meja {bill.tableNumber || bill.tableNum}
-                </span>
-              )}
-            </div>
-            <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
-              {dateStr} • {timeStr}
-              {Number(bill.pax) > 0 && <> • 👥 {bill.pax} Pax</>}
-              {customerEnabled && customerNama && <> • 👤 {customerNama}</>}
-=======
         <div style={{ padding: "20px", flex: "0 0 auto" }}>
           <div style={{ ...row, alignItems: "flex-start", gap: 8 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -137,7 +104,6 @@ export default function BillDetailModal({
                 {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3" />}
                 {tableLabel && <Tag label={`Meja ${tableLabel}`} bg="#e8f5ee" tc={G} />}
               </div>
->>>>>>> Multi-Branch-Store
             </div>
             <button
               onClick={onClose}
@@ -163,29 +129,6 @@ export default function BillDetailModal({
             </div>
           )}
 
-<<<<<<< HEAD
-          <div style={{ display: "grid", gap: SPACING.sm }}>
-            {billItems.map((item, idx) => (
-              <div
-                key={item.id || idx}
-                style={{
-                  background: LT,
-                  borderRadius: RADIUS.md,
-                  padding: SPACING.sm,
-                  ...row,
-                  justifyContent: "space-between",
-                  alignItems: "center"
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{
-                    fontSize: TYPOGRAPHY.small.fontSize,
-                    fontWeight: 600,
-                    color: G,
-                    marginBottom: 2
-                  }}>
-                    {item.nama}
-=======
           {/* Ringkasan order */}
           <div style={{ background: LT, borderRadius: RADIUS.md, padding: "9px 11px", marginBottom: 11 }}>
             {billItems.map((item, idx) => (
@@ -197,7 +140,6 @@ export default function BillDetailModal({
                 {item.catatan && (
                   <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, fontStyle: "italic" }}>
                     {item.catatan}
->>>>>>> Multi-Branch-Store
                   </div>
                 )}
               </div>
