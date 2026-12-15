@@ -2,9 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang, Restock UI dipermudah
+
 ## Belum dirilis — Restock massal aman saat transaksi berjalan
 
-### Fitur Baru
+### Fitur Restock Baru
 
 - **Sheet `Restock` di impor Excel.** Kolom `Bahan | qty | HargaSatuan | Catatan`.
   `qty` di sheet ini berarti **tambahan** (delta), bukan stok akhir. Bahan harus
@@ -29,9 +31,7 @@ All notable changes to this project are documented in this file.
   Timpa, sehingga tidak mengosongkan stok bahan existing.
 
 
-## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang
-
-### Fitur Baru dan Penyempurnaan
+### Fitur Cabang
 
 - **`stores` kini diperlakukan sebagai cabang.** Satu desktop tetap terikat satu
   cabang (`devices.store_id`), sementara `store_users` menjadi daftar akses web
