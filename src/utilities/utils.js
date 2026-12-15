@@ -1,6 +1,21 @@
 import { safeIpc } from "./ipc-guard.js";
+import { applyBahanDelta as applyBahanDeltaPure } from "./bahanBaku.js";
+import { bahanDeltasFromItems } from "./resepHpp.js";
 
 const LS = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") : localStorage.setItem(k,JSON.stringify(v));
+
+// mergeBahanKeepingStok — jalur fallback browser meniru aturan main process:
+// stok baris yang sudah ada tidak ditimpa oleh simpan daftar biasa, dan baris
+// yang tidak ada lagi di daftar ikut dihapus.
+const mergeBahanKeepingStok = (prev, next) => {
+  const before = Array.isArray(prev) ? prev : [];
+  const byId = new Map(before.map((b) => [String(b.id), b]));
+  return (Array.isArray(next) ? next : []).map((item) => {
+    if (!item || item.id === undefined || item.id === null) return null;
+    const old = byId.get(String(item.id));
+    return old ? { ...item, stok: old.stok } : item;
+  }).filter(Boolean);
+};
 
 // healVoidedTrx — repairs transactions whose payload was clobbered by the old
 // trx-void handler (which overwrote the whole JSON with only void metadata).
@@ -80,6 +95,8 @@ const pushTrash = (trx, stockRestored) => {
 
 
 const api = {
+  // Jangan dipakai di jalur startup: handler trx-load membaca SELURUH tabel
+  // sekaligus. Startup memakai loadTrxFiltered halaman 0 (useHistory.loadInitial).
   async loadTrx()         { return window.kasirAPI ? (await window.kasirAPI.loadTrx() || []).map(healVoidedTrx) : (LS("ykk_trx")||[]).map(healVoidedTrx); },
   async saveTrx(t)        { if(window.kasirAPI) return window.kasirAPI.saveTrx(t); const a=LS("ykk_trx")||[]; a.push(t); LS("ykk_trx",a); LS(TRASH_KEY, (LS(TRASH_KEY)||[]).filter((row) => String(row.id) !== String(t.id))); },
   // Langkah 2b: opts.restoreStock meminta main menambah stok saat transaksi
@@ -195,7 +212,13 @@ async deleteTrx(id, opts) {
   
   // New: Filtered & paginated transactions (localStorage fallback)
   async loadTrxFiltered({ fFrom, fTo, shiftId, page = 0, pageSize = 100, sort = "desc" }) {
-    if (window.kasirAPI) return window.kasirAPI.loadTrxFiltered({ fFrom, fTo, shiftId, page, pageSize, sort });
+    if (window.kasirAPI) {
+      const res = await window.kasirAPI.loadTrxFiltered({ fFrom, fTo, shiftId, page, pageSize, sort });
+      // Healing baris void dipusatkan di wrapper ini supaya SEMUA caller
+      // (halaman riwayat, export, laporan) menerima data yang sudah dirapikan —
+      // jalur IPC tidak lewat healVoidedTrx seperti halnya fallback localStorage.
+      return res ? { ...res, transactions: (res.transactions || []).map(healVoidedTrx) } : res;
+    }
     // Fallback to localStorage filtering
     const all = (LS("ykk_trx") || []).map(healVoidedTrx);
     let filtered = all.filter(t => {
@@ -374,7 +397,39 @@ async deleteTrx(id, opts) {
   async loadResep(){ if(window.kasirAPI?.loadResep) return await window.kasirAPI.loadResep(); return (LS("ykk_resep") || {}); },
   async saveResep(v){ if(window.kasirAPI?.saveResep) return window.kasirAPI.saveResep(v); LS("ykk_resep", v); return { ok: true }; },
   async loadBahanBaku(){ if(window.kasirAPI?.loadBahanBaku) return await window.kasirAPI.loadBahanBaku(); return (LS("ykk_bahan_baku") || []); },
-  async saveBahanBaku(list){ if(window.kasirAPI?.saveBahanBaku) return window.kasirAPI.saveBahanBaku(list); LS("ykk_bahan_baku", list); return { ok: true }; },
+  async saveBahanBaku(list){ if(window.kasirAPI?.saveBahanBaku) return window.kasirAPI.saveBahanBaku(list); LS("ykk_bahan_baku", mergeBahanKeepingStok(LS("ykk_bahan_baku") || [], list)); return { ok: true }; },
+  // Impor Excel memang menimpa stok bahan existing (lihat EXCEL_TEMPLATE.md
+  // bagian 9). Fallback browser melakukan hal yang sama.
+  async saveBahanBakuOverwrite(list){ if(window.kasirAPI?.saveBahanBakuOverwrite) return window.kasirAPI.saveBahanBakuOverwrite(list); LS("ykk_bahan_baku", Array.isArray(list) ? list : []); return { ok: true }; },
+  // Stok bahan baku lewat satu pintu di main process. Fallback browser
+  // memotong di localStorage dengan aturan yang sama (clamp >= 0).
+  async applyBahanDelta(deltas){
+    if(window.kasirAPI?.applyBahanDelta) return window.kasirAPI.applyBahanDelta(deltas);
+    const before = LS("ykk_bahan_baku") || [];
+    const { list } = applyBahanDeltaPure(before, deltas, new Date().toISOString());
+    LS("ykk_bahan_baku", list);
+    return { ok: true, ingredients: list, applied: deltas };
+  },
+  async applyBahanUsage(items, sign = -1){
+    if(window.kasirAPI?.applyBahanUsage) return window.kasirAPI.applyBahanUsage({ items, sign });
+    const resep = LS("ykk_resep") || {};
+    const deltas = bahanDeltasFromItems(items, resep, sign);
+    const before = LS("ykk_bahan_baku") || [];
+    const { list } = applyBahanDeltaPure(before, deltas, new Date().toISOString());
+    LS("ykk_bahan_baku", list);
+    return { ok: true, ingredients: list, applied: deltas };
+  },
+  async setBahanStock({ id, stok } = {}){
+    if(window.kasirAPI?.setBahanStock) return window.kasirAPI.setBahanStock({ id, stok });
+    const list = LS("ykk_bahan_baku") || [];
+    const target = list.find((b) => String(b.id) === String(id));
+    if(!target) return { ok: false, error: "bahan tak ada" };
+    const value = stok === null || stok === "" ? 0 : Number(stok);
+    if(!Number.isFinite(value) || value < 0) return { ok: false, error: "stok tidak valid" };
+    target.stok = value;
+    LS("ykk_bahan_baku", list);
+    return { ok: true, ingredients: list };
+  },
   async loadSupplier(){ if(window.kasirAPI?.loadSupplier) return await window.kasirAPI.loadSupplier(); return (LS("ykk_supplier") || []); },
   async saveSupplier(list){ if(window.kasirAPI?.saveSupplier) return window.kasirAPI.saveSupplier(list); LS("ykk_supplier", list); return { ok: true }; },
   async loadLoyaltyTiers(){ if(window.kasirAPI?.loadLoyaltyTiers) return await window.kasirAPI.loadLoyaltyTiers(); return (LS("ykk_loyalty_tiers") || []); },

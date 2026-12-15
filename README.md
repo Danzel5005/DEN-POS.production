@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.0` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.3` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -569,7 +569,7 @@ File installer yang dihasilkan mengikuti versi `package.json`, sehingga nama fil
 	- **Pelanggan pada nota**: pilih pelanggan, selesaikan penjualan, lalu pastikan baris `PELANGGAN` muncul di nota thermal dan preview (format `Nama (telepon)` bila nomor tersedia). Setelah pembayaran selesai, pastikan pilihan pelanggan tereset untuk transaksi berikutnya.
 	- **Peringatan stok**: atur "Batas Stok Menipis" di Settings → Pricing, pastikan panel peringatan stok muncul di Kelola Menu dan ekspor daftar restock (CSV) berisi item yang perlu ditambah.
 	- **Ekspor CSV bebas void**: ekspor dari Riwayat dan Laporan, lalu pastikan transaksi yang sudah di-void tidak ikut menyumbang angka pada file CSV.
-	- **Backup & Restore**: buat backup dari Settings → Backup, pulihkan dari file, dan pastikan aplikasi meminta restart, data kembali utuh, serta snapshot pengaman `pre-restore_<stamp>.json` terbentuk.
+	- **Backup & Restore**: buat backup dari Settings → Backup (file `.denposbak`), pulihkan dari file, dan pastikan aplikasi meminta restart, data kembali utuh, serta snapshot pengaman `pre-restore_<stamp>.db` terbentuk di folder `json-backups`. Pastikan juga backup harian `backups/kasir_<tanggal>.db` terbentuk sekali per hari.
 	- **Fitur lanjutan**: nyalakan master switch di Settings → Fitur Lanjutan, pastikan halaman Fitur Lanjutan dapat dibuka oleh admin melalui hotkey `F`, dan tampil ringkasan status tiap grup.
 	- **Loyalty tier**: atur tier, pilih pelanggan, lalu pastikan badge tier muncul dan diskon tier otomatis diterapkan pada keranjang. Uji kedua basis tier (`Transaksi` dan `Lifetime`).
 	- **Bahan baku, supplier, dan resep**: tambah bahan baku dan supplier, isi resep sebuah menu, lalu pastikan HPP menu mengikuti resep dan pemakaian bahan baku terpotong setelah transaksi dibayar.

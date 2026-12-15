@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { G, W, BD, MT, LT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
 import { api } from "../utilities/utils.js";
-import { validateBackup } from "../utilities/backup.js";
 
 // BackupPanel — full backup & restore for the desktop app.
 //
@@ -142,8 +141,7 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
       if (res?.needsRestart) { notify(res.error, "err"); return; }
       if (res?.canceled) return;
       if (!res?.ok) return notify(res?.error || "File backup tidak valid", "err");
-      const check = validateBackup({ format: "kasir-warung-backup", data: Object.fromEntries(Object.keys(res.counts || {}).map((k) => [k, new Array(Number(res.counts[k]) || 0).fill(0)])) });
-      setPending({ ...res, summary: check.ok ? describeCounts(res.counts) : [] });
+      setPending({ ...res, summary: describeCounts(res.counts) });
     } catch (err) {
       notify(err?.message || "Gagal membaca file backup", "err");
     } finally { setBusy(null); }
@@ -204,8 +202,8 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
     <div>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700, color: G, marginBottom: 4 }}>Backup &amp; Restore</div>
       <div style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT, marginBottom: 12, lineHeight: 1.55 }}>
-        Cadangkan seluruh data warung (menu, transaksi, pengguna, pengaturan, pelanggan, dan lainnya) ke satu file,
-        lalu pulihkan kembali kapan saja. Backup otomatis juga disimpan di folder data setiap kali Anda menekan tombol backup.
+        Cadangkan seluruh data warung (menu, transaksi, pengguna, pengaturan, pelanggan, dan lainnya) ke satu file .denposbak,
+        lalu pulihkan kembali kapan saja. Salinan backup internal juga disimpan di folder data setiap kali Anda menekan tombol backup, dan aplikasi membuat backup otomatis harian selama menyala.
       </div>
 
       {bridgeWarn && (
@@ -244,7 +242,7 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
 
       <div style={{ borderTop: `1px solid ${BD}`, paddingTop: 12 }}>
         <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700, color: G, marginBottom: 8 }}>
-          Backup Otomatis di Folder Data ({internal.length})
+          Backup Internal di Folder Data ({internal.length})
         </div>
         {internal.length === 0 ? (
           <div style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT, fontStyle: "italic" }}>Belum ada backup otomatis. Tekan "Backup Sekarang" untuk membuatnya.</div>
@@ -270,7 +268,7 @@ export default function BackupRestorePanel({ toast_, onRestored }) {
           confirmLabel="Ya, Pulihkan"
           onCancel={() => setPending(null)}
           onConfirm={() => (pending.internalEntry ? (setPending(null), restoreInternal(pending.internalEntry)) : confirmRestore())}
-          body={`Seluruh data saat ini akan DIGANTI dengan isi backup berikut:\n\n${describeCounts(pending.counts).join(", ") || "data kosong"}\n\nDibuat: ${fmtDateTime(pending.exportedAt)}\n\nSalinan data saat ini otomatis disimpan lebih dulu, jadi pemulihan ini masih bisa dibatalkan dengan memulihkan backup "pre-restore".`}
+          body={`Seluruh data saat ini akan DIGANTI dengan isi backup berikut:\n\n${describeCounts(pending.counts).join(", ") || "data kosong"}\n\nDibuat: ${fmtDateTime(pending.exportedAt)}\n\nSalinan data saat ini otomatis disimpan lebih dulu (file pre-restore di folder data), jadi pemulihan ini masih bisa dibatalkan dengan memulihkan file pre-restore tersebut.`}
         />
       )}
     </div>

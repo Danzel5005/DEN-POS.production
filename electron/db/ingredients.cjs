@@ -1,0 +1,253 @@
+// Domain module — dipindah apa adanya dari electron/db.cjs (Fase 8).
+// Dependensi bersama masuk lewat `ctx` yang dirakit ./index.cjs.
+const fs = require("fs");
+
+function create(ctx) {
+  // bahan-logic.js adalah ESM (dipakai juga renderer), jadi tidak bisa
+  // di-require dari main process. Dimuat sekali lewat dynamic import lalu
+  // dipakai bersama oleh semua handler bahan baku.
+  let bahanLogicPromise = null;
+  function bahanLogic() {
+    if (!bahanLogicPromise) bahanLogicPromise = import("../bahan-logic.js");
+    return bahanLogicPromise;
+  }
+
+  // Resep dibaca dari store JSON yang sudah ada (electron/main.cjs FILES).
+  function resepStore() {
+    try { return ctx.rJSON(ctx.files.resep) || {}; } catch { return {}; }
+  }
+
+  // Gate fitur bahan baku — SAMA dengan gate yang dipakai device-sync-service
+  // (main.cjs stockSnapshotProvider). Fitur mati = tidak ada perubahan stok
+  // bahan sama sekali, sekalipun resep lama masih tersimpan.
+  function ingredientsEnabled() {
+    try {
+      const settings = ctx.rJSON(ctx.files.settings) || {};
+      return settings.advancedFeatures?.enabled === true && settings.advancedFeatures?.bahanBaku === true;
+    } catch { return false; }
+  }
+
+  // Delta bahan untuk satu transaksi penjualan, atau {} bila fitur mati.
+  function saleIngredientDeltas(logic, items) {
+    if (!ingredientsEnabled()) return {};
+    return logic.bahanDeltasFromItems(items, resepStore(), -1);
+  }
+
+  // ── Bahan baku: pindah dari bahan-baku.json ke tabel `ingredients`.
+  // Pola sama dengan `products`: `stok` jadi kolom supaya bisa di-update
+  // tanpa parsing JSON, sisa field tersimpan di `data`. File JSON TIDAK
+  // dihapus (rollback & restore backup v1 masih membutuhkannya).
+  function rowToBahan(row) {
+    if (!row) return null;
+    let extra = {};
+    try { extra = row.data ? JSON.parse(row.data) : {}; } catch { extra = {}; }
+    return { ...extra, id: row.id ?? extra.id, stok: row.stok === null || row.stok === undefined ? (extra.stok ?? null) : row.stok };
+  }
+
+  function loadBahanList() {
+    if (!ctx.db) return ctx.rJSON(ctx.files.bahanBaku) || [];
+    try { return ctx.db.prepare("SELECT id, stok, data, updated_at FROM ingredients ORDER BY rowid ASC").all().map(rowToBahan).filter(Boolean); }
+    catch (err) { console.error("[bahan-baku-load] Error:", err.message); return []; }
+  }
+
+  // Simpan satu bahan. Seperti upsertMenuRow: baris existing TIDAK menimpa
+  // stok kecuali `overwriteStock` diminta eksplisit, supaya simpan dari form
+  // tidak menghapus pemotongan penjualan yang berjalan bersamaan.
+  function upsertBahanRow(item, { overwriteStock = false } = {}) {
+    if (!item || item.id === undefined || item.id === null) return false;
+    const id = String(item.id);
+    const stok = item.stok === null || item.stok === undefined || item.stok === ""
+      ? 0 : Number(item.stok);
+    const value = Number.isFinite(stok) ? stok : 0;
+    const data = JSON.stringify(item);
+    const existing = ctx.db.prepare("SELECT id, stok, data FROM ingredients WHERE id = ?").get(id);
+    if (!existing) {
+      ctx.db.prepare("INSERT INTO ingredients (id, stok, data, updated_at) VALUES (?, ?, ?, ?)")
+        .run(id, value, data, item.updatedAt || null);
+      return true;
+    }
+    // Stok existing dipertahankan kecuali overwriteStock diminta.
+    const nextStok = overwriteStock ? value : (existing.stok === null || existing.stok === undefined ? value : existing.stok);
+    ctx.db.prepare("UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?")
+      .run(nextStok, data, item.updatedAt || null, id);
+    return true;
+  }
+
+  // Ganti SELURUH tabel ingredients (dipakai impor awal & restore v1).
+  // Satu transaksi: crash di tengah tidak meninggalkan tabel kosong.
+  function replaceBahanList(list) {
+    if (!ctx.db) { ctx.atomicWrite(ctx.files.bahanBaku, Array.isArray(list) ? list : []); return; }
+    ctx.replaceAll("ingredients", list, (item) => {
+      if (!item || item.id === undefined || item.id === null) return;
+      const id = String(item.id);
+      const stok = item.stok === null || item.stok === undefined || item.stok === ""
+        ? 0 : Number(item.stok);
+      ctx.db.prepare("INSERT INTO ingredients (id, stok, data, updated_at) VALUES (?, ?, ?, ?)")
+        .run(id, Number.isFinite(stok) ? stok : 0, JSON.stringify(item), item.updatedAt || null);
+    });
+  }
+
+  // Simpan daftar dari renderer. Renderer masih mengirim daftar LENGKAP, jadi
+  // baris yang tidak ada di daftar = dihapus. Tapi stok baris existing TIDAK
+  // ditimpa (pola upsertMenuRow) — kalau tidak, simpan form akan menghapus
+  // pemotongan penjualan yang berjalan bersamaan. `overwriteStock: true`
+  // dipakai jalur yang memang menimpa stok (impor Excel).
+  // ponytail: O(n) per simpan karena daftar dikirim utuh; upgrade path =
+  // kirim delta per baris begitu UI berhenti mengirim seluruh koleksi.
+  function saveBahanList(list, { overwriteStock = false } = {}) {
+    const items = (Array.isArray(list) ? list : []).filter((item) => item && item.id !== undefined && item.id !== null);
+    const keep = new Set(items.map((item) => String(item.id)));
+    if (!ctx.db) {
+      const existing = ctx.rJSON(ctx.files.bahanBaku) || [];
+      const byId = new Map(existing.map((row) => [String(row.id), row]));
+      for (const id of [...byId.keys()]) if (!keep.has(id)) byId.delete(id);
+      for (const item of items) {
+        const prev = byId.get(String(item.id));
+        byId.set(String(item.id), overwriteStock || !prev ? item : { ...item, stok: prev.stok });
+      }
+      ctx.atomicWrite(ctx.files.bahanBaku, [...byId.values()]);
+      return { ok: true };
+    }
+    ctx.db.transaction(() => {
+      for (const row of ctx.db.prepare("SELECT id FROM ingredients").all()) {
+        if (!keep.has(String(row.id))) ctx.db.prepare("DELETE FROM ingredients WHERE id = ?").run(String(row.id));
+      }
+      for (const item of items) upsertBahanRow(item, { overwriteStock });
+    })();
+    return { ok: true };
+  }
+
+  // applyIngredientDelta — satu pintu perubahan stok bahan baku di main.
+  // Mengembalikan daftar bahan terbaru supaya renderer tinggal mengganti state.
+  // SINKRON: dipanggil di dalam ctx.db.transaction process-payment. Jalur fallback
+  // (!ctx.db) ditangani pemanggil dengan applyBahanDelta dari bahan-logic.js.
+  function applyIngredientDelta(deltas) {
+    if (!ctx.db) return ctx.rJSON(ctx.files.bahanBaku) || [];
+    const map = deltas && typeof deltas === "object" ? deltas : {};
+    const now = new Date().toISOString();
+    const getRow = ctx.db.prepare("SELECT id, stok FROM ingredients WHERE id = ?");
+    const setRow = ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?");
+    ctx.db.transaction(() => {
+      for (const id of Object.keys(map)) {
+        const delta = Number(map[id]) || 0;
+        if (delta === 0) continue;
+        const row = getRow.get(String(id));
+        if (!row) continue; // bahan sudah dihapus
+        // Clamp >= 0 sama seperti applyBahanDelta di bahan-logic.js.
+        const next = Math.max(0, (Number(row.stok) || 0) + delta);
+        if (next === Number(row.stok)) continue;
+        setRow.run(next, now, String(id));
+      }
+    })();
+    return loadBahanList();
+  }
+
+  // Jalur fallback JSON (SQLite gagal dibuka): jaring pengaman tetap memotong
+  // stok di bahan-baku.json memakai applyBahanDelta yang SAMA dengan renderer.
+  function applyIngredientDeltaJson(deltas, applyDelta) {
+    const current = ctx.rJSON(ctx.files.bahanBaku) || [];
+    const { list } = applyDelta(current, deltas, new Date().toISOString());
+    ctx.atomicWrite(ctx.files.bahanBaku, list);
+    return list;
+  }
+
+  // Impor sekali dari bahan-baku.json saat tabel masih kosong (pola
+  // migrateMenuToProducts). Setelah restore v1 file JSON sudah ditulis ulang
+  // dan tabel dibangun ulang kosong, jadi impor ini ikut memulihkan bahan.
+  function migrateBahanToIngredients() {
+    if (!ctx.db) return { migrated: 0 };
+    try {
+      const existing = ctx.db.prepare("SELECT COUNT(*) as total FROM ingredients").get();
+      if (existing && existing.total > 0) return { migrated: 0, skipped: true };
+      if (!ctx.files.bahanBaku || !fs.existsSync(ctx.files.bahanBaku)) return { migrated: 0 };
+      const list = ctx.rJSON(ctx.files.bahanBaku) || [];
+      if (!Array.isArray(list) || !list.length) return { migrated: 0 };
+      replaceBahanList(list);
+      if (!fs.existsSync(ctx.files.jsonBackups)) fs.mkdirSync(ctx.files.jsonBackups, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      fs.copyFileSync(ctx.files.bahanBaku, `${ctx.files.jsonBackups}/bahan-baku_${stamp}.json`);
+      console.log(`[Migration] Bahan baku migrated to SQLite ingredients table (${list.length} items).`);
+      return { migrated: list.length };
+    } catch (err) {
+      console.error("[Migration] Error migrating bahan baku:", err.message);
+      return { migrated: 0, error: err.message };
+    }
+  }
+
+  function claimIngredientRestock(event = {}) {
+    if (!ctx.db) return { ok: false, error: "database belum siap" };
+    const eventId = String(event.id || event.eventId || "");
+    const itemId = String(event.item_id || event.itemId || "");
+    const qty = Number(event.qty);
+    if (!eventId || !itemId || !Number.isFinite(qty) || qty <= 0 || qty > 1000000) {
+      return { ok: false, error: "Data restock tidak valid", rejected: true };
+    }
+    const result = ctx.db.prepare(
+      "INSERT OR IGNORE INTO remote_restock_events (event_id, item_type, item_id, item_name, qty, status) VALUES (?, 'ingredient', ?, ?, ?, 'claimed')"
+    ).run(eventId, itemId, String(event.item_name || event.itemName || itemId), qty);
+    const existing = result.changes ? "claimed" : ctx.db.prepare("SELECT status FROM remote_restock_events WHERE event_id = ?").get(eventId)?.status;
+    return { ok: true, duplicate: result.changes === 0, status: existing };
+  }
+
+  function completeIngredientRestock(eventId) {
+    if (!ctx.db || !eventId) return { ok: false, error: "Event tidak valid" };
+    const result = ctx.db.prepare("UPDATE remote_restock_events SET status = 'applied' WHERE event_id = ? AND item_type = 'ingredient' AND status = 'claimed'")
+      .run(String(eventId));
+    return { ok: result.changes > 0 };
+  }
+
+
+  function register(ipcMain) {
+    // ── Bahan baku IPC. Kontrak sama seperti dulu: load -> array,
+    // save(list) -> { ok }. Fallback !ctx.db tetap menulis bahan-baku.json.
+    ipcMain.handle("bahan-baku-load", () => loadBahanList());
+    ipcMain.handle("bahan-baku-save", (_e, { list, overwriteStock = false } = {}) => {
+      try { return saveBahanList(list, { overwriteStock }); }
+      catch (err) { console.error("[bahan-baku-save] Error:", err.message); return { ok: false, error: err.message }; }
+    });
+    // `bahan-apply-usage` — potong/kembalikan stok bahan menurut resep.
+    // Dipakai open bill, void, hapus/restore transaksi. `sign` -1 potong,
+    // +1 kembalikan.
+    // `bahan-apply-usage` — satu pintu perubahan stok bahan baku.
+    // Dua bentuk payload (channel tetap satu supaya kontrak preload sederhana):
+    //   { items, sign }  hitung delta dari item penjualan lewat resep
+    //                    (sign -1 potong, +1 kembalikan).
+    //   { deltas }       delta bahan eksplisit (restock: +qty per bahanId).
+    // ponytail: untuk void/hapus/restore transaksi, pemulihan stok bahan masih
+    // IPC terpisah dari trx-delete/trx-void (caller di renderer). Crash di antara
+    // keduanya bisa membuat stok bahan drift; upgrade path = pindahkan
+    // pemulihan ke dalam transaksi handler hapus/void seperti process-payment.
+    ipcMain.handle("bahan-apply-usage", async (_e, { items, sign = -1, deltas } = {}) => {
+      try {
+        const map = deltas && typeof deltas === "object"
+          ? deltas
+          : (await bahanLogic()).bahanDeltasFromItems(items, resepStore(), sign);
+        if (!Object.keys(map).length) return { ok: true, ingredients: loadBahanList(), applied: {} };
+        return { ok: true, ingredients: applyIngredientDelta(map), applied: map };
+      } catch (err) {
+        console.error("[bahan-apply-usage] Error:", err.message);
+        return { ok: false, error: err.message, ingredients: loadBahanList() };
+      }
+    });
+    // `bahan-stock-set` — user mengetik stok di form. Sengaja terpisah dari
+    // bahan-baku-save supaya simpan form biasa tidak menimpa stok yang baru
+    // dipotong penjualan.
+    ipcMain.handle("bahan-stock-set", (_e, { id, stok } = {}) => {
+      if (!ctx.db) return { ok: false, error: "database belum siap" };
+      if (id === undefined || id === null) return { ok: false, error: "id wajib" };
+      try {
+        const value = stok === null || stok === "" ? 0 : Number(stok);
+        if (!Number.isFinite(value) || value < 0) return { ok: false, error: "stok tidak valid" };
+        const now = new Date().toISOString();
+        const info = ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?").run(value, now, String(id));
+        if (!info.changes) return { ok: false, error: "bahan tak ada" };
+        return { ok: true, ingredients: loadBahanList() };
+      } catch (err) { console.error("[bahan-stock-set] Error:", err.message); return { ok: false, error: err.message }; }
+    });
+
+  }
+
+  return { bahanLogic, resepStore, ingredientsEnabled, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+}
+
+module.exports = { create };

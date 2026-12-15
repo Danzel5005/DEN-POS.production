@@ -1,7 +1,12 @@
 const fs = require("fs");
 const path = require("path");
 
-function createBackupService({ dataDir, files }) {
+// getDB disuntik dari database service (main.cjs) — bukan import silang —
+// supaya modul ini tetap murni fs/path saat dites.
+function createBackupService({ dataDir, files, getDB }) {
+  // Retensi backup harian. Dulu dipakai untuk trx_*.json; sekarang untuk
+  // kasir_*.db. File trx_*.json lama sengaja dibiarkan (tidak dihapus).
+  const DAILY_BACKUP_KEEP = 30;
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
   }
@@ -58,29 +63,66 @@ function createBackupService({ dataDir, files }) {
     walClear();
   }
 
-  function dailyBackup() {
-    if (!fs.existsSync(files.trx)) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const backupDir = files.backups;
-    const backupPath = path.join(backupDir, `trx_${today}.json`);
-    if (fs.existsSync(backupPath)) return;
-    if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
-    fs.copyFileSync(files.trx, backupPath);
-    console.log(`[Backup] Backup harian dibuat: trx_${today}.json`);
+  // Tanggal LOKAL (bukan UTC): backup "hari ini" harus ikut jam dinding kasir,
+  // supaya tidak ada dua file untuk satu hari operasional (WIB = UTC+7).
+  function localDayKey(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  // pruneDaily — sisakan DAILY_BACKUP_KEEP file kasir_*.db terbaru.
+  // Nama file berformat kasir_YYYY-MM-DD.db sehingga urutan leksikografis =
+  // urutan tanggal.
+  function pruneDaily() {
     try {
-      const oldBackups = fs.readdirSync(backupDir)
-        .filter((file) => file.startsWith("trx_") && file.endsWith(".json"))
+      const oldBackups = fs.readdirSync(files.backups)
+        .filter((file) => file.startsWith("kasir_") && file.endsWith(".db"))
         .sort();
-      if (oldBackups.length > 30) {
-        oldBackups.slice(0, oldBackups.length - 30).forEach((file) => {
-          fs.unlinkSync(path.join(backupDir, file));
+      if (oldBackups.length > DAILY_BACKUP_KEEP) {
+        oldBackups.slice(0, oldBackups.length - DAILY_BACKUP_KEEP).forEach((file) => {
+          fs.unlinkSync(path.join(files.backups, file));
           console.log(`[Backup] Hapus backup lama: ${file}`);
         });
       }
     } catch { /* not fatal */ }
   }
 
-  return { ensureDir, rJSON, atomicWrite, walAppend, walClear, walRecover, dailyBackup };
+  // dailyBackup — salinan UTUH kasir.db sekali per hari.
+  //
+  // Sebelumnya fungsi ini menyalin transactions.json, yang di era SQLite sudah
+  // basi/kosong (sumber kebenaran ada di kasir.db), jadi backup harian tidak
+  // berisi data. Sekarang memakai `db.backup()` bawaan better-sqlite3: aman
+  // dibaca saat mode WAL dan tidak mengunci aplikasi.
+  async function dailyBackup() {
+    const db = typeof getDB === "function" ? getDB() : null;
+    // Tanpa DB hidup tidak ada yang bisa di-backup; jalur fallback JSON tetap
+    // diurus pemanggil lain (lihat walRecover) — jangan bikin file kosong.
+    if (!db || !fs.existsSync(files.db)) return null;
+    const backupDir = files.backups;
+    const backupPath = path.join(backupDir, `kasir_${localDayKey()}.db`);
+    if (fs.existsSync(backupPath)) return backupPath;
+    try {
+      if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+      // db.backup() menulis langsung ke tujuan; tulis ke .tmp lalu rename agar
+      // file setengah jadi tidak pernah terlihat sebagai backup sah.
+      const tmp = `${backupPath}.tmp`;
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch { /* ignore */ }
+      await db.backup(tmp);
+      const fd = fs.openSync(tmp, "r+");
+      fs.fsyncSync(fd);
+      fs.closeSync(fd);
+      fs.renameSync(tmp, backupPath);
+      console.log(`[Backup] Backup harian dibuat: ${path.basename(backupPath)}`);
+      pruneDaily();
+      return backupPath;
+    } catch (err) {
+      console.error("[Backup] Backup harian gagal:", err.message);
+      try { fs.unlinkSync(`${backupPath}.tmp`); } catch { /* ignore */ }
+      return null;
+    }
+  }
+
+  return { ensureDir, rJSON, atomicWrite, walAppend, walClear, walRecover, dailyBackup, localDayKey };
 }
 
 module.exports = { createBackupService };

@@ -75,7 +75,17 @@ function KasirWorkspace() {
   // tetapi useCart dibuat SEBELUM useAdvancedData. Ref memutus siklus urutan
   // deklarasi itu (pola sama seperti historyRefreshRef/menuSetRef).
   const bahanUsageRef = useRef(null);
-  const applyBahanUsage = useCallback((items, sign) => bahanUsageRef.current?.(items, sign), []);
+  // bahanEnabledRef — gate fitur, diisi setelah settingsH ada (deklarasi juga
+  // setelah useCart). Fitur mati = tidak ada perubahan stok bahan sama sekali.
+  const bahanEnabledRef = useRef(false);
+  const applyBahanUsage = useCallback((items, sign) => {
+    if (!bahanEnabledRef.current) return Promise.resolve({ changed: false });
+    return bahanUsageRef.current?.(items, sign);
+  }, []);
+  // bahanSetRef — setter daftar bahan dari hasil process-payment (main sudah
+  // memotong stok). Sama seperti bahanUsageRef: memutus urutan deklarasi.
+  const bahanSetRef = useRef(null);
+  const setBahanBakuList = useCallback((list) => bahanSetRef.current?.(list), []);
   // modalResolverRef — modal efektif (HPP resep) juga butuh data advanced yang
   // dideklarasikan SETELAH useCart. Resolver tetap stabil, isinya diisi setelah
   // advDataH & settingsH ada; null = pakai modal manual (perilaku lama).
@@ -102,14 +112,16 @@ function KasirWorkspace() {
   const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage, kdsEnabledRef });
   const cartH     = useCart({
     toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu, categories: menuH.cats,
-    applyBahanUsage, resolveModal,
+    applyBahanUsage, setBahanBaku: setBahanBakuList, resolveModal,
   });  const historyH  = useHistory({ toast_: toastH.toast_, addUndo: toastH.addUndo, getNow, authH, applyBahanUsage });
   historyRefreshRef.current = historyH.refresh;
   // refreshKey = jumlah riwayat transaksi — total belanja kumulatif pelanggan
-  // (basis tier "lifetime") dimuat ulang setiap transaksi bertambah.
-  const customersH = useCustomers({ toast_: toastH.toast_, refreshKey: historyH.history.length });
+  // (basis tier "lifetime") dimuat ulang setiap transaksi bertambah. Pakai
+  // totalCount (server), bukan history.length, karena riwayat kini per halaman.
+  const customersH = useCustomers({ toast_: toastH.toast_, refreshKey: historyH.totalCount });
   const advDataH = useAdvancedData({ toast_: toastH.toast_ });
   bahanUsageRef.current = advDataH.applyBahanUsage;
+  bahanSetRef.current = advDataH.setBahanBaku;
   // settingsH needs cartH to be defined first for onChange callback
   const settingsH = useSettings({ 
     toast_: toastH.toast_, 
@@ -129,6 +141,9 @@ function KasirWorkspace() {
     }
   });
   settingsHRef.current = settingsH;
+  // Gate yang sama dengan main process & device-sync (saklar induk + flag).
+  bahanEnabledRef.current = settingsH.settings.advancedFeatures?.enabled === true
+    && settingsH.settings.advancedFeatures?.bahanBaku === true;
   // Modal efektif untuk transaksi baru: hanya bila fitur resepHpp aktif DAN
   // resepnya valid; selain itu null → modal manual baris dipakai apa adanya.
   modalResolverRef.current = (line) => {
@@ -320,12 +335,15 @@ function KasirWorkspace() {
     if (!licenseH.licenseStatus?.valid || dataLoadedRef.current) return;
     dataLoadedRef.current = true;
     (async () => {
-      const [trxs, savedMenu, savedLogo, savedBills, savedCats, savedSettings, dp, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
-        api.loadTrx(), api.loadMenu(), api.loadLogo(), api.loadBills(),
+      const [savedMenu, savedLogo, savedBills, savedCats, savedSettings, dp, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
+        api.loadMenu(), api.loadLogo(), api.loadBills(),
         api.loadCats(), api.loadSettings(), api.getDataPath(), api.loadShifts(), api.loadUsers(), api.loadCustomers(),
         api.loadResep(), api.loadBahanBaku(), api.loadSupplier(), api.loadLoyaltyTiers(),
       ]);
-      historyH.loadInitial(trxs, voidH.openVoidModal);
+      // Riwayat TIDAK dimuat penuh saat startup: api.loadTrx() menarik seluruh
+      // tabel ke memori renderer. loadInitial() tanpa data memakai
+      // loadTrxFiltered halaman 0 (100 terbaru) + total dari server.
+      historyH.loadInitial();
       menuH.loadInitial(savedMenu, savedCats, normalizeConfig(savedSettings?.categoryTags));
       // savedCats ikut dikirim supaya migrasi modifier drinks hanya berlaku
       // untuk kategori yang memang memakai tag "drinks".

@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const kasirAPI = {
   // Transactions
+  // trx-load menarik seluruh tabel; hanya untuk mode kompatibilitas/alat bantu,
+  // bukan jalur startup (startup memakai loadTrxFiltered).
   loadTrx:     ()      => ipcRenderer.invoke("trx-load"),
   saveTrx:     (t)     => ipcRenderer.invoke("trx-save", t),
   deleteTrx:   (id, opts) => ipcRenderer.invoke("trx-delete", id, opts),
@@ -59,7 +61,13 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     loadResep: () => ipcRenderer.invoke("resep-load"),
     saveResep: (data) => ipcRenderer.invoke("resep-save", data),
     loadBahanBaku: () => ipcRenderer.invoke("bahan-baku-load"),
-    saveBahanBaku: (list) => ipcRenderer.invoke("bahan-baku-save", list),
+    saveBahanBaku: (list) => ipcRenderer.invoke("bahan-baku-save", { list }),
+    // Impor Excel: memang menimpa stok bahan existing (lihat EXCEL_TEMPLATE.md).
+    saveBahanBakuOverwrite: (list) => ipcRenderer.invoke("bahan-baku-save", { list, overwriteStock: true }),
+    // Satu pintu stok bahan baku di main process (Fase 7b).
+    applyBahanUsage: (payload) => ipcRenderer.invoke("bahan-apply-usage", payload),
+    applyBahanDelta: (deltas) => ipcRenderer.invoke("bahan-apply-usage", { deltas }),
+    setBahanStock: (payload) => ipcRenderer.invoke("bahan-stock-set", payload),
     loadSupplier: () => ipcRenderer.invoke("supplier-load"),
     saveSupplier: (list) => ipcRenderer.invoke("supplier-save", list),
     loadLoyaltyTiers: () => ipcRenderer.invoke("loyalty-tiers-load"),

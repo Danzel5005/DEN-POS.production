@@ -29,7 +29,7 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
   const navItems = [
     { key:"menu", label:"Kasir", hotkey:"K" },
     { key:"bills", label:`Open Bill (${billsH.bills.filter(b=>b.status==="open").length})`, hotkey:"O" },
-    { key:"history", label:`Riwayat (${historyH.history.length})`, hotkey:"R" },
+    { key:"history", label:`Riwayat (${historyH.totalCount ?? historyH.history.length})`, hotkey:"R" },
     { key:"laporan", label:"Laporan", hotkey:"L" },
     { key:"kelola", label:"Menu", hotkey:"M" },
     ...(advOn ? [{ key:"fitur-lanjutan", label:"Fitur Lanjutan", hotkey:"F" }] : []),

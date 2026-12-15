@@ -87,7 +87,7 @@ export function withEffectiveModal(items, resolveModal) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, categoryTags = null, resolveModal = null }) {
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, setBahanBaku = null, categoryTags = null, resolveModal = null }) {
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -622,16 +622,17 @@ const processPayment = useCallback(async ({
   }
 
   if (result.stock && applyStockView) applyStockView(result.stock); // patch view setelah IPC sukses
-  // Bahan baku: potong sesuai resep hanya untuk penjualan langsung (bukan
-  // pelunasan open bill — stok bahan sudah dipotong saat bill dibuat).
-  if (applyBahanUsage && !billIdToClose) applyBahanUsage(savedTrx.items, -1);
+  // Bahan baku: penjualan langsung sudah dipotong main process DI DALAM
+  // transaksi SQLite yang sama (Fase 7b), jadi renderer TIDAK memotong lagi —
+  // cukup memakai daftar bahan yang dikembalikan supaya UI akurat.
+  if (Array.isArray(result.ingredients) && setBahanBaku) setBahanBaku(result.ingredients);
   appendHistory(savedTrx);          // setHistory(h=>[trx,...h])
   // Remove the paid bill from open bills using explicit billIdToClose
   removeBillLocal(billIdToClose);
   clearCart();
   if (onSuccess) onSuccess(savedTrx);
   return savedTrx;
-}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
+}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, setBahanBaku, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
 
   return {
     cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,

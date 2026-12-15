@@ -6,6 +6,10 @@ import path from "path";
 
 const require = createRequire(import.meta.url);
 
+// Semua tes di file ini memakai zona waktu OS Indonesia, sama seperti PC kasir.
+// Node membaca ulang process.env.TZ saat runtime, jadi aman di-set di sini.
+process.env.TZ = "Asia/Jakarta";
+
 // ---------------------------------------------------------------------------
 // better-sqlite3 adalah native module yang di-rebuild untuk ABI Electron
 // (lihat script postinstall `@electron/rebuild`), jadi binary-nya TIDAK bisa
@@ -21,22 +25,73 @@ class FakeStatement {
 }
 
 const DATE_EXPR = String.raw`date\(created_at\)`;
+const LOCAL_DATE_EXPR = String.raw`date\(created_at, 'localtime'\)`;
 const SHIFT_EXPR = String.raw`json_extract\(data, '\$\.shiftId'\)`;
 const NUM = /^-?\d+(\.\d+)?$/;
+const SQL_TS = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
+
+// Tanggal LOKAL dari created_at UTC — meniru date(created_at, 'localtime').
+function localDateKey(value) {
+  const m = SQL_TS.exec(String(value || ""));
+  if (!m) return String(value || "").slice(0, 10);
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 class FakeDatabase {
-  constructor() { this.tables = { transactions: [], shifts: [], activity_log: [] }; this.closed = false; this.nextRowid = 1; }
-  pragma() { return "wal"; }
+  constructor() { this.tables = { transactions: [], shifts: [], activity_log: [] }; this.closed = false; this.nextRowid = 1; this.userVersion = 0; this.indexes = []; }
+  pragma(sql, opts = {}) {
+    const get = /^user_version$/i.exec(String(sql));
+    if (get) return opts.simple ? this.userVersion : [{ user_version: this.userVersion }];
+    const set = /^user_version\s*=\s*(\d+)$/i.exec(String(sql));
+    if (set) { this.userVersion = Number(set[1]); return undefined; }
+    return "wal";
+  }
   exec(sql) {
     for (const stmt of String(sql).split(";").map((s) => s.trim()).filter(Boolean)) {
       const del = /^DELETE\s+FROM\s+(\w+)$/i.exec(stmt);
       if (del) { this.tables[del[1]] = []; continue; }
+      // PRAGMA user_version dipakai db-migrations.cjs untuk urutan migrasi.
+      const setVersion = /^PRAGMA\s+user_version\s*=\s*(\d+)$/i.exec(stmt);
+      if (setVersion) { this.userVersion = Number(setVersion[1]); continue; }
+      // Catat nama index supaya tes migrasi bisa memastikan tidak dibuat dobel.
+      const createIdx = /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/i.exec(stmt);
+      if (createIdx) { if (!this.indexes.includes(createIdx[1])) this.indexes.push(createIdx[1]); continue; }
+      // Migrasi v1: UPDATE <table> SET created_at = datetime(<expr>) WHERE datetime(<expr>) IS NOT NULL
+      const mig = /^UPDATE\s+(\w+)\s+SET\s+created_at\s*=\s*datetime\((.+?)\)\s+WHERE\s+datetime\(.+?\)\s+IS\s+NOT\s+NULL$/is.exec(stmt);
+      if (mig) {
+        const fields = [...mig[2].matchAll(/json_extract\(data, '\$\.(\w+)'\)/g)].map((m) => m[1]);
+        for (const row of this._rows(mig[1])) {
+          let parsed = null;
+          try { parsed = JSON.parse(row.data); } catch { parsed = null; }
+          const raw = parsed ? fields.map((f) => parsed[f]).find((v) => v !== undefined && v !== null && v !== "") : null;
+          const ts = raw ? new Date(raw) : null;
+          if (!ts || Number.isNaN(ts.getTime())) continue;
+          row.created_at = ts.toISOString().slice(0, 19).replace("T", " ");
+        }
+        continue;
+      }
       if (/^(CREATE|PRAGMA|BEGIN|COMMIT)/i.test(stmt)) continue; // DDL di tidak diuji
       throw new Error(`FakeDatabase.exec belum mendukung: ${stmt}`);
     }
   }
   prepare(sql) { return new FakeStatement(this, sql.replace(/\s+/g, " ").trim()); }
-  transaction(fn) { return (...args) => fn(...args); }
+  // Transaksi sungguhan: snapshot sebelum, kembalikan saat fn melempar
+  // (meniru ROLLBACK). Snapshot per pemanggilan juga aman untuk transaksi
+  // bersarang (savepoint).
+  transaction(fn) {
+    return (...args) => {
+      const snapshot = JSON.parse(JSON.stringify(this.tables));
+      const rowid = this.nextRowid;
+      try {
+        return fn(...args);
+      } catch (err) {
+        this.tables = snapshot;
+        this.nextRowid = rowid;
+        throw err;
+      }
+    };
+  }
   close() { this.closed = true; }
 
   _rows(table) { return this.tables[table] || []; }
@@ -64,6 +119,7 @@ class FakeDatabase {
     if (e === "actor") return row.actor;
     if (e === "note") return row.note;
     if (new RegExp(`^${DATE_EXPR}$`).test(e)) return row.created_at.slice(0, 10);
+    if (new RegExp(`^${LOCAL_DATE_EXPR}$`).test(e)) return localDateKey(row.created_at);
     const j = new RegExp(`^json_extract\\(data, '\\$\\.(\\w+)'\\)$`).exec(e);
     if (j) { try { return JSON.parse(row.data)?.[j[1]]; } catch { return undefined; } }
     if (e === "COUNT(*) as total" || e === "COUNT(*) as count") return null;
@@ -80,6 +136,10 @@ class FakeDatabase {
       if (lower.includes("json_extract")) {
         const av = this._value(a, `json_extract(data, '$.shiftId')`) ?? "";
         const bv = this._value(b, `json_extract(data, '$.shiftId')`) ?? "";
+        return av === bv ? 0 : (av < bv ? -1 : 1);
+      }
+      if (lower.includes("date(created_at, 'localtime')")) {
+        const av = localDateKey(a.created_at); const bv = localDateKey(b.created_at);
         return av === bv ? 0 : (av < bv ? -1 : 1);
       }
       if (lower.includes("date(created_at)")) {
@@ -119,7 +179,14 @@ class FakeDatabase {
       return pattern.endsWith("%") && String(value).startsWith(pattern.slice(0, -1));
     }
 
-    const cmp = /^(.+?)\s*(>=|<=|!=|=)\s*(\?|\d+|'[^']*')$/i.exec(cond);
+    // Kondisi gabungan "A >= ? AND B < ?" HARUS dipecah lebih dulu: regex
+    // perbandingan di bawah bisa menelan seluruh string sebagai satu kondisi.
+    const andParts = cond.split(/\s+AND\s+/i);
+    if (andParts.length > 1) {
+      return andParts.every((part) => this._where(row, `WHERE ${part}`));
+    }
+
+    const cmp = /^(.+?)\s*(>=|<=|!=|=|<|>)\s*(\?|\d+|'[^']*')$/i.exec(cond);
     if (cmp) {
       const left = this._value(row, cmp[1]);
       const op = cmp[2];
@@ -128,17 +195,16 @@ class FakeDatabase {
       if (op === "!=") return String(left) !== String(right);
       if (op === ">=") return String(left) >= String(right);
       if (op === "<=") return String(left) <= String(right);
+      if (op === "<") return String(left) < String(right);
+      if (op === ">") return String(left) > String(right);
     }
 
-    // Kondisi gabungan "A = ? AND B IS NULL" (dipakai penanda synced_at).
-    const andParts = cond.split(/\s+AND\s+/i);
-    if (andParts.length > 1) {
-      return andParts.every((part) => this._where(row, `WHERE ${part}`));
-    }
     throw new Error(`FakeDatabase._where belum mendukung kondisi: ${cond}`);
   }
 
   _all(sql, params) {
+    // PRAGMA user_version — dibaca db-migrations.cjs untuk urutan migrasi.
+    if (/^PRAGMA\s+user_version$/i.test(sql)) return [{ user_version: this.userVersion || 0 }];
     // PRAGMA table_info(<table>) — dipakai db.cjs ensureColumn untuk migrasi.
     const pragma = /^PRAGMA\s+table_info\((\w+)\)$/i.exec(sql);
     if (pragma) {
@@ -159,9 +225,10 @@ class FakeDatabase {
     let rows = this._rows(table).filter((row) => { this._popped = 0; return this._where(row, sql); });
 
     if (/GROUP BY/i.test(sql)) {
+      const byLocal = /GROUP BY\s+date\(created_at, 'localtime'\)/i.test(sql);
       const grouped = new Map();
       for (const row of rows) {
-        const key = row.created_at.slice(0, 10);
+        const key = byLocal ? localDateKey(row.created_at) : row.created_at.slice(0, 10);
         const cur = grouped.get(key) || { date: key, count: 0, total: 0, pax: 0, subtotal: 0 };
         cur.count += 1;
         try {
@@ -352,6 +419,25 @@ class FakeDatabase {
       return { changes: 1 };
     }
 
+    // UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?
+    // (upsertBahanRow) dan versi tanpa data (bahan-stock-set / applyIngredientDelta).
+    const updBahanFull = /^UPDATE\s+(\w+)\s+SET\s+stok\s*=\s*\?\s*,\s*data\s*=\s*\?\s*,\s*updated_at\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
+    if (updBahanFull) {
+      const rows = this.tables[updBahanFull[1]] || [];
+      const target = rows.find((r) => String(r.id) === String(params[3]));
+      if (!target) return { changes: 0 };
+      target.stok = params[0]; target.data = params[1]; target.updated_at = params[2];
+      return { changes: 1 };
+    }
+    const updBahanStok = /^UPDATE\s+(\w+)\s+SET\s+stok\s*=\s*\?\s*,\s*updated_at\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
+    if (updBahanStok) {
+      const rows = this.tables[updBahanStok[1]] || [];
+      const target = rows.find((r) => String(r.id) === String(params[2]));
+      if (!target) return { changes: 0 };
+      target.stok = params[0]; target.updated_at = params[1];
+      return { changes: 1 };
+    }
+
     const del = /^DELETE\s+FROM\s+(\w+)\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
     if (del) {
       const rows = this.tables[del[1]] || [];
@@ -396,6 +482,8 @@ require.cache[dbPath] = {
 };
 
 const { createDatabaseService } = require("./db.cjs");
+const { runMigrations } = require("./db-migrations.cjs");
+const { toSqlUtc, localDayRangeUtc } = require("./db-time.cjs");
 
 // ---------------------------------------------------------------------------
 // Gap #2 — tes unit db.cjs memakai better-sqlite3 yang asli (sudah jadi
@@ -444,6 +532,9 @@ beforeEach(() => {
     trx: path.join(dir, "transactions.json"),
     shifts: path.join(dir, "shifts.json"),
     menu: path.join(dir, "menu.json"),
+    resep: path.join(dir, "resep.json"),
+    bahanBaku: path.join(dir, "bahan-baku.json"),
+    settings: path.join(dir, "settings.json"),
     bills: path.join(dir, "open-bills.json"),
     jsonBackups: path.join(dir, "json-backups"),
   };
@@ -464,7 +555,8 @@ describe("db.cjs: initDB & registerHandlers", () => {
     expect(services.svc.initDB()).toBe(true);
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
-      "activity-log-append", "activity-log-list", "apply-stock", "customer-totals",
+      "activity-log-append", "activity-log-list", "apply-stock", "bahan-apply-usage",
+      "bahan-baku-load", "bahan-baku-save", "bahan-stock-set", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
       "stock-in", "stock-movements", "stock-opname", "stock-set",
@@ -581,6 +673,16 @@ describe("db.cjs: CRUD transaksi (jalur SQLite)", () => {
     call("trx-save", { id: "lama", total: 1 });
     expect(call("trx-restore", [{ id: "x", total: 9 }])).toEqual({ ok: true });
     expect(call("trx-load").map((t) => t.id)).toEqual(["x"]);
+  });
+
+  // DELETE + INSERT harus satu transaksi: error di item ke-3 tidak boleh
+  // meninggalkan tabel kosong.
+  it("trx-restore rollback bila INSERT item ke-3 gagal (id duplikat)", () => {
+    call("trx-save", { id: "a", total: 1 });
+    call("trx-save", { id: "b", total: 2 });
+    const res = call("trx-restore", [{ id: "x", total: 9 }, { id: "y", total: 8 }, { id: "x", total: 7 }]);
+    expect(res.ok).toBe(false);
+    expect(call("trx-load").map((t) => t.id).sort()).toEqual(["a", "b"]);
   });
 
   it("trx-clear mengosongkan tabel", () => {
@@ -749,11 +851,11 @@ describe("db.cjs: tempat sampah transaksi (30 hari)", () => {
     expect(call("trash-load").items).toEqual([]);
   });
 
-  it("trash-restore mengganti nomor yang sudah dipakai transaksi baru (+100)", () => {
+  it("trash-restore mengganti nomor yang sudah dipakai transaksi baru (+100)", async () => {
     call("trx-save", { id: "TRX-2611261", total: 1 });
     call("trx-delete", "TRX-2611261");
     // Transaksi baru memakai ulang nomor yang baru saja dihapus.
-    call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
+    await call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
     expect(call("trx-load").map((t) => t.id)).toEqual(["TRX-2611261"]);
 
     const res = call("trash-restore", "TRX-2611261");
@@ -764,10 +866,10 @@ describe("db.cjs: tempat sampah transaksi (30 hari)", () => {
     expect(call("trash-load").items).toEqual([]);
   });
 
-  it("trash-restore menaikkan lompatan ke +1000 bila +100 juga bentrok", () => {
+  it("trash-restore menaikkan lompatan ke +1000 bila +100 juga bentrok", async () => {
     call("trx-save", { id: "TRX-2611261", total: 1 });
     call("trx-delete", "TRX-2611261");
-    call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
+    await call("process-payment", { trx: { id: "TRX-2611261", total: 2 } });
     call("trx-save", { id: "TRX-261126101", total: 3 });
 
     const res = call("trash-restore", "TRX-2611261");
@@ -840,6 +942,15 @@ describe("db.cjs: shifts", () => {
     expect(call("shifts-load")).toEqual([{ id: "s1", status: "open" }]);
     call("shifts-save", [{ id: "s2", status: "closed" }]);
     expect(call("shifts-load").map((s) => s.id)).toEqual(["s2"]);
+  });
+
+  // Regresi: DELETE dulu di luar transaksi -> shift lama hilang permanen bila
+  // INSERT gagal. Sekarang DELETE + INSERT satu transaksi.
+  it("shifts-save rollback bila INSERT item ke-3 gagal (id duplikat)", () => {
+    call("shifts-save", [{ id: "s1", status: "open" }, { id: "s2", status: "closed" }]);
+    const res = call("shifts-save", [{ id: "n1", status: "open" }, { id: "n2", status: "open" }, { id: "n1", status: "open" }]);
+    expect(res.ok).toBe(false);
+    expect(call("shifts-load").map((s) => s.id).sort()).toEqual(["s1", "s2"]);
   });
 });
 
@@ -914,12 +1025,12 @@ describe("db.cjs: Langkah 2b — restore stok saat hapus/clear", () => {
 describe("db.cjs: process-payment", () => {
   const call = (name, ...args) => services.registry[name](null, ...args);
 
-  it("jalur SQLite menulis trx, menu, bill, dan memakai WAL", () => {
+  it("jalur SQLite menulis trx, menu, bill, dan memakai WAL", async () => {
     services.svc.initDB();
     services.svc.registerHandlers();
     // Seed satu produk berstok supaya deduksi stok benar-benar terjadi.
     call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
-    const res = call("process-payment", {
+    const res = await call("process-payment", {
       trx: { id: "p1", total: 100, items: [{ id: "m1", nama: "Kopi", qty: 2 }] },
     });
     expect(res.ok).toBe(true);
@@ -932,11 +1043,11 @@ describe("db.cjs: process-payment", () => {
     expect(services.walCleared).toBe(1);
   });
 
-  it("process-payment total 0 (gratis diskon 100%) tetap memotong stok dan mencatat mutasi 'sale'", () => {
+  it("process-payment total 0 (gratis diskon 100%) tetap memotong stok dan mencatat mutasi 'sale'", async () => {
     services.svc.initDB();
     services.svc.registerHandlers();
     call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
-    const res = call("process-payment", {
+    const res = await call("process-payment", {
       trx: {
         id: "gratis-1", subtotal: 30000, discount: 30000, total: 0, isFree: true,
         items: [{ id: "m1", nama: "Kopi", harga: 30000, qty: 2 }],
@@ -957,12 +1068,12 @@ describe("db.cjs: process-payment", () => {
     expect(call("menu-load").find((m) => m.id === "m1").stok).toBe(10);
   });
 
-  it("jalur fallback (tanpa SQLite) memakai JSON store dan tetap sukses", () => {
+  it("jalur fallback (tanpa SQLite) memakai JSON store dan tetap sukses", async () => {
     services.svc.registerHandlers();
     fs.writeFileSync(files.menu, JSON.stringify([{ id: "m2", nama: "Teh", stok: 5 }]), "utf-8");
     // Bill aktif ikut ditulis supaya penghapusan bill juga terverifikasi.
     fs.writeFileSync(files.bills, JSON.stringify([{ id: "bill-2" }, { id: "bill-9" }]), "utf-8");
-    const res = call("process-payment", {
+    const res = await call("process-payment", {
       trx: { id: "p2", total: 50, items: [{ id: "m2", nama: "Teh", qty: 3 }] },
       activeBillId: "bill-2",
     });
@@ -973,7 +1084,7 @@ describe("db.cjs: process-payment", () => {
     expect(JSON.parse(fs.readFileSync(files.bills, "utf-8")).map((b) => b.id)).toEqual(["bill-9"]);
   });
 
-  it("alokasi ID mengabaikan created_at transaksi hasil migrasi", () => {
+  it("alokasi ID mengabaikan created_at transaksi hasil migrasi", async () => {
     const restored = { id: "TRX-0101991", timestamp: "1998-12-31T17:00:00.000Z", total: 10 };
     fs.writeFileSync(files.trx, JSON.stringify([restored]), "utf-8");
     services.svc.initDB();
@@ -983,7 +1094,7 @@ describe("db.cjs: process-payment", () => {
     migratedRow.created_at = "1999-01-02 00:00:00";
     expect(migratedRow.created_at.slice(0, 10)).not.toBe("1999-01-01");
 
-    const res = call("process-payment", {
+    const res = await call("process-payment", {
       trx: { ...restored, id: "TRX-0101991", kdsSourceRef: "TRX-0101991" },
     });
 
@@ -991,7 +1102,7 @@ describe("db.cjs: process-payment", () => {
     expect(res.trx.kdsSourceRef).toBe("TRX-0101992");
   });
 
-  it("checkout memakai suffix tertinggi setelah transaksi tengah dihapus", () => {
+  it("checkout memakai suffix tertinggi setelah transaksi tengah dihapus", async () => {
     services.svc.initDB();
     services.svc.registerHandlers();
     call("trx-save", { id: "TRX-0201261" });
@@ -999,12 +1110,12 @@ describe("db.cjs: process-payment", () => {
     call("trx-save", { id: "TRX-0201263" });
     call("trx-delete", "TRX-0201262");
 
-    const res = call("process-payment", { trx: { id: "TRX-0201263" } });
+    const res = await call("process-payment", { trx: { id: "TRX-0201263" } });
 
     expect(res.trx.id).toBe("TRX-0201264");
   });
 
-  it("checkout tidak bentrok dengan transaksi pukul 00:00 WIB", () => {
+  it("checkout tidak bentrok dengan transaksi pukul 00:00 WIB", async () => {
     services.svc.initDB();
     services.svc.registerHandlers();
     call("trx-save", {
@@ -1014,11 +1125,138 @@ describe("db.cjs: process-payment", () => {
     // 17:00 UTC is 00:00 WIB; SQLite's UTC date is still the previous day.
     FakeBetterSqlite3.instances.at(-1).tables.transactions[0].created_at = "2026-01-23 17:00:00";
 
-    const res = call("process-payment", {
+    const res = await call("process-payment", {
       trx: { id: "TRX-2401261", timestamp: "2026-01-24T05:00:00.000Z" },
     });
 
     expect(res.trx.id).toBe("TRX-2401262");
+  });
+});
+
+describe("db.cjs: bahan baku di tabel ingredients (Fase 7a/7b)", () => {
+  const call = (name, ...args) => services.registry[name](null, ...args);
+  const resep = { m1: [{ bahanId: "b1", qty: 2 }] };
+  const seed = () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    // Fitur bahan baku harus AKTIF: gate sama seperti app sungguhan.
+    fs.writeFileSync(files.settings, JSON.stringify({ advancedFeatures: { enabled: true, bahanBaku: true } }), "utf-8");
+    fs.writeFileSync(files.resep, JSON.stringify(resep), "utf-8");
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Biji Kopi", stok: 10 }], overwriteStock: true });
+  };
+  const stokOf = (id) => call("bahan-baku-load").find((b) => b.id === id)?.stok;
+
+  it("load/save round-trip lewat tabel ingredients", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    expect(call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula", stok: 4 }] })).toEqual({ ok: true });
+    expect(call("bahan-baku-load")).toMatchObject([{ id: "b1", nama: "Gula", stok: 4 }]);
+    // Simpan ulang tanpa overwrite: stok existing dipertahankan (10 -> tetap),
+    // field lain diperbarui.
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula Pasir", stok: 99 }] });
+    expect(call("bahan-baku-load")).toMatchObject([{ id: "b1", nama: "Gula Pasir", stok: 4 }]);
+  });
+
+  it("migrateBahanToIngredients mengimpor sekali dari JSON dan tidak menghapus file", () => {
+    fs.writeFileSync(files.bahanBaku, JSON.stringify([{ id: "b1", nama: "Kopi", stok: 7 }]), "utf-8");
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    expect(services.svc.migrateBahanToIngredients()).toMatchObject({ migrated: 1 });
+    expect(stokOf("b1")).toBe(7);
+    // Jalan kedua: tabel sudah terisi -> dilewati, data tidak dobel.
+    expect(services.svc.migrateBahanToIngredients()).toMatchObject({ skipped: true });
+    expect(call("bahan-baku-load")).toHaveLength(1);
+    expect(fs.existsSync(files.bahanBaku)).toBe(true);
+  });
+
+  it("process-payment memotong bahan di transaksi yang sama dengan INSERT trx", async () => {
+    seed();
+    const res = await call("process-payment", {
+      trx: { id: "p1", total: 100, items: [{ id: "m1", nama: "Kopi", qty: 3 }] },
+    });
+    expect(res.ok).toBe(true);
+    expect(stokOf("b1")).toBe(4); // 10 - (2 x 3)
+    expect(res.ingredients.find((b) => b.id === "b1").stok).toBe(4);
+  });
+
+  it("process-payment yang gagal tidak mengubah stok bahan (rollback)", async () => {
+    seed();
+    // Baris transaksi dengan PK yang sama: INSERT kedua melempar -> transaksi
+    // SQLite (termasuk potong bahan) harus rollback seluruhnya.
+    await call("process-payment", { trx: { id: "dup", items: [{ id: "m1", qty: 1 }] } });
+    const res = await call("process-payment", { trx: { id: "dup", items: [{ id: "m1", qty: 5 }] } });
+    expect(res.ok).toBe(false);
+    expect(stokOf("b1")).toBe(8); // hanya potongan transaksi pertama (10 - 2)
+  });
+
+  it("bayar open bill tidak memotong bahan lagi", async () => {
+    seed();
+    const res = await call("process-payment", {
+      trx: { id: "bill-pay", total: 100, items: [{ id: "m1", qty: 3 }] },
+      activeBillId: "2",
+    });
+    expect(res.ok).toBe(true);
+    expect(stokOf("b1")).toBe(10);
+  });
+
+  it("bahan-baku-save tidak menimpa stok yang baru dipotong", async () => {
+    seed();
+    await call("process-payment", { trx: { id: "p2", items: [{ id: "m1", qty: 1 }] } });
+    expect(stokOf("b1")).toBe(8);
+    // Renderer mengirim daftar lengkap dengan stok lama (10) setelah memotong.
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Biji Kopi", stok: 10, minStok: 5 }] });
+    expect(stokOf("b1")).toBe(8);
+    expect(call("bahan-baku-load")[0].minStok).toBe(5); // field lain tetap tersimpan
+  });
+
+  it("bahan-stock-set menimpa stok secara eksplisit", () => {
+    seed();
+    expect(call("bahan-stock-set", { id: "b1", stok: 3 })).toMatchObject({ ok: true });
+    expect(stokOf("b1")).toBe(3);
+    expect(call("bahan-stock-set", { id: "b1", stok: "x" })).toMatchObject({ ok: false });
+  });
+
+  it("bahan-apply-usage negatif memotong, positif mengembalikan (clamp 0)", async () => {
+    seed();
+    const cut = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 2 }], sign: -1 });
+    expect(cut.ingredients.find((b) => b.id === "b1").stok).toBe(6);
+    const back = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 2 }], sign: 1 });
+    expect(back.ingredients.find((b) => b.id === "b1").stok).toBe(10);
+    // Kembalikan lebih banyak dari stok -> clamp 0, bukan negatif.
+    await call("bahan-stock-set", { id: "b1", stok: 1 });
+    const clamped = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 5 }], sign: -1 });
+    expect(clamped.ingredients.find((b) => b.id === "b1").stok).toBe(0);
+  });
+
+  it("bahan-apply-usage dengan { deltas } menambah stok bahan (restock)", async () => {
+    seed();
+    const res = await call("bahan-apply-usage", { deltas: { b1: 5 } });
+    expect(res.applied).toEqual({ b1: 5 });
+    expect(res.ingredients.find((b) => b.id === "b1").stok).toBe(15);
+  });
+
+  it("fitur bahan baku NONAKTIF: penjualan tidak mengubah stok bahan", async () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    // Resep ada, tetapi saklar fitur mati -> tidak boleh ada potongan.
+    fs.writeFileSync(files.resep, JSON.stringify(resep), "utf-8");
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Biji Kopi", stok: 10 }], overwriteStock: true });
+    const res = await call("process-payment", { trx: { id: "off-1", items: [{ id: "m1", qty: 3 }] } });
+    expect(res.ok).toBe(true);
+    expect(res.ingredients).toBeUndefined();
+    expect(stokOf("b1")).toBe(10);
+  });
+
+  it("restore v1 dengan store bahanBaku mengimpor ulang ke tabel", () => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    // Simulasi restore: kasir.db hilang, bahan-baku.json ditulis ulang backup.
+    services.svc.closeDB();
+    fs.writeFileSync(files.bahanBaku, JSON.stringify([{ id: "b9", nama: "Susu", stok: 12 }]), "utf-8");
+    services.svc.initDB();
+    services.svc.registerHandlers();
+    expect(services.svc.migrateBahanToIngredients()).toMatchObject({ migrated: 1 });
+    expect(stokOf("b9")).toBe(12);
   });
 });
 
@@ -1229,5 +1467,194 @@ describe("db.cjs: cloud sync bookkeeping (synced_at)", () => {
   it("trx-list-unsynced menghormati limit", () => {
     for (let i = 0; i < 5; i += 1) call("trx-save", { id: `t${i}`, total: i });
     expect(call("trx-list-unsynced", { limit: 2 })).toHaveLength(2);
+  });
+});
+
+
+
+// ---------------------------------------------------------------------------
+// Fase 6 - index filter shift. EXPLAIN QUERY PLAN hanya jujur di mesin SQLite
+// sungguhan (FakeDatabase tidak punya query planner), jadi tes ini memakai
+// node:sqlite bawaan Node bila tersedia.
+// ---------------------------------------------------------------------------
+describe("db-migrations.cjs: index filter shift (idx_trx_shift)", () => {
+  function openRealDb() {
+    let sqlite;
+    try { sqlite = require("node:sqlite"); } catch { return null; }
+    const raw = new sqlite.DatabaseSync(":memory:");
+    raw.exec(`
+      CREATE TABLE transactions (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE shifts (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+    `);
+    // Adapter minimal: runMigrations hanya butuh prepare/exec/transaction.
+    return {
+      raw,
+      prepare: (sql) => raw.prepare(sql),
+      exec: (sql) => raw.exec(sql),
+      transaction: (fn) => () => {
+        raw.exec("BEGIN");
+        try { fn(); raw.exec("COMMIT"); } catch (err) { raw.exec("ROLLBACK"); throw err; }
+      },
+    };
+  }
+
+  const planOf = (raw, sql, ...params) => raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map((row) => row.detail).join(" | ");
+
+  it("query filter shift di db.cjs memakai idx_trx_shift", (ctx) => {
+    const dbReal = openRealDb();
+    if (!dbReal) { ctx.skip(); return; }
+    try {
+      runMigrations(dbReal);
+      // user_version = versi migrasi TERAKHIR; jangan hardcode angka supaya
+      // migrasi baru tidak memecahkan tes ini.
+      expect(dbReal.raw.prepare("PRAGMA user_version").get().user_version).toBeGreaterThanOrEqual(2);
+      // SQL di bawah harus sama persis dengan yang dibangun db.cjs
+      // (trx-load-filtered COUNT, trx-load-filtered list, trx-get-shift-ids,
+      // dan filter() saat tanggal + shift dipakai bersama).
+      // Kalau ekspresinya diubah ke bentuk lain, EXPLAIN akan kehilangan index.
+      const plans = [
+        planOf(dbReal.raw, "SELECT COUNT(*) as total FROM transactions WHERE json_extract(data, '$.shiftId') = ?", "s1"),
+        planOf(dbReal.raw, "SELECT id, data, created_at FROM transactions WHERE json_extract(data, '$.shiftId') = ? ORDER BY created_at DESC LIMIT ? OFFSET ?", "s1", 100, 0),
+        planOf(dbReal.raw, "SELECT DISTINCT json_extract(data, '$.shiftId') as shiftId FROM transactions WHERE json_extract(data, '$.shiftId') IS NOT NULL ORDER BY shiftId DESC"),
+        planOf(dbReal.raw, "SELECT id, data, created_at FROM transactions WHERE created_at >= ? AND created_at < ? AND json_extract(data, '$.shiftId') = ? ORDER BY created_at DESC LIMIT ? OFFSET ?", "2026-12-10 17:00:00", "2026-12-11 17:00:00", "s1", 100, 0),
+      ];
+      for (const detail of plans) expect(detail).toContain("idx_trx_shift");
+    } finally { dbReal.raw.close(); }
+  });
+
+  it("ekspresi shift di db.cjs tetap identik dengan ekspresi index", () => {
+    // Penjaga drift: index hanya dipakai bila ekspresinya SAMA. Kalau suatu saat
+    // ada yang mengubah WHERE jadi data->>'$.shiftId', test ini gagal.
+    // db.cjs hanya re-export; kode domain ada di electron/db/*.cjs. Pindai
+    // seluruh modul supaya penjaga ini tetap berlaku setelah pemecahan modul.
+    const dbDir = path.join(__dirname, "db");
+    const source = [path.join(__dirname, "db.cjs"), ...fs.readdirSync(dbDir).filter((f) => f.endsWith(".cjs")).map((f) => path.join(dbDir, f))]
+      .map((f) => fs.readFileSync(f, "utf-8")).join("\n");
+    // Komentar migrasi memang menyebut bentuk terlarang sebagai peringatan,
+    // jadi yang diperiksa hanya baris kode.
+    const code = source.split(/\r?\n/).filter((line) => !line.trim().startsWith("//")).join("\n");
+    expect(source).toContain(`conditions.push("json_extract(data, '$.shiftId') = ?")`);
+    expect(code).not.toContain("->>'$.shiftId'");
+  });
+
+  it("initDB memasang index sekali dan menaikkan user_version", () => {
+    services.svc.initDB();
+    const first = FakeBetterSqlite3.instances.at(-1);
+    expect(first.userVersion).toBeGreaterThanOrEqual(2);
+    // Start kedua: migrasi tidak diulang, index tetap satu.
+    services.svc.initDB();
+    const second = FakeBetterSqlite3.instances.at(-1);
+    expect(second.userVersion).toBe(first.userVersion);
+    expect(second.indexes.filter((name) => name === "idx_trx_shift")).toHaveLength(1);
+  });
+});
+// ---------------------------------------------------------------------------
+// Fase 1 - created_at = waktu transaksi asli, filter tanggal memakai hari lokal.
+// TZ=Asia/Jakarta sudah di-set di atas file.
+// ---------------------------------------------------------------------------
+describe("db-time.cjs: helper waktu murni", () => {
+  it("toSqlUtc memakai format SQL UTC dan menolak nilai tidak valid", () => {
+    expect(toSqlUtc("2026-12-10T18:30:00.000Z")).toBe("2026-12-10 18:30:00");
+    expect(toSqlUtc(new Date(Date.UTC(2026, 11, 11, 0, 0, 0)))).toBe("2026-12-11 00:00:00");
+    expect(toSqlUtc("")).toBeNull();
+    expect(toSqlUtc(null)).toBeNull();
+    expect(toSqlUtc("bukan tanggal")).toBeNull();
+  });
+
+  it("localDayRangeUtc: batas atas eksklusif 00:00 lokal hari berikutnya", () => {
+    expect(localDayRangeUtc("2026-12-11", "2026-12-11")).toEqual({ from: "2026-12-10 17:00:00", to: "2026-12-11 17:00:00" });
+    // Salah satu kosong: hanya batas yang diminta yang diisi.
+    expect(localDayRangeUtc("2026-12-11", "")).toEqual({ from: "2026-12-10 17:00:00", to: null });
+    expect(localDayRangeUtc("", "2026-12-11")).toEqual({ from: null, to: "2026-12-11 17:00:00" });
+    expect(localDayRangeUtc("", "")).toEqual({ from: null, to: null });
+    expect(localDayRangeUtc("2026-02-28", "2026-02-28")).toEqual({ from: "2026-02-27 17:00:00", to: "2026-02-28 17:00:00" });
+  });
+});
+
+describe("db.cjs: created_at = waktu transaksi (bukan waktu insert)", () => {
+  const call = (name, ...args) => services.registry[name](null, ...args);
+
+  beforeEach(() => {
+    services.svc.initDB();
+    services.svc.registerHandlers();
+  });
+
+  it("transaksi 01:30 WIB 11 Des masuk filter tanggal 11, bukan tanggal 10", () => {
+    call("trx-save", { id: "dini-hari", total: 5000, timestamp: "2026-12-10T18:30:00.000Z" });
+
+    const hari11 = call("trx-load-filtered", { fFrom: "2026-12-11", fTo: "2026-12-11", page: 0, pageSize: 10 });
+    expect(hari11.total).toBe(1);
+    expect(hari11.transactions.map((t) => t.id)).toEqual(["dini-hari"]);
+
+    const hari10 = call("trx-load-filtered", { fFrom: "2026-12-10", fTo: "2026-12-10", page: 0, pageSize: 10 });
+    expect(hari10.total).toBe(0);
+
+    // Laporan harian mengelompokkan per tanggal LOKAL.
+    const stats = call("trx-get-daily-stats", { fFrom: "2026-12-11", fTo: "2026-12-11" });
+    expect(stats).toHaveLength(1);
+    expect(stats[0]).toMatchObject({ date: "2026-12-11", count: 1, total: 5000 });
+  });
+
+  it("trx-restore mempertahankan tanggal asli transaksi lama", () => {
+    call("trx-restore", [
+      { id: "lama-1", total: 1000, timestamp: "2025-03-04T02:00:00.000Z" },
+      { id: "lama-2", total: 2000, createdAt: "2025-05-06T02:00:00.000Z" },
+    ]);
+    const rows = FakeBetterSqlite3.instances.at(-1).tables.transactions;
+    expect(rows.find((r) => r.id === "lama-1").created_at).toBe("2025-03-04 02:00:00");
+    expect(rows.find((r) => r.id === "lama-2").created_at).toBe("2025-05-06 02:00:00");
+  });
+
+  it("shifts-save memakai shift.startTime sebagai created_at", () => {
+    call("shifts-save", [{ id: "s1", status: "open", startTime: "2025-01-02T03:04:05.000Z" }]);
+    expect(FakeBetterSqlite3.instances.at(-1).tables.shifts[0].created_at).toBe("2025-01-02 03:04:05");
+  });
+});
+
+describe("db-migrations.cjs: migrasi v1 memperbaiki created_at lama", () => {
+  // EXPLAIN/SQL nyata hanya jujur di SQLite asli, jadi pakai node:sqlite bila ada.
+  function openRealDb() {
+    let sqlite;
+    try { sqlite = require("node:sqlite"); } catch { return null; }
+    const raw = new sqlite.DatabaseSync(":memory:");
+    raw.exec(`
+      CREATE TABLE transactions (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE shifts (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+    `);
+    return {
+      raw,
+      prepare: (sql) => raw.prepare(sql),
+      exec: (sql) => raw.exec(sql),
+      transaction: (fn) => () => {
+        raw.exec("BEGIN");
+        try { fn(); raw.exec("COMMIT"); } catch (err) { raw.exec("ROLLBACK"); throw err; }
+      },
+    };
+  }
+
+  it("mengganti created_at yang salah dengan waktu asli dari JSON, sekali saja", (ctx) => {
+    const dbReal = openRealDb();
+    if (!dbReal) { ctx.skip(); return; }
+    try {
+      const ins = dbReal.raw.prepare("INSERT INTO transactions (id, data, created_at) VALUES (?, ?, ?)");
+      ins.run("a", JSON.stringify({ id: "a", timestamp: "2026-12-10T18:30:00.000Z" }), "2026-12-15 00:00:00");
+      ins.run("b", JSON.stringify({ id: "b", createdAt: "2025-05-06T02:00:00.000Z" }), "2026-12-15 00:00:00");
+      ins.run("c", JSON.stringify({ id: "c" }), "2026-12-15 00:00:00");
+      dbReal.raw.prepare("INSERT INTO shifts (id, data, created_at) VALUES (?, ?, ?)")
+        .run("s1", JSON.stringify({ id: "s1", startTime: "2025-01-02T03:04:05.000Z" }), "2026-12-15 00:00:00");
+
+      runMigrations(dbReal);
+
+      const at = (id) => dbReal.raw.prepare("SELECT created_at FROM transactions WHERE id = ?").get(id).created_at;
+      expect(at("a")).toBe("2026-12-10 18:30:00");
+      expect(at("b")).toBe("2025-05-06 02:00:00");
+      expect(at("c")).toBe("2026-12-15 00:00:00"); // tanpa timestamp: dibiarkan
+      expect(dbReal.raw.prepare("SELECT created_at FROM shifts WHERE id = ?").get("s1").created_at).toBe("2025-01-02 03:04:05");
+
+      // Jalankan lagi: user_version sudah naik, jadi tidak ada yang ditimpa.
+      dbReal.raw.exec("UPDATE transactions SET created_at = '1999-01-01 00:00:00' WHERE id = 'a'");
+      runMigrations(dbReal);
+      expect(at("a")).toBe("1999-01-01 00:00:00");
+    } finally { dbReal.raw.close(); }
   });
 });

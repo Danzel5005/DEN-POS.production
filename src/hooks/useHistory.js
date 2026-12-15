@@ -2,6 +2,28 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { api, nonVoided } from "../utilities/utils.js";
 import { isAdmin } from "../utilities/permissions.js";
 
+// fetchAllPages — ambil SELURUH halaman hasil loadTrxFiltered. Satu panggilan
+// dengan pageSize besar tetap memotong rentang yang lebih panjang, jadi loop
+// sampai jumlah terkumpul >= total server atau halaman kosong.
+// ponytail: seluruh rentang dimuat ke memori renderer; upgrade path = generate
+// CSV streaming di main process supaya data tidak perlu menyeberang IPC sekaligus.
+async function fetchAllPages(params = {}) {
+  const FETCH_ALL_PAGE_SIZE = 10000;
+  const transactions = [];
+  let page = 0;
+  let total = null; // null = server tidak melaporkan total
+  for (;;) {
+    const result = await api.loadTrxFiltered({ ...params, page, pageSize: FETCH_ALL_PAGE_SIZE });
+    const batch = result?.transactions || [];
+    if (result?.total != null && Number.isFinite(Number(result.total))) total = Number(result.total);
+    transactions.push(...batch);
+    page += 1;
+    if (!batch.length) break;
+    if (total !== null && transactions.length >= total) break;
+  }
+  return { transactions, total: total === null ? transactions.length : total };
+}
+
 // useHistory — transaksi history dengan server-side filtering & pagination untuk skalabilitas
 // collapse-by-day UI state, delete + undo, dan CSV download generic.
 // Juga mendukung view mode per shift (shiftIdFilter).
@@ -57,7 +79,9 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     }
   }, [fFrom, fTo, shiftIdFilter, sortOrder, pageSize]);
 
-  // Initial load (backward compatible - loads first page)
+  // Initial load — tanpa argumen berarti ambil halaman pertama dari backend
+  // (loadTrxFiltered) beserta total, bukan menerima daftar transaksi penuh.
+  // Argumen `savedTrx` hanya untuk pemanggil lama yang sudah punya datanya.
   const loadInitial = useCallback((savedTrx) => {
     // If data is passed directly (e.g., from initial load), use it
     if (savedTrx && savedTrx.length) {
@@ -265,44 +289,43 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
   const loadAllForExport = useCallback(async () => {
     setIsLoading(true);
     try {
-      const result = await api.loadTrxFiltered({
+      const { transactions, total } = await fetchAllPages({
         fFrom,
         fTo,
         shiftId: shiftIdFilter,
-        page: 0,
-        pageSize: 10000, // Large page size to get all
         sort: sortOrder
       });
+      // Jangan ekspor data parsial diam-diam: kalau jumlah terkumpul tidak sama
+      // dengan total server, batalkan export dan beri tahu user.
+      if (transactions.length !== total) {
+        toast_(
+          `Export dibatalkan: hanya ${transactions.length} dari ${total} transaksi terbaca. Coba lagi atau persempit rentang tanggal.`,
+          "err"
+        );
+        return [];
+      }
       // Exclude voided sales from every CSV export. A voided trx is kept in the
       // DB for audit but must never contribute to exported totals, sales-rate,
       // per-menu or per-metode figures.
-      return nonVoided(result.transactions || []);
+      return nonVoided(transactions);
     } catch (err) {
       console.error("[useHistory] loadAllForExport error:", err);
+      toast_(err?.message || "Gagal memuat data untuk export", "err");
       return [];
     } finally {
       setIsLoading(false);
     }
-  }, [fFrom, fTo, shiftIdFilter, sortOrder]);
+  }, [fFrom, fTo, shiftIdFilter, sortOrder, toast_]);
 
   const loadAllForReport = useCallback(async (shiftId, { throwOnError = false } = {}) => {
     try {
-      const pageSizeForReport = 10000;
-      const transactions = [];
-      let page = 0;
-      let total = 0;
-      do {
-        const result = await api.loadTrxFiltered({
-          page,
-          pageSize: pageSizeForReport,
-          shiftId: shiftId || undefined,
-          sort: sortOrder,
-        });
-        transactions.push(...(result.transactions || []));
-        total = Number(result.total || transactions.length);
-        page += 1;
-        if (!result.transactions?.length) break;
-      } while (transactions.length < total);
+      const { transactions, total } = await fetchAllPages({
+        shiftId: shiftId || undefined,
+        sort: sortOrder,
+      });
+      if (transactions.length !== total) {
+        throw new Error(`Data transaksi tidak lengkap: ${transactions.length} dari ${total} terbaca`);
+      }
       return transactions;
     } catch (err) {
       console.error("[useHistory] loadAllForReport error:", err);

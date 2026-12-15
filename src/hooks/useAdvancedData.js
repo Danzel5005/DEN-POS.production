@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { api } from "../utilities/utils.js";
-import { DEFAULT_BAHAN_BAKU, normalizeBahan, lowStockBahan, totalNilaiBahan, applyBahanDelta } from "../utilities/bahanBaku.js";
+import { DEFAULT_BAHAN_BAKU, normalizeBahan, lowStockBahan, totalNilaiBahan } from "../utilities/bahanBaku.js";
 import { DEFAULT_SUPPLIER, normalizeSupplier, findSupplier, supplierLabel } from "../utilities/supplier.js";
 import { DEFAULT_LOYALTY_TIERS, normalizeLoyaltyTiers, tierForTotal, tierDiscount, loyalDiscountRules } from "../utilities/loyalty.js";
 import { hppFromResep, hppForMenus, hppForItem as calculateItemHpp, marginFromResep, bahanDeltasFromItems } from "../utilities/resepHpp.js";
@@ -64,13 +64,14 @@ export function useAdvancedData({ toast_ }) {
     }
   }, [resep, toast_]);
 
-  const saveBahanBaku = useCallback(async (next) => {
+  const saveBahanBaku = useCallback(async (next, { overwriteStock = false } = {}) => {
     const value = next === undefined
       ? bahanBaku
       : (Array.isArray(next) ? next.map(normalizeBahan) : bahanBaku);
     if (next !== undefined) setBahanBaku(value);
     try {
-      await api.saveBahanBaku(value);
+      if (overwriteStock) await api.saveBahanBakuOverwrite(value);
+      else await api.saveBahanBaku(value);
     } catch (err) {
       if (toast_) toast_("Gagal menyimpan bahan baku", "err");
     }
@@ -126,14 +127,21 @@ export function useAdvancedData({ toast_ }) {
     const item = normalizeBahan(input);
     if (!item.id) item.id = `bahan_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     item.updatedAt = new Date().toISOString();
-    setBahanBaku((prev) => {
-      const exists = prev.some((b) => b.id === item.id);
-      const next = exists ? prev.map((b) => (b.id === item.id ? item : b)) : [...prev, item];
-      api.saveBahanBaku(next);
-      return next;
-    });
+    const before = bahanBaku.find((b) => b.id === item.id) || null;
+    // Stok hanya dikirim lewat bahan-stock-set (satu pintu). bahan-baku-save
+    // TIDAK menimpa stok baris yang sudah ada (pola upsertMenuRow), supaya
+    // simpan form tidak menghapus pemotongan penjualan yang berjalan.
+    const stokChanged = before && Number(before.stok) !== Number(item.stok);
+    setBahanBaku((prev) => (before ? prev.map((b) => (b.id === item.id ? item : b)) : [...prev, item]));
+    const merged = before ? bahanBaku.map((b) => (b.id === item.id ? item : b)) : [...bahanBaku, item];
+    api.saveBahanBaku(merged);
+    if (stokChanged) {
+      api.setBahanStock({ id: item.id, stok: item.stok }).then((res) => {
+        if (Array.isArray(res?.ingredients)) setBahanBaku(res.ingredients.map(normalizeBahan));
+      }).catch(() => {});
+    }
     return item;
-  }, []);
+  }, [bahanBaku]);
 
   const deleteBahan = useCallback((id) => {
     setBahanBaku((prev) => {
@@ -145,41 +153,47 @@ export function useAdvancedData({ toast_ }) {
 
   // applyBahanUsage — potong/kembalikan stok bahan baku berdasarkan item yang
   // terjual dan resep menu. sign: -1 saat penjualan (potong), +1 saat
-  // void/hapus transaksi (kembalikan). Persist dilakukan di dalam updater agar
-  // selalu memakai state terkini (menghindari stale-closure saat pembayaran).
+  // void/hapus transaksi (kembalikan).
+  // Sejak Fase 7b perubahan stok dilakukan SATU pintu di main process
+  // (bahan-apply-usage) supaya resep + stok bahan dihitung di sana. Signature
+  // tetap (items, sign) sehingga caller lama tidak perlu diubah. State lokal
+  // diganti dari daftar yang dikembalikan main agar UI akurat.
   // Mengembalikan { changed, applied } untuk pelaporan/log.
-  const applyBahanUsage = useCallback((items, sign = -1) => {
+  const applyBahanUsage = useCallback(async (items, sign = -1) => {
     const deltas = bahanDeltasFromItems(items, resep, sign);
     if (!deltas || Object.keys(deltas).length === 0) return { changed: false, applied: deltas || {} };
-    let changed = false;
-    setBahanBaku((prev) => {
-      const { list, changed: c } = applyBahanDelta(prev, deltas, new Date().toISOString());
-      changed = c;
-      if (c) api.saveBahanBaku(list);
-      return c ? list : prev;
-    });
-    return { changed, applied: deltas };
-  }, [resep]);
+    try {
+      const res = await api.applyBahanUsage(items, sign);
+      if (Array.isArray(res?.ingredients)) setBahanBaku(res.ingredients.map(normalizeBahan));
+      return { changed: Object.keys(res?.applied || deltas).length > 0, applied: res?.applied || deltas };
+    } catch (err) {
+      if (toast_) toast_("Gagal memperbarui stok bahan baku", "err");
+      return { changed: false, applied: deltas };
+    }
+  }, [resep, toast_]);
 
-  const applyIncomingRestock = useCallback((itemId, qty) => new Promise((resolve) => {
+  const applyIncomingRestock = useCallback(async (itemId, qty) => {
     const addQty = Number(qty);
     if (!itemId || !Number.isFinite(addQty) || addQty <= 0) {
-      resolve({ ok: false, error: "Jumlah restock tidak valid" });
-      return;
+      return { ok: false, error: "Jumlah restock tidak valid" };
     }
-    setBahanBaku((prev) => {
-      const id = String(itemId);
-      if (!prev.some((item) => String(item.id) === id)) {
-        resolve({ ok: false, error: "Bahan baku tidak ditemukan" });
-        return prev;
-      }
-      const { list } = applyBahanDelta(prev, { [id]: addQty }, new Date().toISOString());
-      api.saveBahanBaku(list).then((result) => {
-        resolve(result?.ok ? { ok: true, stockAfter: list.find((item) => String(item.id) === id)?.stok } : { ok: false, error: "Gagal menyimpan bahan baku" });
-      }).catch(() => resolve({ ok: false, error: "Gagal menyimpan bahan baku" }));
-      return list;
-    });
-  }), []);
+    const id = String(itemId);
+    if (!bahanBaku.some((item) => String(item.id) === id)) {
+      return { ok: false, error: "Bahan baku tidak ditemukan" };
+    }
+    try {
+      // Restock = delta positif eksplisit per bahanId (BUKAN lewat resep:
+      // item_id di sini adalah id bahan, bukan id menu).
+      const res = await api.applyBahanDelta({ [id]: addQty });
+      if (!res?.ok) return { ok: false, error: res?.error || "Gagal menyimpan bahan baku" };
+      const list = Array.isArray(res.ingredients) ? res.ingredients.map(normalizeBahan) : bahanBaku;
+      setBahanBaku(list);
+      const stockAfter = list.find((item) => String(item.id) === id)?.stok;
+      return { ok: true, stockAfter };
+    } catch {
+      return { ok: false, error: "Gagal menyimpan bahan baku" };
+    }
+  }, [bahanBaku]);
 
   // ── Supplier helpers ───────────────────────────────────────────
   const upsertSupplier = useCallback((input) => {
@@ -237,6 +251,7 @@ export function useAdvancedData({ toast_ }) {
     deleteBahan,
     applyBahanUsage,
     applyIncomingRestock,
+    setBahanBaku,
     upsertSupplier,
     deleteSupplier,
     hppByMenu,

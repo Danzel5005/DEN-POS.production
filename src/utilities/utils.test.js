@@ -382,6 +382,7 @@ describe("utils.js - LocalStorage Helper (LS) & API Wrapper", () => {
     beforeEach(() => {
       mockKasirAPI = {
         loadTrx: vi.fn().mockResolvedValue([{ id: "ELEC-1" }]),
+        loadTrxFiltered: vi.fn().mockResolvedValue({ transactions: [], total: 0, page: 0, pageSize: 100 }),
         saveTrx: vi.fn().mockResolvedValue({ ok: true }),
         deleteTrx: vi.fn().mockResolvedValue({ ok: true }),
         restoreTrx: vi.fn().mockResolvedValue({ ok: true }),
@@ -408,6 +409,20 @@ describe("utils.js - LocalStorage Helper (LS) & API Wrapper", () => {
       const result = await api.loadTrx();
       expect(mockKasirAPI.loadTrx).toHaveBeenCalled();
       expect(result).toEqual([{ id: "ELEC-1" }]);
+    });
+
+    it("loadTrxFiltered merapikan baris void dari jalur IPC", async () => {
+      mockKasirAPI.loadTrxFiltered.mockResolvedValue({
+        transactions: [{ id: "v1", status: "voided" }, { id: "p1", total: 5000 }],
+        total: 2,
+        page: 0,
+        pageSize: 100,
+      });
+      const res = await api.loadTrxFiltered({ page: 0, pageSize: 100 });
+      // total & metadata server tidak boleh berubah, hanya isi baris dirapikan.
+      expect(res.total).toBe(2);
+      expect(res.transactions[0]).toMatchObject({ id: "v1", voided: true, total: 0, items: [] });
+      expect(res.transactions[1]).toEqual({ id: "p1", total: 5000 });
     });
 
     it("should forward processPayment calls to window.kasirAPI", async () => {

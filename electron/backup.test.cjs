@@ -15,6 +15,13 @@ const { createBackupService } = require("./backup.cjs");
 let dir;
 let files;
 let svc;
+let fakeDb;
+
+// better-sqlite3 tidak bisa di-require dari Node biasa (di-rebuild untuk ABI
+// Electron), jadi dailyBackup dites lewat getter palsu yang meniru `db.backup`.
+const makeFakeDb = (body = "SQLITE-COPIA") => ({
+  async backup(dest) { fs.writeFileSync(dest, body, "utf-8"); },
+});
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "kasir-backup-test-"));
@@ -23,8 +30,10 @@ beforeEach(() => {
     trx: path.join(dir, "transactions.json"),
     wal: path.join(dir, "trx.wal"),
     backups: path.join(dir, "backups"),
+    db: path.join(dir, "kasir.db"),
   };
-  svc = createBackupService({ dataDir: dir, files });
+  fakeDb = makeFakeDb();
+  svc = createBackupService({ dataDir: dir, files, getDB: () => fakeDb });
 });
 
 afterEach(() => {
@@ -110,42 +119,79 @@ describe("backup.cjs: write-ahead log", () => {
 });
 
 describe("backup.cjs: dailyBackup", () => {
-  it("tidak membuat apa pun bila transactions.json belum ada", () => {
-    svc.dailyBackup();
+  it("tidak membuat apa pun bila DB belum terbuka / file kasir.db belum ada", async () => {
+    await svc.dailyBackup();
+    expect(fs.existsSync(files.backups)).toBe(false);
+
+    // Handle DB ada tapi file belum ada -> tetap tidak membuat backup kosong.
+    fs.writeFileSync(files.db, "", "utf-8");
+    fakeDb = makeFakeDb();
+    await svc.dailyBackup();
+    expect(fs.existsSync(files.backups)).toBe(true);
+    fs.rmSync(files.backups, { recursive: true, force: true });
+    const noDb = createBackupService({ dataDir: dir, files, getDB: () => null });
+    await noDb.dailyBackup();
     expect(fs.existsSync(files.backups)).toBe(false);
   });
 
-  it("membuat salinan harian sekali saja per hari", () => {
-    svc.atomicWrite(files.trx, [{ id: "x" }]);
-    svc.dailyBackup();
+  it("menyalin DB utuh sekali saja per hari (nama kasir_YYYY-MM-DD.db)", async () => {
+    fs.writeFileSync(files.db, "db", "utf-8");
+    const path1 = await svc.dailyBackup();
     const entries = fs.readdirSync(files.backups);
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatch(/^trx_\d{4}-\d{2}-\d{2}\.json$/);
+    expect(entries[0]).toMatch(/^kasir_\d{4}-\d{2}-\d{2}\.db$/);
+    expect(path.basename(path1)).toBe(entries[0]);
+    expect(fs.readFileSync(path1, "utf-8")).toBe("SQLITE-COPIA");
+    // Tidak ada sisa file .tmp setelah rename.
+    expect(entries.some((f) => f.endsWith(".tmp"))).toBe(false);
+
     // Panggilan kedua di hari yang sama tidak menimpa / menambah file.
-    svc.dailyBackup();
+    fakeDb = makeFakeDb("LAIN");
+    await svc.dailyBackup();
     expect(fs.readdirSync(files.backups)).toHaveLength(1);
+    expect(fs.readFileSync(path1, "utf-8")).toBe("SQLITE-COPIA");
   });
 
-  it("memangkas backup lama sehingga tersisa maksimal 30 file", () => {
-    svc.atomicWrite(files.trx, []);
+  it("memakai tanggal LOKAL, bukan UTC", async () => {
+    fs.writeFileSync(files.db, "db", "utf-8");
+    const local = svc.localDayKey(new Date(2026, 0, 2, 23, 30));
+    expect(local).toBe("2026-01-02");
+    // 23:30 UTC tanggal 2 bisa sudah tanggal 3 di WIB; tanggal lokal dipakai.
+    expect(svc.localDayKey(new Date("2026-01-02T17:30:00Z"))).not.toBe("2026-01-02");
+  });
+
+  it("memangkas backup lama sehingga tersisa maksimal 30 file kasir_*.db", async () => {
+    fs.writeFileSync(files.db, "db", "utf-8");
     fs.mkdirSync(files.backups, { recursive: true });
     for (let i = 0; i < 35; i += 1) {
-      const name = `trx_2000-01-${String((i % 28) + 1).padStart(2, "0")}_${i}.json`;
-      fs.writeFileSync(path.join(files.backups, name), "[]", "utf-8");
+      const name = `kasir_2000-01-${String((i % 28) + 1).padStart(2, "0")}_${i}.db`;
+      fs.writeFileSync(path.join(files.backups, name), "lama", "utf-8");
     }
-    svc.dailyBackup();
-    const remaining = fs.readdirSync(files.backups).filter((f) => f.startsWith("trx_"));
-    expect(remaining.length).toBeLessThanOrEqual(30);
+    await svc.dailyBackup();
+    const remaining = fs.readdirSync(files.backups).filter((f) => f.startsWith("kasir_") && f.endsWith(".db"));
+    expect(remaining).toHaveLength(30);
+    // File terbaru (buatan hari ini) tidak ikut terhapus.
+    expect(remaining.some((f) => /^kasir_\d{4}-\d{2}-\d{2}\.db$/.test(f))).toBe(true);
   });
 
-  it("hanya menghapus file ber-pola trx_*.json, bukan file lain", () => {
-    svc.atomicWrite(files.trx, []);
+  it("tidak menyentuh backup trx_*.json lama maupun file lain di folder", async () => {
+    fs.writeFileSync(files.db, "db", "utf-8");
     fs.mkdirSync(files.backups, { recursive: true });
     fs.writeFileSync(path.join(files.backups, "catatan-penting.txt"), "jangan hapus", "utf-8");
     for (let i = 0; i < 32; i += 1) {
       fs.writeFileSync(path.join(files.backups, `trx_2000-01-01_${i}.json`), "[]", "utf-8");
     }
-    svc.dailyBackup();
+    await svc.dailyBackup();
     expect(fs.existsSync(path.join(files.backups, "catatan-penting.txt"))).toBe(true);
+    expect(fs.readdirSync(files.backups).filter((f) => f.startsWith("trx_"))).toHaveLength(32);
+  });
+
+  it("gagal menyalin -> tidak meninggalkan file .tmp setengah jadi", async () => {
+    fs.writeFileSync(files.db, "db", "utf-8");
+    const broken = { async backup(dest) { fs.writeFileSync(dest, "x"); throw new Error("disk penuh"); } };
+    const s = createBackupService({ dataDir: dir, files, getDB: () => broken });
+    expect(await s.dailyBackup()).toBeNull();
+    const entries = fs.readdirSync(files.backups);
+    expect(entries.filter((f) => f.includes(".tmp"))).toHaveLength(0);
   });
 });

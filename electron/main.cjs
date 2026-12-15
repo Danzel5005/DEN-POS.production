@@ -79,7 +79,11 @@ const FILES = {
   jsonBackups: path.join(DATA_DIR, "json-backups"),
 };
 
-const backup = createBackupService({ dataDir: DATA_DIR, files: FILES });
+// Backup harian butuh pegangan DB hidup (db.backup). Objek database dibuat
+// SETELAH layanan backup karena database butuh helper fs dari backup, jadi
+// getter ini menghindari import silang antar modul.
+let databaseRef = null;
+const backup = createBackupService({ dataDir: DATA_DIR, files: FILES, getDB: () => databaseRef?.getDB?.() ?? null });
 const license = createLicenseService(app);
 // Dipasang sebelum handler lain didaftarkan supaya seluruh IPC data ikut
 // terkunci saat lisensi tidak valid (bukan hanya layar yang disembunyikan).
@@ -87,7 +91,8 @@ installLicenseIpcGuard(ipcMain, () => license.isLocked(), [
   "license-check", "license-state", "license-activate", "license-regenerate", "license-hwid",
 ]);
 const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
-const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
+databaseRef = database;
+const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, getDB: database.getDB, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadBahanBaku: database.loadBahanList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
 
 // Identitas perangkat untuk cloud sync (PLAN-WEBSYNC). Secret disimpan di
 // userData (.pos_device) — satu level di atas folder data/, jadi tidak ikut
@@ -109,7 +114,7 @@ const deviceSync = createDeviceSyncService({
       minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
     }));
     const ingredientRows = ingredientsEnabled
-      ? (backup.rJSON(FILES.bahanBaku) || []).map((item) => ({
+      ? database.loadBahanList().map((item) => ({
         id: String(item.id), type: "ingredient", name: String(item.nama || item.id), unit: item.satuan || null,
         stock: Number(item.stok || 0), minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
       }))
@@ -152,8 +157,9 @@ function registerFileHandlers() {
   // Advanced feature storage (resep/HPP, bahan baku, supplier, loyalty tiers)
   ipcMain.handle("resep-load", () => backup.rJSON(FILES.resep) || {});
   ipcMain.handle("resep-save", (_e, data) => { backup.atomicWrite(FILES.resep, data); return { ok: true }; });
-  ipcMain.handle("bahan-baku-load", () => backup.rJSON(FILES.bahanBaku) || []);
-  ipcMain.handle("bahan-baku-save", (_e, list) => { backup.atomicWrite(FILES.bahanBaku, list); return { ok: true }; });
+  // bahan-baku-load / bahan-baku-save sekarang ditangani db.cjs (tabel
+  // `ingredients`, Fase 7a). bahan-baku.json tetap ditulis saat fallback /
+  // restore v1 supaya backup lama & rollback tetap jalan.
   ipcMain.handle("supplier-load", () => backup.rJSON(FILES.supplier) || []);
   ipcMain.handle("supplier-save", (_e, list) => { backup.atomicWrite(FILES.supplier, list); return { ok: true }; });
   ipcMain.handle("loyalty-tiers-load", () => backup.rJSON(FILES.loyaltyTiers) || []);
@@ -242,6 +248,20 @@ app.whenReady().then(() => {
   process.on("unhandledRejection", (reason) => console.error("[Main] Unhandled rejection:", reason));
 
   let businessReady = false;
+  let backupTimer = null;
+  // Restoran sering membiarkan PC menyala berhari-hari, jadi backup harian
+  // tidak cukup hanya saat startup: cek tiap jam apakah backup hari ini sudah
+  // ada (dailyBackup sendiri idempoten — tidak membuat file kedua).
+  function startDailyBackupTimer() {
+    if (backupTimer) return;
+    backupTimer = setInterval(() => {
+      backup.dailyBackup().catch((err) => console.error("[Backup] Cek backup harian gagal:", err.message));
+    }, 60 * 60 * 1000);
+    backupTimer.unref();
+  }
+  function stopDailyBackupTimer() {
+    if (backupTimer) { clearInterval(backupTimer); backupTimer = null; }
+  }
   // Lisensi diperiksa sebelum data bisnis disentuh. Saat terkunci cukup buka
   // layar aktivasi; aktivasi yang berhasil memanggil init ini sekali.
   function initializeBusinessData() {
@@ -250,10 +270,12 @@ app.whenReady().then(() => {
     database.initDB();
     database.migrateJSONToSQLite();
     database.migrateMenuToProducts();
+    database.migrateBahanToIngredients();
     const openShift = database.loadShifts().find((shift) => shift.status === "open");
     currentSoftwareUser = (backup.rJSON(FILES.users) || []).find((user) => user.username === openShift?.username) || null;
     backup.walRecover();
-    backup.dailyBackup();
+    backup.dailyBackup().catch((err) => console.error("[Backup] Backup harian gagal:", err.message));
+    startDailyBackupTimer();
     // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.
     deviceSync.syncAutoSyncState();
   }
@@ -284,6 +306,9 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   deviceSync.stopAutoSync();
+  stopDailyBackupTimer();
   database.closeDB();
   if (process.platform !== "darwin") app.quit();
 });
+
+app.on("before-quit", () => { stopDailyBackupTimer(); });

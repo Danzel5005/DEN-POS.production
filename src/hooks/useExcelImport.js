@@ -155,7 +155,9 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
 
       // 3. Bahan baku (gabung berdasarkan id).
       if (plan.bahanToUpsert.length && advancedData?.saveBahanBaku) {
-        await advancedData.saveBahanBaku(mergeBahan(existingBahan, plan.bahanToUpsert));
+        // Impor Excel memang menimpa stok bahan existing (EXCEL_TEMPLATE.md §9),
+        // jadi lewat jalur overwrite eksplisit — bukan saveBahanBaku biasa.
+        await advancedData.saveBahanBaku(mergeBahan(existingBahan, plan.bahanToUpsert), { overwriteStock: true });
       }
 
       // 4. Resep (gabung, resep import menggantikan baris menu ybs).
