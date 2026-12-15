@@ -19,6 +19,36 @@ const statusColor = {
   [ROW_ERROR]: { bg: COLOR_PALETTE.dangerLight, fg: COLOR_PALETTE.danger },
 };
 
+// Bahan baku cukup dibaca dari state renderer; sheet Restock butuh daftar
+// bahan TERKINI untuk mencocokkan nama, jadi ditampilkan apa adanya.
+function RestockPreview({ rows, existingBahan }) {
+  const valid = (rows || []).filter((r) => r.status !== ROW_ERROR);
+  const errors = (rows || []).filter((r) => r.status === ROW_ERROR);
+  if (!valid.length && !errors.length) return null;
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <div style={label}>Restock stok ({valid.length} baris)</div>
+      {valid.map((r) => {
+        const now = Number(existingBahan.find((b) => String(b.id) === r.data.bahanId)?.stok) || 0;
+        return (
+          <div key={r.index} style={{ ...row, justifyContent: "space-between", gap: 8, padding: "3px 0", borderBottom: `1px solid ${BD}`, fontSize: TYPOGRAPHY.label.fontSize }}>
+            <span>{r.data.nama}</span>
+            <span>
+              +{r.data.qty} {r.data.satuan} &middot; {now} → {now + Number(r.data.qty)}
+              {r.data.hargaSatuan !== undefined && ` · ${money(r.data.hargaSatuan)}/satuan`}
+            </span>
+          </div>
+        );
+      })}
+      {errors.map((r) => (
+        <div key={`e-${r.index}`} style={{ fontSize: TYPOGRAPHY.label.fontSize, color: COLOR_PALETTE.danger }}>
+          [Restock baris {r.index + 2}] {r.errors.join("; ")}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
   const imp = useExcelImport({ menu, cats, advancedData, toast_, onImported });
   const fileRef = useRef(null);
@@ -27,6 +57,7 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
   const vMenu = imp.validated?.vMenu;
   const vBahan = imp.validated?.vBahan;
   const vResep = imp.validated?.vResep;
+  const vRestock = imp.validated?.vRestock;
 
   const pickFile = () => fileRef.current?.click();
 
@@ -78,7 +109,7 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
     <div style={card}>
       <div style={sectionTitle}>Import dari Excel</div>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 8 }}>
-        Unggah file .xlsx dengan sheet <b>Menu</b>, <b>BahanBaku</b>, dan/atau <b>Resep</b>.
+        Unggah file .xlsx dengan sheet <b>Menu</b>, <b>BahanBaku</b>, <b>Resep</b>, dan/atau <b>Restock</b>.
         Kategori baru otomatis dibuat. Stok menu yang sudah ada tidak ditimpa.
       </div>
 
@@ -119,6 +150,7 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
             <span>· Bahan baru {plan.stats.bahanNew}</span>
             <span>· Konflik bahan {plan.stats.bahanConflict}</span>
             <span>· Resep {plan.stats.resepOk}</span>
+            <span>· Restock {plan.stats.restockOk}</span>
             {plan.stats.menusWithResep > 0 && <span>· {plan.stats.menusWithResep} menu pakai resep</span>}
             {plan.newCategories.length > 0 && <span>· {plan.newCategories.length} kategori baru</span>}
           </div>
@@ -155,6 +187,8 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
             </div>
           )}
 
+          <RestockPreview rows={vRestock?.rows} existingBahan={advancedData?.bahanBaku || []} />
+
           {(menuErr.length > 0 || bahanErr.length > 0 || resepErr.length > 0) && (
             <div style={{ marginBottom: 8 }}>
               <div style={label}>Baris dilewati (tidak bisa diproses)</div>
@@ -186,7 +220,7 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
 
       {imp.step === "done" && imp.result && (
         <div style={{ ...card, background: COLOR_PALETTE.primaryLight, border: "none", marginBottom: 0 }}>
-          <b>Import selesai.</b> Menu: {imp.result.menu} · Bahan: {imp.result.bahan} · Resep (menu): {imp.result.resepMenu} · Kategori baru: {imp.result.kategori}
+          <b>Import selesai.</b> Menu: {imp.result.menu} · Bahan: {imp.result.bahan} · Resep (menu): {imp.result.resepMenu} · Kategori baru: {imp.result.kategori} · Restock: {imp.result.restock}
         </div>
       )}
     </div>

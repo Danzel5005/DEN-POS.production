@@ -285,6 +285,45 @@ function create(ctx) {
       } catch (err) { console.error("[stock-in] Error:", err.message); return { ok: false, error: err.message }; }
     });
 
+    // `stock-in-batch` — stok masuk BANYAK menu sekaligus (satu simpan).
+    // Dihitung sebagai delta di dalam satu transaksi, jadi aman dipakai saat
+    // kasir sedang melayani: tiap baris menambah stok TERKINI, bukan menimpanya.
+    // Baris yang gagal (item tak ada / stok tak terbatas / qty invalid) dilaporkan
+    // di `skipped` dan tidak mengubah apa pun untuk baris itu.
+    ipcMain.handle("stock-in-batch", (_e, { rows, note, actor } = {}) => {
+      if (!ctx.db) return { ok: false, error: "database belum siap" };
+      const list = Array.isArray(rows) ? rows : [];
+      if (!list.length) return { ok: false, error: "Tidak ada baris untuk disimpan" };
+      try {
+        const stock = {};
+        const skipped = [];
+        const run = ctx.db.transaction(() => {
+          for (const r of list) {
+            const addQty = Number(r?.qty) || 0;
+            if (r?.id === undefined || r?.id === null || addQty <= 0) { skipped.push({ id: r?.id ?? null, reason: "qty tidak valid" }); continue; }
+            const applied = applyStockDelta({ [String(r.id)]: addQty }, { type: "in", ref: null, actor, note });
+            if (!Object.keys(applied).length) { skipped.push({ id: r.id, reason: "item tak ada atau stok tak terbatas" }); continue; }
+            Object.assign(stock, applied);
+            const modalBaru = r?.modalBaru;
+            if (modalBaru !== undefined && modalBaru !== null && modalBaru !== "") {
+              const m = parseInt(modalBaru);
+              if (!Number.isNaN(m) && m >= 0) {
+                const row = ctx.db.prepare("SELECT data FROM products WHERE menu_id = ?").get(String(r.id));
+                if (row) {
+                  const data = JSON.parse(row.data || "{}");
+                  data.modal = m;
+                  ctx.db.prepare("UPDATE products SET data = ? WHERE menu_id = ?").run(JSON.stringify(data), String(r.id));
+                }
+              }
+            }
+          }
+        });
+        run();
+        if (!Object.keys(stock).length) return { ok: false, error: "Tidak ada baris yang bisa diproses", skipped };
+        return { ok: true, stock, skipped, menu: loadMenuList() };
+      } catch (err) { console.error("[stock-in-batch] Error:", err.message); return { ok: false, error: err.message }; }
+    });
+
     // `stock-opname` menyetel stok fisik hasil hitung (type "opname"). Delta
     // dihitung dari stok sistem saat itu; kalau beda, dicatat sebagai mutasi.
     ipcMain.handle("stock-opname", (_e, rows, meta = {}) => {

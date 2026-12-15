@@ -172,6 +172,43 @@ export function useAdvancedData({ toast_ }) {
     }
   }, [resep, toast_]);
 
+  // setBahanStockBatch — restock massal & set stok banyak baris. Berbeda dari
+  // saveBahanBaku (yang menulis seluruh daftar dari state renderer), stok di
+  // sini dihitung di main process per baris, jadi aman dijalankan saat kasir
+  // sedang melayani transaksi.
+  const setBahanStockBatch = useCallback(async ({ deltas, sets, harga } = {}) => {
+    try {
+      const res = await api.setBahanStockBatch({ deltas, sets, harga });
+      if (Array.isArray(res?.ingredients)) setBahanBaku(res.ingredients.map(normalizeBahan));
+      return res;
+    } catch (err) {
+      if (toast_) toast_("Gagal memperbarui stok bahan baku", "err");
+      return { ok: false, error: String(err?.message || err) };
+    }
+  }, [toast_]);
+
+  // restockBanyak — tambah stok banyak bahan sekaligus (satu simpan).
+  // qty = delta, dihitung di main process, aman saat transaksi berjalan.
+  const restockBanyak = useCallback(async (rows = [], note) => {
+    const deltas = {};
+    const harga = [];
+    for (const r of Array.isArray(rows) ? rows : []) {
+      const qty = Number(r?.qty) || 0;
+      if (!r?.id || qty <= 0) continue;
+      deltas[String(r.id)] = (deltas[String(r.id)] || 0) + qty;
+      if (r.modalBaru !== undefined && r.modalBaru !== "" && r.modalBaru !== null) {
+        harga.push({ id: r.id, hargaSatuan: Number(r.modalBaru) });
+      }
+    }
+    if (!Object.keys(deltas).length) return { ok: false, error: "Tidak ada bahan dengan jumlah > 0" };
+    const res = await setBahanStockBatch({ deltas, harga });
+    if (res?.ok !== false) {
+      const count = Object.keys(deltas).length;
+      toast_?.(`Restock ${count} bahan tersimpan${note ? ` · ${note}` : ""}`, "ok");
+    }
+    return res;
+  }, [setBahanStockBatch, toast_]);
+
   const applyIncomingRestock = useCallback(async (itemId, qty) => {
     const addQty = Number(qty);
     if (!itemId || !Number.isFinite(addQty) || addQty <= 0) {
@@ -251,6 +288,8 @@ export function useAdvancedData({ toast_ }) {
     deleteBahan,
     applyBahanUsage,
     applyIncomingRestock,
+    setBahanStockBatch,
+    restockBanyak,
     setBahanBaku,
     upsertSupplier,
     deleteSupplier,

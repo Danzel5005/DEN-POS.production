@@ -19,6 +19,7 @@
 export const SHEET_MENU = "Menu";
 export const SHEET_BAHAN = "BahanBaku";
 export const SHEET_RESEP = "Resep";
+export const SHEET_RESTOCK = "Restock";
 
 // Status per baris hasil validasi.
 export const ROW_NEW = "new";
@@ -76,16 +77,19 @@ export async function parseImportWorkbook(arrayBuffer) {
   const menuRows = readSheet([SHEET_MENU, "Menu ", "menu"]);
   const bahanRows = readSheet([SHEET_BAHAN, "Bahan Baku", "bahanbaku", "bahan"]);
   const resepRows = readSheet([SHEET_RESEP, "Recipe", "resep"]);
+  const restockRows = readSheet([SHEET_RESTOCK, "Restock Bahan", "Stok Masuk", "restockbahan"]);
 
   const found = [];
   if (pick([SHEET_MENU, "menu"])) found.push(SHEET_MENU);
   if (pick([SHEET_BAHAN, "Bahan Baku", "bahanbaku"])) found.push(SHEET_BAHAN);
   if (pick([SHEET_RESEP, "Recipe"])) found.push(SHEET_RESEP);
+  if (pick([SHEET_RESTOCK, "Restock Bahan", "Stok Masuk"])) found.push(SHEET_RESTOCK);
 
   return {
     menuRows,
     bahanRows,
     resepRows,
+    restockRows,
     sheetNames: wb.SheetNames,
     foundSheets: found,
   };
@@ -250,7 +254,65 @@ export function validateBahanRows(rows, existingBahan = []) {
       supplierId: existing?.supplierId || "",
     };
 
-    out.push({ index, status: existing ? ROW_CONFLICT : ROW_NEW, data, existing });
+    out.push({ index, status: existing ? ROW_CONFLICT : ROW_NEW, data, existing, stokProvided: stok !== null });
+  });
+
+  return { rows: out, errors: out.filter((r) => r.status === ROW_ERROR) };
+}
+
+// ── 3b. Validasi Restock (delta stok) ──────────────────────────────────────
+
+// Sheet `Restock`: qty = TAMBAHAN ke stok, bukan stok akhir. Karena itu baris
+// di sini tidak pernah "konflik" — tidak ada yang bisa ditimpa. Stok baru
+// dihitung main process saat commit (delta), sehingga penjualan yang terjadi
+// selama jeda baca file tidak hilang.
+export function validateRestockRows(rows, existingBahan = []) {
+  const list = Array.isArray(rows) ? rows : [];
+  const byId = new Map();
+  const byName = new Map();
+  for (const b of Array.isArray(existingBahan) ? existingBahan : []) {
+    if (b?.id !== undefined && b?.id !== null) byId.set(String(b.id), b);
+    if (b?.nama) byName.set(normKey(b.nama), b);
+  }
+
+  const out = [];
+  const seen = new Set();
+
+  list.forEach((raw, index) => {
+    const ref = toStr(field(raw, "bahan", "namaBahan", "bahanId", "nama", "name"));
+    const qty = toNum(field(raw, "qty", "jumlah", "quantity", "tambah"));
+    const hargaSatuan = toNum(field(raw, "hargaSatuan", "harga", "harga_satuan", "price"));
+    const catatan = toStr(field(raw, "catatan", "note", "keterangan"));
+
+    const errors = [];
+    if (!ref) errors.push("Bahan wajib diisi");
+    if (qty === null || qty <= 0) errors.push("qty harus > 0");
+
+    const hit = ref ? (byId.get(ref) || byName.get(normKey(ref)) || null) : null;
+    if (ref && !hit) errors.push(`Bahan "${ref}" tidak ditemukan`);
+
+    if (hit && seen.has(String(hit.id))) errors.push("Bahan duplikat di dalam file — gabungkan jadi satu baris");
+    if (hit) seen.add(String(hit.id));
+
+    if (errors.length) {
+      out.push({ index, status: ROW_ERROR, errors, data: { ref, qty, hargaSatuan, catatan } });
+      return;
+    }
+
+    out.push({
+      index,
+      status: ROW_NEW,
+      data: {
+        bahanId: String(hit.id),
+        nama: hit.nama,
+        satuan: hit.satuan || "",
+        qty,
+        // undefined = harga bahan tidak diubah.
+        hargaSatuan: hargaSatuan !== null && hargaSatuan >= 0 ? Math.round(hargaSatuan) : undefined,
+        catatan,
+      },
+      existing: hit,
+    });
   });
 
   return { rows: out, errors: out.filter((r) => r.status === ROW_ERROR) };
@@ -334,14 +396,16 @@ export function buildResolvers(validatedMenu, validatedBahan, existingMenu = [],
 // Gabungkan validasi + keputusan user menjadi rencana commit final.
 //   decisions: { menu: { [index]: "keep"|"overwrite" }, bahan: { [index]: ... } }
 // Return:
-//   { menuToUpsert, bahanToUpsert, resepToSet, newCategories, stats, hasPendingDecisions }
+//   { menuToUpsert, bahanToUpsert, restockDeltas, resepToSet, newCategories, stats, hasPendingDecisions }
 //  - menuToUpsert: array record siap dikirim ke bulkUpsertMenu.
 //  - bahanToUpsert: array bahan siap disimpan (existing + import digabung oleh
 //    pemanggil dengan state saat ini; di sini hanya berisi entri yang berubah).
+//  - restockDeltas: [{ bahanId, qty, hargaSatuan?, catatan }] — DITERAPKAN
+//    SEBAGAI DELTA oleh main process, bukan dengan menulis daftar stok.
 //  - resepToSet: map menuId -> [{ bahanId, qty }] hasil import (untuk digabung
 //    dengan resep existing oleh pemanggil).
 //  - newCategories: kategori baru yang harus dibuat sebelum upsert menu.
-export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, decisions = {}) {
+export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, decisions = {}, validatedRestock = null) {
   const menuDecisions = decisions.menu || {};
   const bahanDecisions = decisions.bahan || {};
 
@@ -380,6 +444,10 @@ export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, d
   }
 
   const bahanByRefId = new Map();
+  // Hanya baris yang sel Stok-nya benar-benar DIISI yang boleh menyetel stok.
+  // Sel kosong divalidasi jadi 0; tanpa penanda ini, "Timpa" akan
+  // mengosongkan stok bahan yang tidak dimaksudkan.
+  const bahanStockSets = [];
   for (const r of validatedBahan?.rows || []) {
     if (r.status === ROW_ERROR) continue;
     if (r.status === ROW_CONFLICT) {
@@ -392,6 +460,7 @@ export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, d
       }
       bahanToUpsert.push({ ...r.existing, ...r.data });
       bahanByRefId.set(String(r.data.id), { ...r.existing, ...r.data });
+      if (r.stokProvided) bahanStockSets.push({ id: r.data.id, stok: Number(r.data.stok) });
     } else {
       bahanToUpsert.push(r.data);
       bahanByRefId.set(String(r.data.id), r.data);
@@ -408,6 +477,10 @@ export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, d
     resepToSet[menuId].push({ bahanId: String(r.data.bahanId), qty: Number(r.data.qty) });
   }
 
+  const restockDeltas = (validatedRestock?.rows || [])
+    .filter((r) => r.status !== ROW_ERROR)
+    .map((r) => ({ ...r.data }));
+
   // Menu yang punya resep -> modal diabaikan (resep sumber kebenaran).
   const menusWithResep = new Set(Object.keys(resepToSet));
   for (const item of menuToUpsert) {
@@ -418,6 +491,8 @@ export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, d
     menuToUpsert,
     bahanToUpsert,
     resepToSet,
+    restockDeltas,
+    bahanStockSets,
     newCategories: validatedMenu?.newCategories || [],
     resepSkipped,
     conflictMenuIds: [...conflictMenuIds],
@@ -432,6 +507,8 @@ export function buildImportPlan(validatedMenu, validatedBahan, validatedResep, d
       bahanKept: keptBahan,
       resepOk: (validatedResep?.rows || []).filter((r) => r.status !== ROW_ERROR).length,
       resepError: (validatedResep?.rows || []).filter((r) => r.status === ROW_ERROR).length,
+      restockOk: restockDeltas.length,
+      restockError: (validatedRestock?.rows || []).filter((r) => r.status === ROW_ERROR).length,
       menusWithResep: menusWithResep.size,
     },
     hasPendingDecisions: pending > 0,

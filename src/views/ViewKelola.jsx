@@ -5,6 +5,7 @@ import StockBadge from "../components/StockBadge.jsx";
 import StockAlertPanel from "../components/StockAlertPanel.jsx";
 import { isAdvancedFeatureOn } from "../constants/advancedFeatures.js";
 import StockInModal from "../components/modals/StockInModal.jsx";
+import StokMasukBanyakModal from "../components/modals/StokMasukBanyakModal.jsx";
 import OpnameModal from "../components/modals/OpnameModal.jsx";
 import { csvRestock } from "../utilities/csvbuild.js";
 import { modalInfo } from "../utilities/resepHpp.js";
@@ -27,6 +28,7 @@ onImported,
 }) {
   const [stockInItem, setStockInItem] = useState(null);
   const [opnameOpen, setOpnameOpen] = useState(false);
+  const [stokBanyakOpen, setStokBanyakOpen] = useState(false);
 
   // Sinkronkan stok baru hasil stok-masuk / opname ke state menu React.
   const syncStock = useCallback((res) => {
@@ -90,6 +92,18 @@ onImported,
     );
   };
 
+ // Stok masuk banyak item sekaligus (satu simpan). Delta diterapkan main
+ // process per baris, jadi aman saat kasir sedang melayani transaksi.
+ const simpanStokBanyak = useCallback(async (rows, note) => {
+   const res = await api.stockInBatch({ rows, note });
+   if (res?.ok === false) return res;
+   if (res?.stock && applyStockView) applyStockView(res.stock);
+   toast_?.(`Stok masuk ${rows.length} item tersimpan`, "ok");
+   const skipped = Array.isArray(res?.skipped) ? res.skipped : [];
+   if (skipped.length) toast_?.(`${skipped.length} baris dilewati (item tak ada / stok tak terbatas)`, "err");
+   return res;
+ }, [applyStockView, toast_]);
+
  const exportRestock = (restockRows) => {
     if (!restockRows || restockRows.length === 0) return;
     const d = new Date();
@@ -128,6 +142,9 @@ onImported,
             {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
           </div>
           <button onClick={()=>setCatModal(true)} style={{background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Kelola Kategori</button>
+          {menu.filter(m=>m.stok!==null&&m.stok!==undefined).length>0 && (
+            <button onClick={()=>setStokBanyakOpen(true)} style={{background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Stok Masuk Banyak</button>
+          )}
           <button onClick={openAdd} style={{background:G,color:W,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>+ Tambah Menu</button>
         {menu.length>0 && (
          <button onClick={()=>setConfirmDel({type:"allMenu"})}
@@ -188,6 +205,18 @@ onImported,
       )}
       {opnameOpen && (
         <OpnameModal menu={menu} toast_={toast_} onClose={()=>setOpnameOpen(false)} onDone={syncStock} />
+      )}
+      {stokBanyakOpen && (
+        <StokMasukBanyakModal
+          menu={menu}
+          toast_={toast_}
+          onClose={()=>setStokBanyakOpen(false)}
+          onDone={async (rows, note) => {
+            const res = await simpanStokBanyak(rows, note);
+            if (res?.ok !== false) setStokBanyakOpen(false);
+            return res;
+          }}
+        />
       )}
     </div>
   );

@@ -3,6 +3,7 @@ import {
   normKey,
   validateMenuRows,
   validateBahanRows,
+  validateRestockRows,
   validateResepRows,
   buildResolvers,
   buildImportPlan,
@@ -264,6 +265,42 @@ describe("resolvers & resep", () => {
 });
 
 // ---------------------------------------------------------------------------
+// validateRestockRows
+// ---------------------------------------------------------------------------
+describe("validateRestockRows", () => {
+  const rowRestock = (o) => ({ bahan: "", qty: "", hargaSatuan: "", catatan: "", ...o });
+
+  it("qty = TAMBAHAN, dicocokkan lewat nama atau bahanId", () => {
+    const { rows } = validateRestockRows(
+      [rowRestock({ bahan: "susu", qty: 500 }), rowRestock({ bahan: "bahan_1", qty: 200, hargaSatuan: 130 })],
+      EXISTING_BAHAN
+    );
+    expect(rows.map((r) => r.status)).toEqual([ROW_NEW, ROW_NEW]);
+    expect(rows[0].data).toMatchObject({ bahanId: "bahan_2", qty: 500, hargaSatuan: undefined });
+    expect(rows[1].data).toMatchObject({ bahanId: "bahan_1", qty: 200, hargaSatuan: 130 });
+  });
+
+  it("bahan tak dikenal / qty <= 0 -> ERROR", () => {
+    const { rows } = validateRestockRows(
+      [rowRestock({ bahan: "Hantu", qty: 5 }), rowRestock({ bahan: "Susu", qty: 0 })],
+      EXISTING_BAHAN
+    );
+    expect(rows[0].status).toBe(ROW_ERROR);
+    expect(rows[0].errors.join(" ")).toContain("tidak ditemukan");
+    expect(rows[1].status).toBe(ROW_ERROR);
+  });
+
+  it("bahan duplikat di dalam file -> baris kedua ERROR (cegah dobel restock)", () => {
+    const { rows } = validateRestockRows(
+      [rowRestock({ bahan: "Susu", qty: 5 }), rowRestock({ bahan: "susu", qty: 3 })],
+      EXISTING_BAHAN
+    );
+    expect(rows[0].status).toBe(ROW_NEW);
+    expect(rows[1].status).toBe(ROW_ERROR);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // buildImportPlan
 // ---------------------------------------------------------------------------
 describe("buildImportPlan", () => {
@@ -354,6 +391,28 @@ describe("buildImportPlan", () => {
     expect(r2.bahanToUpsert[0].id).toBe("bahan_2");
   });
 
+  it("sheet Restock masuk plan sebagai restockDeltas, bukan bahanToUpsert", () => {
+    const vm = validateMenuRows([], EXISTING_MENU, EXISTING_CATS);
+    const vb = validateBahanRows([], EXISTING_BAHAN);
+    const vr = validateResepRows([], new Map(), new Map());
+    const vRestock = validateRestockRows([{ bahan: "Susu", qty: 250, hargaSatuan: "", catatan: "beli" }], EXISTING_BAHAN);
+    const result = buildImportPlan(vm, vb, vr, {}, vRestock);
+    expect(result.restockDeltas).toHaveLength(1);
+    expect(result.restockDeltas[0]).toMatchObject({ bahanId: "bahan_2", qty: 250, catatan: "beli" });
+    expect(result.bahanToUpsert).toHaveLength(0);
+    expect(result.stats.restockOk).toBe(1);
+  });
+
+  it("baris restock error tidak ikut diterapkan", () => {
+    const vm = validateMenuRows([], EXISTING_MENU, EXISTING_CATS);
+    const vb = validateBahanRows([], EXISTING_BAHAN);
+    const vr = validateResepRows([], new Map(), new Map());
+    const vRestock = validateRestockRows([{ bahan: "Hantu", qty: 1 }], EXISTING_BAHAN);
+    const result = buildImportPlan(vm, vb, vr, {}, vRestock);
+    expect(result.restockDeltas).toHaveLength(0);
+    expect(result.stats.restockError).toBe(1);
+  });
+
   it("stats menghitung new/conflict/error dengan benar", () => {
     const { result } = plan(
       [
@@ -417,5 +476,17 @@ describe("parseImportWorkbook", () => {
     expect(parsed.menuRows).toHaveLength(1);
     expect(parsed.bahanRows).toHaveLength(0);
     expect(parsed.resepRows).toHaveLength(0);
+    expect(parsed.restockRows).toHaveLength(0);
+  });
+
+  it("sheet Restock terbaca dan dikenali sendirian", async () => {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ Bahan: "Gula", qty: 10 }]), "Restock");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+
+    const parsed = await parseImportWorkbook(buf);
+    expect(parsed.restockRows).toHaveLength(1);
+    expect(parsed.foundSheets).toContain("Restock");
   });
 });

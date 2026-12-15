@@ -124,7 +124,10 @@ Tab baru **"Stok Bahan"** di `Dashboard.jsx` (mobile-first; pemilik kemungkinan 
   - Batas 500 baris per berkas. Hasil submit sebagai satu batch.
   - Tombol "Unduh template" (berisi bahan saat ini dengan qty kosong).
 
-**Import/Export (software)**: v1 cukup form UI. Impor Excel restock di software (sheet `Restock` di `src/utilities/excelImport.js`) ditunda ke v1.1 karena pola dan validatornya sudah ada dan bisa dipakai ulang.
+**Import/Export (software)**: sheet `Restock` sudah tersedia di `src/utilities/excelImport.js`
+(`validateRestockRows`), memakai `qty` sebagai **tambahan** dan diterapkan lewat
+IPC `bahan-stock-batch` (delta per baris, satu transaksi) sehingga aman dipakai
+saat kasir sedang melayani. Tombol "Restock Banyak" memakai jalur yang sama.
 
 ---
 

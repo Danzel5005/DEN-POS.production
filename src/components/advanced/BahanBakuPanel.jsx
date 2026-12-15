@@ -2,6 +2,7 @@ import { memo, useMemo, useRef, useState } from "react";
 import { BD, MT, TX, RADIUS, TYPOGRAPHY, COLOR_PALETTE, row } from "../../constants/design.js";
 import BahanDetailModal from "../modals/BahanDetailModal.jsx";
 import BahanListModal from "../modals/BahanListModal.jsx";
+import RestockBanyakModal from "../modals/RestockBanyakModal.jsx";
 import { sectionTitle, card, label, input, btnPrimary, btnGhost, btnDanger, money } from "./PanelStyles.js";
 
 // Batas jumlah bahan yang tampil di daftar ringkas Bahan Baku. Bila daftar
@@ -18,6 +19,7 @@ function BahanBakuPanel({ advancedData, toast_, addUndo, suppliers, menu }) {
   const [detail, setDetail] = useState(null);
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [restockOpen, setRestockOpen] = useState(false);
   const editing = !!form.id;
 
   const reset = () =>
@@ -78,11 +80,16 @@ function BahanBakuPanel({ advancedData, toast_, addUndo, suppliers, menu }) {
     <div ref={panelRef} style={card}>
       <div style={{ ...sectionTitle, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
         <span>Bahan Baku ({list.length})</span>
-        {q && (
-          <span style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600, color: MT, textTransform: "none", letterSpacing: 0 }}>
-            {filtered.length} hasil
-          </span>
-        )}
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          {q && (
+            <span style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600, color: MT, textTransform: "none", letterSpacing: 0 }}>
+              {filtered.length} hasil
+            </span>
+          )}
+          {list.length > 0 && (
+            <button style={btnPrimary} onClick={() => setRestockOpen(true)}>Restock Banyak</button>
+          )}
+        </div>
       </div>
 
       {advancedData.lowStock?.length > 0 && (
@@ -203,6 +210,19 @@ function BahanBakuPanel({ advancedData, toast_, addUndo, suppliers, menu }) {
           onEdit={editRow}
           onDelete={remove}
           onClose={() => setShowAll(false)}
+        />
+      )}
+
+      {restockOpen && (
+        <RestockBanyakModal
+          bahan={list}
+          toast_={toast_}
+          onClose={() => setRestockOpen(false)}
+          onDone={async (rows, note) => {
+            const res = await advancedData.restockBanyak?.(rows, note);
+            if (res?.ok !== false) setRestockOpen(false);
+            return res;
+          }}
         />
       )}
 

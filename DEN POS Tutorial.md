@@ -337,6 +337,12 @@ Kalau kamu punya banyak menu, kamu tidak perlu memasukkannya satu per satu. Guna
 4. Aplikasi akan memberi tahu baris mana yang berhasil dan mana yang ditolak.
 5. Setelah selesai, **daftar menu akan otomatis diperbarui** (tidak perlu restart).
 
+**Restock massal setelah belanja** — pakai sheet **`Restock`** (`Bahan | qty | HargaSatuan | Catatan`).
+`qty` di sheet itu berarti **tambahan**, bukan stok akhir, dan aman dipakai
+walau kasir sedang melayani transaksi. Kalau tidak mau lewat Excel, ada tombol
+**Restock Banyak** di panel Bahan Baku (Fitur Lanjutan) dan **Stok Masuk Banyak**
+di halaman Kelola Menu.
+
 
 ---
 

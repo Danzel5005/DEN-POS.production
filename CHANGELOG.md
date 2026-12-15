@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented in this file.
 
+## Belum dirilis — Restock massal aman saat transaksi berjalan
+
+### Fitur Baru
+
+- **Sheet `Restock` di impor Excel.** Kolom `Bahan | qty | HargaSatuan | Catatan`.
+  `qty` di sheet ini berarti **tambahan** (delta), bukan stok akhir. Bahan harus
+  sudah ada; satu bahan hanya boleh muncul sekali per file. Harga satuan
+  opsional untuk memperbarui harga beli terakhir.
+- **Restock Banyak** di panel Bahan Baku (Fitur Lanjutan): isi qty tambahan
+  untuk banyak bahan lalu simpan sekali.
+- **Stok Masuk Banyak** di halaman Kelola Menu: catat kedatangan stok banyak
+  menu sekaligus, dengan modal baru opsional per baris.
+- IPC baru `bahan-stock-batch` dan `stock-in-batch`; keduanya menerapkan delta
+  per baris di dalam satu transaksi SQLite.
+
+### Perbaikan
+
+- **Impor Excel tidak lagi menimpa stok seluruh daftar bahan.** Sebelumnya
+  jalur impor mengirim daftar lengkap dengan `overwriteStock`, sehingga stok
+  bahan yang tidak disebut di file ikut kembali ke nilai lama dan penjualan
+  yang terjadi selama impor bisa hilang. Sekarang hanya baris yang diminta
+  yang berubah: sheet `Restock` menambah delta, dan sheet `BahanBaku` hanya
+  menyetel stok barang yang sel Stok-nya benar-benar diisi.
+- Sel `Stok` kosong pada sheet `BahanBaku` tidak lagi dianggap 0 saat memilih
+  Timpa, sehingga tidak mengosongkan stok bahan existing.
+
+
 ## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang
 
 ### Fitur Baru dan Penyempurnaan

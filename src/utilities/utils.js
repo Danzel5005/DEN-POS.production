@@ -348,6 +348,31 @@ async deleteTrx(id, opts) {
     this.logMovementLS({ productId: id, nama: it.nama, type: "in", delta: after - before, stokAfter: after, note, actor });
     return { ok: true, stock: { [id]: after }, menu: list };
   },
+  // Stok masuk BANYAK menu sekaligus (restock massal). Browser fallback
+  // memakai aturan yang sama: delta di stok TERKINI + mutasi "in" per baris.
+  async stockInBatch({ rows, note, actor } = {}) {
+    if (window.kasirAPI?.stockInBatch) return window.kasirAPI.stockInBatch({ rows, note, actor });
+    const list = LS("ykk_menu") || [];
+    const stock = {};
+    const skipped = [];
+    for (const r of Array.isArray(rows) ? rows : []) {
+      const addQty = Number(r?.qty) || 0;
+      if (r?.id === undefined || r?.id === null || addQty <= 0) { skipped.push({ id: r?.id ?? null, reason: "qty tidak valid" }); continue; }
+      const it = list.find((m) => String(m.id) === String(r.id));
+      if (!it || it.stok === null || it.stok === undefined) { skipped.push({ id: r.id, reason: "item tak ada atau stok tak terbatas" }); continue; }
+      const before = Number(it.stok);
+      const after = Math.max(0, before + addQty);
+      it.stok = after;
+      if (r.modalBaru !== undefined && r.modalBaru !== null && r.modalBaru !== "") {
+        const m = parseInt(r.modalBaru); if (!Number.isNaN(m) && m >= 0) it.modal = m;
+      }
+      stock[r.id] = after;
+      this.logMovementLS({ productId: r.id, nama: it.nama, type: "in", delta: after - before, stokAfter: after, note, actor });
+    }
+    if (!Object.keys(stock).length) return { ok: false, error: "Tidak ada baris yang bisa diproses", skipped };
+    LS("ykk_menu", list);
+    return { ok: true, stock, skipped, menu: list };
+  },
   // Set stok langsung tanpa log (peralihan null <-> angka). Browser fallback.
   async stockSet(id, stok) {
     if (window.kasirAPI?.stockSet) return window.kasirAPI.stockSet({ id, stok });
@@ -398,9 +423,37 @@ async deleteTrx(id, opts) {
   async saveResep(v){ if(window.kasirAPI?.saveResep) return window.kasirAPI.saveResep(v); LS("ykk_resep", v); return { ok: true }; },
   async loadBahanBaku(){ if(window.kasirAPI?.loadBahanBaku) return await window.kasirAPI.loadBahanBaku(); return (LS("ykk_bahan_baku") || []); },
   async saveBahanBaku(list){ if(window.kasirAPI?.saveBahanBaku) return window.kasirAPI.saveBahanBaku(list); LS("ykk_bahan_baku", mergeBahanKeepingStok(LS("ykk_bahan_baku") || [], list)); return { ok: true }; },
-  // Impor Excel memang menimpa stok bahan existing (lihat EXCEL_TEMPLATE.md
-  // bagian 9). Fallback browser melakukan hal yang sama.
+  // Impor Excel lama: menimpa stok bahan existing dari snapshot renderer.
+  // Dipakai HANYA oleh sheet BahanBaku (set stok eksplisit). Jalur restock
+  // memakai setBahanStockBatch supaya aman saat ada penjualan berjalan.
   async saveBahanBakuOverwrite(list){ if(window.kasirAPI?.saveBahanBakuOverwrite) return window.kasirAPI.saveBahanBakuOverwrite(list); LS("ykk_bahan_baku", Array.isArray(list) ? list : []); return { ok: true }; },
+  // Restock massal / set stok banyak baris. `deltas` = tambahan qty,
+  // `sets` = stok akhir eksplisit, `harga` = harga satuan baru. Diterapkan
+  // atomik per baris (bukan menulis ulang seluruh daftar).
+  async setBahanStockBatch({ deltas, sets, harga } = {}){
+    if(window.kasirAPI?.setBahanStockBatch) return window.kasirAPI.setBahanStockBatch({ deltas, sets, harga });
+    const list = LS("ykk_bahan_baku") || [];
+    const map = {};
+    for(const [id, qty] of Object.entries(deltas || {})){
+      const d = Number(qty);
+      if(Number.isFinite(d) && d !== 0) map[String(id)] = (map[String(id)] || 0) + d;
+    }
+    for(const row of Array.isArray(sets) ? sets : []){
+      const idx = list.findIndex((b) => String(b.id) === String(row?.id));
+      const v = Number(row?.stok);
+      if(idx < 0 || !Number.isFinite(v) || v < 0) continue;
+      // Sama seperti main process: delta restock ditambahkan DI ATAS nilai set.
+      map[String(row.id)] = (map[String(row.id)] || 0) + (v - (Number(list[idx].stok) || 0));
+    }
+    let next = applyBahanDeltaPure(list, map, new Date().toISOString()).list;
+    for(const row of Array.isArray(harga) ? harga : []){
+      const v = Number(row?.hargaSatuan);
+      if(!Number.isFinite(v) || v < 0) continue;
+      next = next.map((b) => (String(b.id) === String(row?.id) ? { ...b, hargaSatuan: Math.round(v) } : b));
+    }
+    LS("ykk_bahan_baku", next);
+    return { ok: true, ingredients: next };
+  },
   // Stok bahan baku lewat satu pintu di main process. Fallback browser
   // memotong di localStorage dengan aturan yang sama (clamp >= 0).
   async applyBahanDelta(deltas){

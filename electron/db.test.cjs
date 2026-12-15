@@ -556,10 +556,10 @@ describe("db.cjs: initDB & registerHandlers", () => {
     services.svc.registerHandlers();
     expect(Object.keys(services.registry).sort()).toEqual([
       "activity-log-append", "activity-log-list", "apply-stock", "bahan-apply-usage",
-      "bahan-baku-load", "bahan-baku-save", "bahan-stock-set", "customer-totals",
+      "bahan-baku-load", "bahan-baku-save", "bahan-stock-batch", "bahan-stock-set", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
-      "stock-in", "stock-movements", "stock-opname", "stock-set",
+      "stock-in", "stock-in-batch", "stock-movements", "stock-opname", "stock-set",
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-list-unsynced",
@@ -1235,6 +1235,37 @@ describe("db.cjs: bahan baku di tabel ingredients (Fase 7a/7b)", () => {
     expect(res.ingredients.find((b) => b.id === "b1").stok).toBe(15);
   });
 
+  it("bahan-stock-batch menerapkan delta TANPA menyentuh bahan lain (aman saat transaksi berjalan)", async () => {
+    seed();
+    // Penjualan memotong stok b1 ke 8 selama file Excel disiapkan.
+    await call("process-payment", { trx: { id: "p-restock", items: [{ id: "m1", qty: 1 }] } });
+    expect(stokOf("b1")).toBe(8);
+    // Restock +5 harus menambah ke stok TERKINI (8), bukan menimpanya.
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Biji Kopi", stok: 8 }, { id: "b2", nama: "Susu", stok: 3 }], overwriteStock: true });
+    const res = await call("bahan-stock-batch", { deltas: { b1: 5 } });
+    expect(res.ok).toBe(true);
+    expect(stokOf("b1")).toBe(13);
+    expect(stokOf("b2")).toBe(3); // tidak disebut -> stok tidak tersentuh
+  });
+
+  it("bahan-stock-batch: sets & harga diperbarui untuk baris yang diminta saja", async () => {
+    seed();
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Biji Kopi", stok: 10 }, { id: "b2", nama: "Susu", stok: 4 }], overwriteStock: true });
+    const res = await call("bahan-stock-batch", { sets: [{ id: "b2", stok: 50 }], harga: [{ id: "b1", hargaSatuan: 500 }] });
+    expect(res.ok).toBe(true);
+    expect(stokOf("b2")).toBe(50);
+    expect(stokOf("b1")).toBe(10);
+    expect(call("bahan-baku-load").find((b) => b.id === "b1").hargaSatuan).toBe(500);
+  });
+
+  it("bahan-stock-batch menolak id yang tidak ada tanpa mengubah stok lain", async () => {
+    seed();
+    const res = await call("bahan-stock-batch", { deltas: { ghost: 5, b1: 2 } });
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("ghost");
+    expect(stokOf("b1")).toBe(12); // delta valid tetap diterapkan
+  });
+
   it("fitur bahan baku NONAKTIF: penjualan tidak mengubah stok bahan", async () => {
     services.svc.initDB();
     services.svc.registerHandlers();
@@ -1330,6 +1361,42 @@ describe("db.cjs: Langkah 6 — stok masuk, opname, mutasi", () => {
     expect(call("stock-in", { id: "m1", qty: -3 }).ok).toBe(false);
     expect(call("stock-in", { id: "m2", qty: 4 }).ok).toBe(false);
     expect(stokOf("m1")).toBe(5);
+  });
+
+  it("stock-in-batch menambah banyak item sekaligus dan mencatat mutasi 'in' per item", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 5 }, { id: "m2", nama: "Teh", stok: 2 }]);
+    const res = call("stock-in-batch", { rows: [{ id: "m1", qty: 7 }, { id: "m2", qty: 3 }], note: "kulakan" });
+    expect(res.ok).toBe(true);
+    expect(res.stock).toEqual({ m1: 12, m2: 5 });
+    expect(stokOf("m1")).toBe(12);
+    expect(stokOf("m2")).toBe(5);
+    expect(movements({ productId: "m1" })[0]).toMatchObject({ type: "in", delta: 7, stok_after: 12, note: "kulakan" });
+  });
+
+  it("stock-in-batch tidak menimpa penjualan yang terjadi saat penyimpanan", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 10 }]);
+    // Penjualan memotong stok selama daftar restock disiapkan di layar.
+    call("apply-stock", { m1: -4 }, { type: "sale", ref: "t1" });
+    const res = call("stock-in-batch", { rows: [{ id: "m1", qty: 5 }] });
+    expect(res.ok).toBe(true);
+    expect(res.stock.m1).toBe(11); // 6 + 5, bukan 15
+  });
+
+  it("stock-in-batch melewati baris invalid tanpa membatalkan baris lain", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 5 }, { id: "m2", nama: "Teh", stok: null }]);
+    const res = call("stock-in-batch", { rows: [{ id: "m1", qty: 2 }, { id: "m2", qty: 3 }, { id: "ghost", qty: 1 }, { id: "m1", qty: 0 }] });
+    expect(res.ok).toBe(true);
+    expect(res.stock).toEqual({ m1: 7 });
+    expect(res.skipped.map((s) => s.id)).toEqual(["m2", "ghost", "m1"]);
+  });
+
+  it("stock-in-batch memperbarui modal hanya untuk baris yang mengirim modalBaru", () => {
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 1, modal: 3000 }, { id: "m2", nama: "Teh", stok: 1, modal: 1000 }]);
+    const res = call("stock-in-batch", { rows: [{ id: "m1", qty: 2, modalBaru: 3500 }, { id: "m2", qty: 2 }] });
+    expect(res.ok).toBe(true);
+    const menu = call("menu-load");
+    expect(menu.find((m) => m.id === "m1").modal).toBe(3500);
+    expect(menu.find((m) => m.id === "m2").modal).toBe(1000);
   });
 
   it("stock-opname menyetel stok fisik dan mencatat selisih sebagai 'opname'", () => {

@@ -4,6 +4,7 @@ import {
   parseImportWorkbook,
   validateMenuRows,
   validateBahanRows,
+  validateRestockRows,
   validateResepRows,
   buildResolvers,
   buildImportPlan,
@@ -36,7 +37,6 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
     () => (advancedData?.resep && typeof advancedData.resep === "object" ? advancedData.resep : {}),
     [advancedData?.resep],
   );
-
   // Daftar kategori existing (object map key->label atau array).
   const existingCats = useMemo(() => {
     if (Array.isArray(cats)) return cats;
@@ -52,11 +52,12 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
 
     const vMenu = validateMenuRows(parsed.menuRows, existingMenu, existingCats);
     const vBahan = validateBahanRows(parsed.bahanRows, existingBahan);
+    const vRestock = validateRestockRows(parsed.restockRows, existingBahan);
     const resolvers = buildResolvers(vMenu, vBahan, existingMenu, existingBahan);
     const vResep = validateResepRows(parsed.resepRows, resolvers.menuMap, resolvers.bahanMap);
-    const plan = buildImportPlan(vMenu, vBahan, vResep, decisions);
+    const plan = buildImportPlan(vMenu, vBahan, vResep, decisions, vRestock);
 
-    return { vMenu, vBahan, vResep, plan };
+    return { vMenu, vBahan, vRestock, vResep, plan };
   }, [parsed, existingMenu, existingBahan, existingCats, decisions]);
 
   const reset = useCallback(() => {
@@ -80,7 +81,7 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
       if (!data.foundSheets.length) {
         setError(
           `Sheet tidak dikenali. Ditemukan: ${(data.sheetNames || []).join(", ") || "(kosong)"}. ` +
-            "Butuh sheet minimal salah satu dari: Menu, BahanBaku, Resep.",
+            "Butuh sheet minimal salah satu dari: Menu, BahanBaku, Resep, Restock.",
         );
         setStep("idle");
         setParsed(null);
@@ -153,11 +154,34 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
         await api.saveCats(merged);
       }
 
-      // 3. Bahan baku (gabung berdasarkan id).
+      // 3. Bahan baku: simpan FIELD (nama/satuan/harga/min) tanpa menyentuh
+      //    stok lewat daftar biasa, lalu ubah stok HANYA untuk baris yang
+      //    memang diminta. Dulu seluruh daftar dikirim dengan overwriteStock,
+      //    sehingga stok bahan yang tidak ada di file ikut kembali ke angka
+      //    lama — menghapus penjualan yang terjadi saat impor berjalan.
       if (plan.bahanToUpsert.length && advancedData?.saveBahanBaku) {
-        // Impor Excel memang menimpa stok bahan existing (EXCEL_TEMPLATE.md §9),
-        // jadi lewat jalur overwrite eksplisit — bukan saveBahanBaku biasa.
-        await advancedData.saveBahanBaku(mergeBahan(existingBahan, plan.bahanToUpsert), { overwriteStock: true });
+        await advancedData.saveBahanBaku(mergeBahan(existingBahan, plan.bahanToUpsert));
+      }
+
+      // 3b. Stok: baris BahanBaku yang dipilih "Timpa" = stok akhir eksplisit;
+      //     sheet Restock = delta tambahan. Keduanya satu transaksi di main.
+      const restockById = plan.restockDeltas.reduce((acc, r) => {
+        acc[r.bahanId] = (acc[r.bahanId] || 0) + Number(r.qty || 0);
+        return acc;
+      }, {});
+      // Bahan baru sudah membawa stoknya saat INSERT; sel Stok kosong pada
+      // bahan existing tidak pernah masuk daftar ini (lihat stokProvided).
+      const sets = plan.bahanStockSets;
+      const harga = plan.restockDeltas
+        .filter((r) => r.hargaSatuan !== undefined)
+        .map((r) => ({ id: r.bahanId, hargaSatuan: r.hargaSatuan }));
+      const restockCount = Object.keys(restockById).length;
+      const hasStockOps = sets.length || restockCount || harga.length;
+      if (hasStockOps && advancedData?.setBahanStockBatch) {
+        const res = await advancedData.setBahanStockBatch({ deltas: restockById, sets, harga });
+        if (res && res.ok === false) throw new Error(res.error || "Gagal menerapkan stok");
+      } else if (hasStockOps) {
+        throw new Error("Penyimpanan stok tidak tersedia — tidak ada baris yang disimpan");
       }
 
       // 4. Resep (gabung, resep import menggantikan baris menu ybs).
@@ -171,6 +195,7 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
         bahan: plan.bahanToUpsert.length,
         resepMenu: resepMenuCount,
         kategori: plan.newCategories.length,
+        restock: restockCount,
         stats: plan.stats,
       };
       setResult(summary);

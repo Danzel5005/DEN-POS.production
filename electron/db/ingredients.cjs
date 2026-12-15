@@ -151,6 +151,65 @@ function create(ctx) {
     return list;
   }
 
+  // applyBahanStockBatch — restock/koreksi BANYAK bahan dalam SATU transaksi
+  // SQLite. payload:
+  //   deltas: { [bahanId]: qty }   qty = TAMBAHAN (dijumlahkan dengan stok saat
+  //                                ini di dalam transaksi, jadi penjualan yang
+  //                                terjadi selama daftar disiapkan tidak hilang)
+  //   sets:   [{ id, stok }]       stok akhir eksplisit (sheet BahanBaku)
+  //   harga:  [{ id, hargaSatuan }] perbarui harga beli/satuan
+  // Hanya baris yang disebut di payload yang disentuh — pengganti
+  // `overwriteStock` yang dulu menimpa stok SELURUH daftar.
+  function applyBahanStockBatch({ deltas, sets, harga } = {}) {
+    if (!ctx.db) return null; // pemanggil memakai jalur JSON
+    const addMap = deltas && typeof deltas === "object" ? deltas : {};
+    const now = new Date().toISOString();
+    // Satukan tiga bentuk payload per id supaya satu bahan = satu UPDATE.
+    const ops = new Map();
+    const op = (id) => {
+      const key = String(id);
+      if (!ops.has(key)) ops.set(key, { add: 0, set: null, harga: undefined });
+      return ops.get(key);
+    };
+    for (const [id, qty] of Object.entries(addMap)) {
+      const d = Number(qty);
+      if (Number.isFinite(d) && d !== 0) op(id).add += d;
+    }
+    for (const row of Array.isArray(sets) ? sets : []) {
+      const v = Number(row?.stok);
+      if (row?.id !== undefined && row?.id !== null && Number.isFinite(v) && v >= 0) op(row.id).set = v;
+    }
+    for (const row of Array.isArray(harga) ? harga : []) {
+      const v = Number(row?.hargaSatuan);
+      if (row?.id !== undefined && row?.id !== null && Number.isFinite(v) && v >= 0) op(row.id).harga = Math.round(v);
+    }
+
+    const getRow = ctx.db.prepare("SELECT id, stok, data FROM ingredients WHERE id = ?");
+    const setStok = ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?");
+    const setFull = ctx.db.prepare("UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?");
+    const skipped = [];
+    ctx.db.transaction(() => {
+      for (const [id, o] of ops) {
+        const row = getRow.get(id);
+        if (!row) { skipped.push(id); continue; }
+        const base = Number(row.stok) || 0;
+        // `set` = stok akhir eksplisit, `add` = restock delta. Bila keduanya
+        // ada untuk bahan yang sama, delta ditambahkan DI ATAS nilai set
+        // supaya restock tidak hilang diam-diam.
+        const next = Math.max(0, (o.set !== null ? o.set : base) + o.add);
+        if (o.harga === undefined) {
+          if (next !== base) setStok.run(next, now, id);
+          continue;
+        }
+        let data = {};
+        try { data = JSON.parse(row.data || "{}"); } catch { data = {}; }
+        data.hargaSatuan = o.harga;
+        setFull.run(next, JSON.stringify(data), now, id);
+      }
+    })();
+    return { ingredients: loadBahanList(), skipped };
+  }
+
   // Impor sekali dari bahan-baku.json saat tabel masih kosong (pola
   // migrateMenuToProducts). Setelah restore v1 file JSON sudah ditulis ulang
   // dan tabel dibangun ulang kosong, jadi impor ini ikut memulihkan bahan.
@@ -244,10 +303,51 @@ function create(ctx) {
         return { ok: true, ingredients: loadBahanList() };
       } catch (err) { console.error("[bahan-stock-set] Error:", err.message); return { ok: false, error: err.message }; }
     });
+    // `bahan-stock-batch` — restock massal (impor Excel sheet Restock) dan
+    // penyetelan stok eksplisit dari sheet BahanBaku, semuanya lewat delta di
+    // dalam satu transaksi. Aman dijalankan saat kasir sedang melayani: stok
+    // dibaca ulang di dalam transaksi, bukan dari snapshot renderer.
+    ipcMain.handle("bahan-stock-batch", async (_e, payload = {}) => {
+      const { deltas, sets, harga } = payload || {};
+      try {
+        if (ctx.db) {
+          const res = applyBahanStockBatch({ deltas, sets, harga });
+          const skipped = res.skipped || [];
+          if (skipped.length) return { ok: false, error: `Bahan tidak ditemukan: ${skipped.join(", ")}`, ingredients: res.ingredients };
+          return { ok: true, ingredients: res.ingredients };
+        }
+        // Fallback JSON: logika yang sama, memakai applyBahanDelta murni.
+        const applyDelta = (await bahanLogic()).applyBahanDelta;
+        const current = ctx.rJSON(ctx.files.bahanBaku) || [];
+        const map = {};
+        for (const [id, qty] of Object.entries(deltas || {})) {
+          const d = Number(qty);
+          if (Number.isFinite(d) && d !== 0) map[String(id)] = (map[String(id)] || 0) + d;
+        }
+        for (const row of Array.isArray(sets) ? sets : []) {
+          const idx = current.findIndex((b) => String(b.id) === String(row?.id));
+          const v = Number(row?.stok);
+          if (idx < 0 || !Number.isFinite(v) || v < 0) continue;
+          // Sama seperti jalur SQLite: delta restock ditambahkan DI ATAS nilai set.
+          map[String(row.id)] = (map[String(row.id)] || 0) + (v - (Number(current[idx].stok) || 0));
+        }
+        let list = applyDelta(current, map, new Date().toISOString()).list;
+        for (const row of Array.isArray(harga) ? harga : []) {
+          const v = Number(row?.hargaSatuan);
+          if (!Number.isFinite(v) || v < 0) continue;
+          list = list.map((b) => (String(b.id) === String(row?.id) ? { ...b, hargaSatuan: Math.round(v) } : b));
+        }
+        ctx.atomicWrite(ctx.files.bahanBaku, list);
+        return { ok: true, ingredients: list };
+      } catch (err) {
+        console.error("[bahan-stock-batch] Error:", err.message);
+        return { ok: false, error: err.message };
+      }
+    });
 
   }
 
-  return { bahanLogic, resepStore, ingredientsEnabled, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+  return { bahanLogic, resepStore, ingredientsEnabled, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
 }
 
 module.exports = { create };
