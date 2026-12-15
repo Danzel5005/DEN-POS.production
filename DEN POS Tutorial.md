@@ -1,7 +1,7 @@
 #  DEN POS — Buku Panduan Pengguna
 ## Selamat Datang 
 
-Buku ini adalah **panduan lengkap** cara memakai DEN POS, mulai dari pertama kali menyalakan aplikasi sampai memakai fitur-fitur canggih seperti Cloud Sync dan Loyalty Tier.
+Buku ini adalah **panduan pengguna DEN POS versi 1.5.3**, mulai dari aktivasi dan transaksi harian sampai pengelolaan stok, laporan, fitur lanjutan, KDS, dan sinkronisasi cabang.
 
 Buku ini ditulis dengan bahasa yang **mudah dipahami**. Setiap fitur dijelaskan dengan tiga hal:
 
@@ -42,7 +42,10 @@ Buku ini ditulis dengan bahasa yang **mudah dipahami**. Setiap fitur dijelaskan 
 - Membuat laporan harian dan laporan per-shift.
 - Mencetak struk ke printer thermal.
 - Mengelola menu, stok bahan baku, dan resep (supaya tahu keuntungan sebenarnya).
-- (Opsional) Mengirim data ke awan (cloud) agar bisa dipantau dari HP/komputer lain melalui web.
+- Mengelola modifier menu, stok masuk, stok opname, dan laporan stok.
+- (Opsional) Mengirim data ke cloud untuk monitoring web, KDS, presensi, dan pertukaran restock.
+
+> **Catatan platform:** Tersedia juga wrapper Android uji coba dengan dukungan printer thermal Bluetooth atau dialog cetak/PDF. Fitur khusus desktop, termasuk Backup dan Sync Cloud, tidak tersedia pada build Android.
 
 ### Hal Penting yang Perlu Kamu Tahu
 
@@ -56,6 +59,9 @@ Buku ini ditulis dengan bahasa yang **mudah dipahami**. Setiap fitur dijelaskan 
 | **Resep** | Daftar bahan baku + jumlahnya untuk membuat 1 menu. |
 | **Cloud Sync** | Fitur mengirim data ke server online (Supabase) untuk dipantau dari web. |
 | **Fitur Lanjutan** | Fitur-fitur "bonus" yang **harus dinyalakan dulu** sebelum bisa dipakai. |
+| **Modifier** | Pilihan tambahan untuk menu (misalnya ukuran atau topping) yang dapat mengubah harga dan pemakaian bahan. |
+| **Petty Cash** | Uang kas operasional per shift; terpisah dari pendapatan penjualan. |
+| **Cabang** | Lokasi usaha yang ditetapkan pada Web-App; satu perangkat desktop hanya terhubung ke satu cabang. |
 
 ### Tampilan Umum Aplikasi
 
@@ -71,7 +77,7 @@ Setelah login, kamu akan melihat bagian atas layar yang berisi:
 
 ## 2. Aktivasi Lisensi (Pertama Kali Buka)
 
-Saat aplikasi pertama kali dibuka, kamu akan melihat halaman **"Aktivasi Software"**. Ini adalah pengaman agar aplikasi hanya berjalan di komputer yang sudah dibeli lisensinya.
+Saat aplikasi pertama kali dibuka, kamu akan melihat halaman **"Aktivasi Software"**. Lisensi ditandatangani secara digital dan terikat pada perangkat.
 
 ### Langkah-langkah Aktivasi
 
@@ -83,20 +89,18 @@ Saat aplikasi pertama kali dibuka, kamu akan melihat halaman **"Aktivasi Softwar
 3. **Kirim ke penjual.**
    Kirim Hardware ID tersebut ke penjual/vendor tempat kamu membeli DEN POS.
 
-4. **Terima LICENSE KEY.**
-   Penjual akan mengirimkan **License Key** dengan format seperti ini:
+4. **Terima token lisensi.**
+   Penjual akan mengirimkan **token lisensi**. Format token versi baru bukan kode pendek dengan pola tetap.
 
-   ```
-   YKK-XXXXX-XXXXX-XXXXX-XXXXX
-   ```
-
-5. **Masukkan License Key.**
-   Ketik (atau *paste*) License Key ke kolom **LICENSE KEY**.
+5. **Masukkan token lisensi.**
+   Tempel token ke kolom **TOKEN LISENSI**.
 
 6. **Klik "Aktifkan Software".**
    Kalau kode benar, aplikasi akan terbuka dan kamu dibawa ke halaman login.
 
-> ️ **Penting:** Lisensi **terikat pada perangkat ini**. Kalau kamu pindah ke komputer/PC lain, lisensi tidak akan berfungsi. Hubungi penjual untuk **reset aktivasi** bila ingin pindah perangkat.
+> **Penting:** Lisensi **terikat pada perangkat ini**. Hubungi penjual untuk reset aktivasi bila ingin pindah komputer. Lisensi tersedia untuk masa 1 minggu, 1 bulan, 1 tahun, atau Lifetime. Pada aktivasi ulang setelah trial berakhir, tombol **Regenerate HWID** hanya mengajukan epoch baru; penjual tetap harus menyetujui dan menerbitkan token.
+>
+> Lisensi lama berbasis HMAC tidak kompatibel dengan versi 1.5.0 ke atas. Jika setelah upgrade lisensi lama ditolak, minta token baru kepada penjual.
 
 ---
 
@@ -121,6 +125,8 @@ Setelah lisensi aktif, kamu akan masuk ke **halaman login**. Halaman ini juga te
 4. Klik tombol **"Mulai Shift"**.
 
 Setelah berhasil, kamu akan masuk ke **halaman Kasir** dan shift akan tercatat mulai berjalan.
+
+Saat shift baru dimulai, aplikasi meminta tambahan modal **Petty Cash**. Sisa Petty Cash shift sebelumnya diteruskan otomatis; tambahan yang dimasukkan akan menambah saldo awal shift ini. Petty Cash adalah kas operasional, bukan pendapatan penjualan.
 
 ### Akun Bawaan (Default)
 
@@ -161,7 +167,8 @@ Ini halaman yang paling sering kamu pakai. Di sini kamu memilih menu dan mempros
 4. Periksa daftar belanjaan. Kamu bisa:
    - Mengubah jumlah (qty).
    - Menghapus item.
-   - Mengatur **diskon** bila perlu.
+   - Memilih modifier menu (jika kategori/tag memiliki modifier).
+   - Mengatur **diskon** bila tersedia.
 5. Isi **pelanggan** (opsional) — bisa untuk pelanggan biasa atau member.
 6. Isi **Table** (nomor meja) dan **Pax** (jumlah orang) — **kalau fitur ini diaktifkan** (lihat bab Resi/Pengaturan).
 7. Klik tombol **Bayar**.
@@ -172,16 +179,14 @@ Ini halaman yang paling sering kamu pakai. Di sini kamu memilih menu dan mempros
 10. Klik **Konfirmasi** untuk menyelesaikan pembayaran.
 11. Struk akan muncul. Klik cetak untuk mencetak ke printer.
 
-### Minuman (Kategori "Drinks")
+### Modifier, Barcode, dan Laci Kas
 
-Menu dengan tag **Drinks** punya perlakuan khusus:
+Kategori/tag yang memiliki konfigurasi modifier akan membuka pilihan tambahan saat menu dipilih. Contohnya ukuran, tingkat gula, suhu, atau topping; pilihan yang wajib ditentukan harus diisi sebelum item masuk ke keranjang. Modifier dapat menambah/mengurangi harga dan tercatat pada struk. Konfigurasi dikelola di **Pengaturan → Tag & Modifier**.
 
-- Saat diklik, akan muncul **Modal Additionals**.
-- Di sana kamu memilih:
-  - **Ukuran cup** (misalnya Regular, Large).
-  - **Tingkat gula** (misalnya Normal, Less Sugar).
-  - **Suhu** (misalnya Panas, Dingin).
-- Pilihan ini ikut tercatat di struk.
+> Pilihan seperti ukuran, gula, atau suhu hanya muncul jika admin telah membuat grup dan opsi modifier untuk tag tersebut; tidak otomatis tersedia untuk semua kategori minuman.
+
+- Scanner barcode bertindak seperti keyboard: fokuskan kolom pencarian di halaman Kasir, lalu scan barcode yang sudah disimpan pada data menu.
+- Jika laci kas terhubung ke port laci printer thermal, admin dapat menyalakan buka otomatis setelah pembayaran tunai berhasil atau memakai tombol **Buka Laci** di halaman Kasir. Pengaturan printer, pin, mode perintah, dan tes laci ada di **Pengaturan → Printer**. Pastikan jenis port, kabel, dan tegangan sesuai printer.
 
 ### Peringatan Stok Menipis
 
@@ -260,6 +265,8 @@ Kalau ada transaksi yang perlu dibatalkan (misalnya pelanggan minta batal), guna
 
 > Transaksi void **tetap tercatat** untuk audit, tetapi tidak dihitung sebagai penjualan.
 
+Void dan hapus transaksi hanya tersedia untuk **admin**. Untuk transaksi yang dihapus, buka **Pengaturan → Tempat Sampah**: transaksi dapat dipulihkan atau dihapus permanen. Data dalam tempat sampah akan dibuang otomatis setelah 30 hari. Gunakan Void untuk pembatalan yang perlu tetap terlihat dalam audit.
+
 ---
 
 ## 7. Laporan
@@ -274,32 +281,36 @@ Halaman **Laporan** adalah tempat kamu melihat "kesehatan" usaha: berapa penjual
 ### Ringkasan yang Ditampilkan
 
 - **Total Penjualan** — total uang masuk dari penjualan.
-- **Jumlah Transaksi** — berapa kali transaksi terjadi.
+- **Hasil Bersih, pajak, dan service** — rincian nilai transaksi setelah diskon serta biaya yang dikenakan.
+- **Jumlah Transaksi** — termasuk penanda khusus transaksi gratis; transaksi Void tidak masuk total penjualan.
 - **Metode Pembayaran** — rincian penjualan per metode bayar (Cash, QRIS, Transfer, dll.).
-- **Per Menu** — menu apa saja yang paling banyak terjual.
-- **Stok** — informasi stok menu.
-- **Sales Rate** — kecepatan/laju penjualan.
+- **Penjualan per Tag** — jumlah dan pendapatan bersih per kategori/tag.
+- **Modal, laba, dan pengeluaran** — ditampilkan sesuai hak akses; admin dapat melihat angka biaya/laba.
+- **Petty Cash per Shift** — saldo awal, pengeluaran, saldo tersisa, serta filter tanggal.
+- **Buku Hutang** — piutang yang belum lunas dan tindakan menandai pembayaran lunas (bila Cash Flow aktif).
+
+Pada shift aktif, tombol **Sisa Petty Cash Shift** menunjukkan saldo kas operasional. Gunakan **Masukan Pengeluaran** untuk mencatat nominal, keterangan, dan kategori; pengeluaran tidak boleh melebihi saldo yang tersedia. Saat shift ditutup, sisa Petty Cash dicatat dan diteruskan ke shift berikutnya. Open Bill yang belum dibayar tetap tersedia setelah shift ditutup.
 
 ### Ekspor CSV
 
 Kamu bisa mengunduh beberapa jenis laporan sebagai CSV (Comma Separated Values):
 
 - CSV per hari.
-- CSV laporan lengkap.
-- CSV sales rate.
-- CSV per menu.
-- CSV metode bayar.
-- CSV stok.
+- CSV laporan lengkap dan CSV Petty Cash.
+- CSV Sales Rate dan Per Item.
+- CSV Laporan Stok (termasuk jumlah terjual/gratis dan nilai modal untuk menu serta bahan baku resep).
+- CSV Semua Transaksi Detail dan CSV Metode Bayar.
 
 ### Laporan Lanjutan (Harus Dinyalakan Dulu)
 
-Kalau **Fitur Lanjutan** aktif, akan muncul laporan tambahan:
+Setelah master switch **Fitur Tingkat Lanjut** dan fitur terkait dinyalakan, halaman Laporan menampilkan:
 
-- **Insights (Wawasan Penjualan)** — analisis otomatis tentang polа penjualan.
-- **Cash Flow (Arus Kas)** — grafik pemasukan dan pengeluaran per jam/shift.
-- **Laporan PDF** — ekspor laporan ke PDF.
+- **Insights (Wawasan Penjualan)** — jam ramai, rata-rata nilai pesanan, dan bauran metode pembayaran.
+- **Cash Flow (Arus Kas)** — pemasukan per sumber, pengeluaran per kategori, dan piutang.
+- **Ekspor PDF / Cetak Laporan** — tersedia bila Ekspor Laporan PDF aktif.
+- **Log Presensi** — catatan masuk/keluar shift dan ekspor PDF bila Presensi aktif dan sinkronisasi tersedia.
 
->  **Info:** Untuk akun **kasir (non-admin)**, laporan laba dan modal **disembunyikan**. Hanya **admin** yang bisa melihat angka laba/modal.
+> **Info:** Bila **Batasi HPP & Laba** aktif, angka modal dan laba hanya terlihat oleh admin. Transaksi diskon 100% ditampilkan sebagai gratis: barang tetap terhitung sebagai barang keluar dan modalnya tetap diperhitungkan.
 
 ---
 
@@ -309,15 +320,13 @@ Halaman **Menu** dipakai untuk mengatur semua jualanmu: menambah, mengedit, dan 
 
 ### Mengelola Kategori
 
-1. Buka tab **Kategori**.
-2. **Tambah kategori** dengan mengisi nama.
-3. Kategori bisa memiliki **tag**, termasuk tag **Drinks** (untuk fitur minuman khusus).
-4. Klik kategori untuk **mengedit** atau **menghapus**.
+1. Di halaman **Menu**, klik **Kelola Kategori**.
+2. Tambah kategori, lalu atur label/tag untuk pengelompokan menu dan modifier.
+3. Edit atau hapus kategori dari pengelola kategori. Periksa menu yang memakai kategori sebelum menghapus.
 
 ### Mengelola Menu
 
-1. Buka tab **Menu**.
-2. Klik **Tambah Menu** dan isi:
+1. Di halaman **Menu**, klik **+ Tambah Menu** dan isi:
    - **Nama menu.**
    - **Harga jual.**
    - **Harga modal** (untuk hitung laba — hanya admin yang bisa lihat).
@@ -327,21 +336,26 @@ Halaman **Menu** dipakai untuk mengatur semua jualanmu: menambah, mengedit, dan 
    - **Foto menu** (opsional).
 3. Simpan. Menu langsung muncul di halaman Kasir.
 
+### Stok Masuk dan Stok Opname
+
+- **Stok Masuk** pada kartu menu mencatat penambahan stok; **Stok Masuk Banyak** mencatat beberapa menu sekaligus. Nilai yang dimasukkan adalah stok tambahan, bukan stok akhir.
+- **Opname** dipakai untuk mencocokkan stok sistem dengan hasil hitung fisik. Gunakan setelah menghitung barang, bukan untuk mencatat barang datang.
+- Panel peringatan stok menampilkan menu menipis/habis; daftar restock dapat diekspor sebagai CSV.
+- Jika ada permintaan restock dari Web-App, admin dapat meninjau inbox di POS lalu **Terima** atau **Tolak**. Stok hanya berubah setelah diterima.
+
 ### Impor Menu & HPP dari Excel
 
 Kalau kamu punya banyak menu, kamu tidak perlu memasukkannya satu per satu. Gunakan **impor Excel**:
 
-1. Siapkan file Excel dengan sheet yang sesuai: **Menu**, **BahanBaku**, dan **Resep**.
-2. Buka fitur impor Excel (ada di halaman **Fitur Lanjutan**).
+1. Siapkan file Excel dengan sheet yang sesuai: **Menu**, **BahanBaku**, dan **Resep**. Sheet **Restock** bersifat opsional.
+2. Buka bagian **Import menu dari Excel** di bagian atas halaman **Menu** (atau panel impor di **Fitur Lanjutan**).
 3. Unggah file Excel.
 4. Aplikasi akan memberi tahu baris mana yang berhasil dan mana yang ditolak.
 5. Setelah selesai, **daftar menu akan otomatis diperbarui** (tidak perlu restart).
 
-**Restock massal setelah belanja** — pakai sheet **`Restock`** (`Bahan | qty | HargaSatuan | Catatan`).
-`qty` di sheet itu berarti **tambahan**, bukan stok akhir, dan aman dipakai
-walau kasir sedang melayani transaksi. Kalau tidak mau lewat Excel, ada tombol
-**Restock Banyak** di panel Bahan Baku (Fitur Lanjutan) dan **Stok Masuk Banyak**
-di halaman Kelola Menu.
+**Restock bahan baku massal** — sheet **`Restock`** memakai kolom `Bahan | qty | HargaSatuan | Catatan`. `qty` berarti **jumlah tambahan**, bukan stok akhir. Bahan harus sudah terdaftar dan setiap bahan hanya boleh muncul sekali dalam sheet; harga satuan dan catatan opsional. Tanpa Excel, gunakan **Restock Banyak** pada panel Bahan Baku. Stok menu massal memakai **Stok Masuk Banyak**.
+
+> Impor tidak menyetel ulang stok bahan yang tidak disebutkan. Pada sheet **BahanBaku**, sel **Stok** yang kosong tidak mengosongkan stok lama.
 
 
 ---
@@ -357,8 +371,8 @@ Bagian ini **sangat penting**. Banyak fitur keren di DEN POS **dimatikan secara 
 3. Pilih tab **"Fitur Lanjutan"**.
 4. Nyalakan **sakelar utama** ("Nyalakan Fitur Tingkat Lanjut" / *master switch*).
 5. Setelah menyala:
-   - Muncul menu baru **"Fitur Lanjutan"** di navigasi atas.
-   - Muncul tab-tab tambahan di dalamnya.
+   - Muncul halaman **"Fitur Lanjutan"** di navigasi atas.
+   - Panel pengelolaan bahan baku, supplier, resep/HPP, loyalty, dan impor Excel tersedia sesuai sakelar masing-masing.
 6. Kamu juga bisa menyalakan/mematikan fitur satu per satu sesuai kebutuhan.
 
 ### Fitur-fitur Lanjutan & Kegunaannya
@@ -369,14 +383,14 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 
 - **Bahan Baku** — catat bahan mentah (misalnya gula, kopi, susu) beserta satuan, harga beli, dan stoknya.
   - Saat kamu menjual menu, stok bahan baku **otomatis berkurang** sesuai resep.
-  - Ada **kolom pencarian**, fitur **lipat semua (collapse all)**, dan **modal detail** untuk setiap bahan.
+  - Ada **kolom pencarian**, daftar lengkap, dan **modal detail** untuk setiap bahan.
 - **Supplier** — catat daftar pemasok beserta kontak dan catatan.
-  - Dilengkapi **pencarian** dan **lipat semua**.
+  - Daftar supplier dapat dicari.
 - **Resep & HPP** — tentukan bahan + jumlah untuk membuat 1 menu.
   - Aplikasi menghitung **HPP (modal)** dan **laba** secara otomatis.
   - Ada **panel Resep/HPP** dengan **bar pencarian**.
   - Ada indikator **"bisa dibuat berapa porsi"** berdasarkan stok bahan yang ada.
-- **canViewCost** — pengaturan untuk membatasi siapa yang boleh melihat modal/harga pokok (biasanya hanya admin).
+- **Batasi HPP & Laba** — saat diaktifkan, modal dan laba hanya terlihat oleh admin.
 
 ####  Fitur Pelanggan Tambahan (Loyalty)
 
@@ -392,7 +406,8 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 
 - **Insights** — wawasan/analisis penjualan otomatis.
 - **PDF Report** — ekspor laporan ke PDF.
-- **Cash Flow** — arus kas per shift + modal **"Tampilkan Semua Shift"** dengan pencarian dan paginasi. Menampilkan Pemasukan per Sumber, Pengeluaran per Kategori, dan Piutang (outstanding).
+- **Cash Flow** — pemasukan per sumber, pengeluaran per kategori, dan daftar piutang yang belum lunas.
+- **Presensi** — pertukaran data presensi shift dengan Web-App. Admin mengatur akun/akses presensi di bagian Pengaturan Presensi pada tab Fitur Lanjutan; hasil sinkron dapat dilihat dan diekspor dari Laporan.
 
 #### Impor Excel
 
@@ -400,8 +415,8 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 
 ### Piutang dan Penyelesaian Transaksi
 
-- **Buku Hutang / Piutang** — catat pelanggan yang berutang.
-- **Settle (Penyelesaian)** — tandai piutang sebagai lunas ketika pelanggan membayar.
+- **Buku Hutang / Piutang** — melihat transaksi yang memiliki sisa pembayaran.
+- **Tandai Lunas** — catat pembayaran piutang dari bagian Buku Hutang di Laporan. Piutang tersedia saat Cash Flow aktif.
 
 ---
 
@@ -414,23 +429,21 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 ### Cara Kerjanya (Singkat)
 
 - Aplikasi kasir menyimpan data secara lokal (di komputer).
-- Kalau perangkat sudah **dipasangkan (paired)** dan URL backend sudah diisi, aplikasi akan **mengirim transaksi baru ke cloud otomatis setiap 5 menit**.
-- Data yang terkirim bisa dilihat di **web-app** pada `https://denpos-monitoring.vercel.app/`.
+- Setelah URL backend diisi dan perangkat dipasangkan ke cabang, aplikasi mengirim transaksi baru otomatis setiap 5 menit. Tombol **Kirim Sekarang** dapat dipakai untuk mengirim transaksi yang masih menunggu.
+- KDS, presensi, dan pertukaran restock memakai koneksi perangkat/cloud yang sama, tetapi pengaturan serta hak aksesnya berbeda.
+- Data kasir tetap disimpan lokal. Saat offline, pengiriman tertunda sampai koneksi kembali.
 
 ### Cara Mengaktifkan Cloud Sync
 
 1. Login sebagai **admin**.
 2. Buka **Pengaturan → Sync Cloud**.
 3. **Isi URL Backend.** Masukkan alamat server cloud (diberikan oleh pihak teknis/penjual). Klik **Simpan**.
-4. **Lihat bagian "Perangkat Ini".** Di sana tampil:
-   - **Nama perangkat** — kamu bisa ubah sesuai keinginan (misalnya "Kasir Depan").
-   - **Device ID** — kode unik perangkat, dengan tombol **Salin**.
-   - **Dibuat** — tanggal perangkat didaftarkan.
+4. **Lihat bagian "Perangkat Ini".** Di sana tampil nama perangkat, **Device ID** (dapat disalin), dan tanggal perangkat didaftarkan.
 5. **Pairing Perangkat.**
-   - Klik tombol **"Daftarkan & Minta Kode"**.
-   - Aplikasi akan menampilkan **kode pairing 6 karakter**.
-   - Buka **web-app** pemantau, pilih menu **"Hubungkan Perangkat"**, lalu masukkan kode tersebut.
-   - Setelah cocok, perangkat resmi terhubung.
+   - Klik **"Daftarkan & Minta Kode"**. Jika sudah terhubung dan ingin menambah akses Web-App, gunakan **"Minta Kode Pairing Tambahan"**.
+   - Berikan kode pairing yang tampil kepada **admin cabang tujuan**. Admin harus memilih cabang aktif yang benar dan memasukkan kode pada Web-App untuk menghubungkan perangkat.
+   - Pemilik aplikasi membuat cabang dan memberikan kode klaim kepada admin Web-App cabang. Admin mengklaim cabang satu kali, lalu memasangkan perangkat. Pairing tidak membuat cabang baru secara otomatis.
+   - Satu perangkat desktop hanya terikat ke satu cabang. Untuk memindahkannya, cabut/revoke dari cabang lama terlebih dahulu, lalu pairing ulang ke cabang tujuan.
 6. **Cek Status.** Di halaman Sync Cloud ada indikator status:
 
    | Tampilan Status | Artinya |
@@ -439,7 +452,11 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
    | ⚪ **Belum terhubung** | Belum pairing atau belum diisi URL backend. |
    | 🔴 **Gagal kirim** | Ada masalah saat mengirim (misalnya internet mati atau server bermasalah). |
 
-7. **Auto-Sync.** Setelah terhubung, akan muncul keterangan **"(5 menit)"** yang berarti data dikirim otomatis setiap 5 menit. Kamu juga bisa memicu **push manual** kapan saja.
+7. **Auto-Sync.** Setelah terhubung, transaksi dikirim otomatis setiap 5 menit. Kamu juga bisa menekan **Kirim Sekarang** untuk mencoba mengirim transaksi tertunda.
+
+### Pengelolaan Cabang dan Perangkat
+
+Admin Web-App cabang yang berwenang dapat memasangkan, mencabut, atau mengaktifkan perangkat untuk cabangnya. Staff tidak dapat mengelola perangkat, dan admin satu cabang tidak dapat mengubah perangkat cabang lain. Web-App menampilkan data sesuai cabang aktif, bukan gabungan cabang. Riwayat pairing, pencabutan, aktivasi, klaim cabang, dan perubahan akses dicatat pada audit perangkat di Web-App.
 
 ### Kalau Perangkat Dicabut (Revoked)
 
@@ -448,39 +465,41 @@ Kalau admin web melakukan **revoke** (mencabut) perangkat, aplikasi akan menampi
 1. Lakukan **Pairing Perangkat** ulang dari halaman Sync Cloud (minta kode baru).
 2. Masukkan lagi kode pairing di web-app.
 
-### Yang Bisa Dilihat di Web-App Pemantau
+### KDS dan Pertukaran Restock
 
-Web pemantau (dibuka di browser) punya halaman:
+- **KDS:** buka **Pengaturan → KDS**, aktifkan KDS, buat station (misalnya Dapur/Bar), lalu pilih kategori yang dikirim ke tiap station. Pastikan Sync Cloud sudah terhubung. Tiket yang belum terkirim akan masuk antrean dan dicoba lagi saat jaringan tersedia; status antrean/error ditampilkan di aplikasi.
+- **Permintaan restock dari Web-App:** POS menampilkan inbox permintaan. Admin memeriksa item dan jumlah, lalu memilih **Terima** atau **Tolak**. Stok baru berubah setelah diterima.
 
-- **Laporan** — ringkasan penjualan.
-- **Riwayat** — daftar transaksi yang tersinkron.
-- **Data Tersinkron** — semua data yang sudah terkirim dari kasir.
-- **Perangkat** — daftar perangkat, pairing, dan revoke.
-- **Akun** — pengaturan akun web.
+### Yang Bisa Dilihat di Web-App
+
+Web-App menyediakan pemantauan data dan pengelolaan perangkat sesuai cabang yang sedang dipilih dan hak akses akun. Nama menu/halaman yang tersedia bergantung pada konfigurasi Web-App dan peran akun; minta alamat backend serta akses cabang dari pemilik/administrator.
 
 ### Catatan Penting untuk Cloud Sync
 
-> ️ **Jangan ubah password akun admin kasir sembarangan** kalau belum yakin — akun web dan kasir saling terkait. Ikuti panduan dari pihak teknis.
+> Jangan membagikan kredensial perangkat (device secret) kepada siapa pun. Tombol **Tampilkan kredensial** hanya untuk keperluan teknis dan kredensial disembunyikan otomatis. Jangan regenerasi kredensial kecuali siap memasangkan perangkat ulang.
 
-- Data yang sudah tersinkron ditandai dengan `synced_at` (waktu sinkron) di sistem.
-- Kalau internet mati, transaksi tetap tersimpan lokal dan akan dikirim saat internet kembali.
+- Jika status menunjukkan gagal kirim, periksa URL backend, status pairing, dan koneksi internet. Transaksi tetap tersimpan lokal sambil menunggu koneksi.
 
 ---
 
 ## 11. Pengaturan (Semua Tab Dijelaskan)
 
-Halaman **Pengaturan** **hanya bisa dibuka oleh admin**. Ada 10 tab, dari kiri ke kanan:
+Halaman **Pengaturan** **hanya bisa dibuka oleh admin**. Versi 1.5.3 memiliki 14 tab:
 
 1. Printer
 2. Nama Warung
 3. Metode Bayar
 4. QRIS
 5. Resi
-6. Harga
-7. Backup
-8. Kelola Pengguna
-9. Fitur Lanjutan
-10. Sync Cloud
+6. Tag & Modifier
+7. Harga
+8. Backup
+9. Kelola Pengguna
+10. Fitur Lanjutan
+11. Sync Cloud
+12. KDS
+13. Tempat Sampah
+14. Status Lisensi
 
 Berikut penjelasan satu per satu.
 
@@ -491,6 +510,7 @@ Mengatur printer thermal untuk mencetak struk.
 - **Pilih Printer** — pilih printer yang terhubung ke komputer.
 - **Lebar Kertas (mm)** — atur lebar kertas printer, dari **30 sampai 210 mm** (nilai default: **80 mm**).
 - Test cetak untuk memastikan printer bekerja.
+- **Cash Drawer (desktop):** setelah memastikan printer benar-benar memiliki port laci RJ11/RJ12 dan laci terhubung, konfirmasi port, pilih pin 2/5 dan mode ESC/POS, lalu tes. Opsi otomatis membuka laci setelah pembayaran tunai berhasil. Aplikasi tidak dapat mendeteksi koneksi fisik laci.
 
 ### 11.2 Tab Nama Warung 
 
@@ -526,15 +546,19 @@ Mengatur tampilan struk.
 - **Pax & Meja** — aktifkan supaya muncul kolom **Table** (meja) dan **Pax** (jumlah orang) di halaman Kasir.
 - **Field Resi** — tambah/hapus **field khusus** yang ingin ditampilkan di struk. Setiap field bisa ditandai **Wajib** (harus diisi).
 
-### 11.6 Tab Harga 
+### 11.6 Tab Tag & Modifier
 
-Mengatur harga dan pajak.
+Atur grup pilihan untuk menu berdasarkan tag kategori. Setiap grup dapat diwajibkan atau opsional, mengizinkan satu atau beberapa pilihan, dan memiliki harga tambahan/pengurang. Pilihan dapat memiliki sub-opsi. Jika memakai resep bahan baku, modifier juga dapat mengatur efek bahan (tidak dipotong, ditambah, atau dikalikan). Pengaturan berlaku untuk semua kategori dengan tag yang sama.
+
+### 11.7 Tab Harga
+
+Mengatur stok minimum dan perhitungan harga transaksi.
 
 - **Batas Stok Menipis** — batas kapan sebuah menu dianggap "stok menipis" (nilai default: **5**). Kalau stok di bawah angka ini, akan muncul peringatan.
-- **Pajak / Service** — atur pajak dan biaya layanan.
-- **Diskon Bertingkat** — atur diskon berdasarkan tingkatan (berlapis).
+- **Pajak / Service** — aktifkan dan atur persentase pajak serta biaya layanan.
+- **Diskon** — buat diskon persentase atau nominal dengan cakupan semua item, kategori, atau item tertentu; dapat diberi syarat jumlah minimum dan diterapkan per kelompok jumlah.
 
-### 11.7 Tab Backup 
+### 11.8 Tab Backup
 
 Melindungi datamu dari kehilangan.
 
@@ -546,7 +570,7 @@ Melindungi datamu dari kehilangan.
 
 >  **Kebiasaan baik:** Buat backup sebelum melakukan perubahan besar (misalnya impor Excel atau restore).
 
-### 11.8 Tab Kelola Pengguna 
+### 11.9 Tab Kelola Pengguna
 
 Mengatur akun yang bisa memakai aplikasi.
 
@@ -555,22 +579,36 @@ Mengatur akun yang bisa memakai aplikasi.
 - **Hapus Pengguna** — hapus akun yang tidak diperlukan.
 - **Manajemen Pengguna bersifat admin-only** — hanya admin yang bisa mengelola.
 
-### 11.9 Tab Fitur Lanjutan 
+### 11.10 Tab Fitur Lanjutan
 
 Ini sakelar utama untuk fitur-fitur bonus (lihat [Bab 9](#9-fitur-lanjutan-dan-cara-mengaktifkannya)).
 
 - **Master Switch "Nyalakan Fitur Tingkat Lanjut"** — menyalakan/mematikan semua fitur lanjutan.
-- **Sakelar per fitur** — untuk menyalakan fitur tertentu saja, seperti bahan baku, supplier, loyalty, insights, dll.
+- **Sakelar per fitur** — pilih Bahan Baku, Supplier, Resep & HPP, Batasi HPP & Laba, Loyalty Tier, Insights, PDF, Cash Flow, dan Presensi.
+- Jika Presensi aktif, admin dapat mengatur pengguna serta hak akses presensi di bagian **Pengaturan Presensi** pada tab ini.
 
-### 11.10 Tab Sync Cloud ️
+### 11.11 Tab Sync Cloud ️
 
 Mengatur koneksi ke cloud (lihat [Bab 10](#10-cloud-sync-sync-ke-awan--web-sync)).
 
 - **URL Backend** — alamat server cloud.
 - **Perangkat Ini** — nama, Device ID, dan tanggal dibuat.
-- **Pairing Perangkat** — daftar & minta kode pairing.
+- **Pairing Perangkat** — minta kode untuk admin cabang memasangkan perangkat dari Web-App.
 - **Status** — Terhubung / Belum terhubung / Gagal kirim.
-- **Auto-Sync (5 menit)**.
+- **Kirim Data** — jumlah transaksi tertunda serta tombol **Kirim Sekarang**; auto-sync transaksi berjalan setiap 5 menit setelah perangkat terhubung.
+- **Lanjutan** — tampilkan atau regenerasi kredensial perangkat. Jangan bagikan kredensial; regenerasi mengharuskan pairing ulang.
+
+### 11.12 Tab KDS
+
+Aktifkan pengiriman tiket pesanan ke layar dapur/bar melalui perangkat yang sudah dipasangkan di Sync Cloud. Tambahkan station, petakan kategori menu ke station, tentukan tujuan kategori tanpa station, lalu simpan. Tab ini menampilkan status koneksi, jumlah tiket antre, dan tombol **Coba lagi** saat ada antrean.
+
+### 11.13 Tab Tempat Sampah
+
+Daftar transaksi yang dihapus. Admin dapat memulihkan transaksi ke Riwayat atau menghapusnya permanen. Transaksi yang tersimpan di sini akan dibuang otomatis setelah 30 hari.
+
+### 11.14 Tab Status Lisensi
+
+Menampilkan Hardware ID dan status lisensi perangkat. Lisensi Lifetime ditampilkan sebagai berlaku tanpa batas; lisensi berbatas waktu menampilkan jenis serta hitung mundur masa berlaku. Jika lisensi tidak aktif, tab ini menampilkan alasannya; aktivasi atau pemindahan perangkat tetap memerlukan token/ bantuan penjual.
 
 ---
 
@@ -578,7 +616,7 @@ Mengatur koneksi ke cloud (lihat [Bab 10](#10-cloud-sync-sync-ke-awan--web-sync)
 
 ###  Lisensi tidak cocok setelah pindah perangkat
 
-Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, lalu masukkan License Key baru di perangkat baru.
+Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, lalu masukkan token lisensi untuk perangkat baru. Token lisensi HMAC versi lama tidak berlaku pada versi 1.5.0 ke atas.
 
 ###  Printer thermal gagal mencetak
 
@@ -602,10 +640,10 @@ Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, l
 
 Pastikan kamu sudah login sebagai **admin** dan sudah menyalakan **master switch** di **Pengaturan → Fitur Lanjutan**. Coba keluar dan masuk lagi kalau masih belum muncul.
 
-###  Impor Excel gagal sebagian
+### Impor Excel gagal sebagian
 
 - Pastikan nama sheet benar: **Menu**, **BahanBaku**, **Resep**.
-- Pastikan format kolom sesuai template .
+- Untuk sheet **Restock**, pastikan kolom `Bahan`, `qty`, `HargaSatuan`, dan `Catatan` digunakan sesuai format; `qty` adalah tambahan stok dan bahan harus sudah terdaftar.
 - Aplikasi akan memberi tahu baris mana yang ditolak — perbaiki dan ulangi.
 
 ###  Transaksi void tidak muncul/hilang dari laporan
@@ -615,9 +653,21 @@ Transaksi void **tetap tercatat** tapi tidak dihitung sebagai penjualan. Cek fil
 ###  Cloud Sync tidak terhubung
 
 1. Pastikan **URL Backend** sudah diisi dan disimpan.
-2. Lakukan **Pairing Perangkat** ulang bila statusnya "Belum terhubung".
-3. Cek koneksi internet.
-4. Kalau perangkat pernah di-**revoke**, pairing ulang dengan kode baru.
+2. Pastikan perangkat dipasangkan oleh admin Web-App pada cabang aktif yang benar.
+3. Cek koneksi internet dan status cabang; cabang nonaktif menghentikan koneksi perangkat.
+4. Kalau perangkat pernah di-**revoke**, minta kode baru dan lakukan pairing ulang melalui admin cabang.
+
+### Perangkat tidak bisa dipasangkan ke cabang lain
+
+Satu perangkat hanya dapat terikat ke satu cabang pada satu waktu. Minta admin cabang lama mencabut perangkat terlebih dahulu, lalu pairing ulang ke cabang tujuan. Pastikan akun yang memasangkan memiliki peran admin pada cabang tujuan.
+
+### Tiket KDS menunggu atau gagal terkirim
+
+Pastikan Sync Cloud sudah terhubung dan KDS aktif, lalu periksa pemetaan kategori ke station. Saat perangkat offline, tiket masuk antrean; sambungkan kembali internet dan gunakan **Coba lagi** pada tab KDS bila perlu.
+
+### Laci kas tidak terbuka
+
+Pastikan printer thermal memiliki port laci RJ11/RJ12, kabel dan tegangan laci sesuai, lalu konfirmasi port dan tes pin/mode dari **Pengaturan → Printer**. Perintah berhasil dikirim tidak selalu berarti laci fisik terbuka; periksa koneksi dan spesifikasi perangkat.
 
 ###  Lupa password admin
 
@@ -645,7 +695,7 @@ Supaya lebih cepat, gunakan tombol pintas berikut saat aplikasi aktif:
 
 ## Penutup
 
-Selamat! Kamu sekarang sudah mengenal seluruh fitur DEN POS versi **1.2.2**, mulai dari:
+Selamat! Kamu sekarang sudah mengenal fitur-fitur DEN POS versi **1.5.3**, mulai dari:
 
 -  Aktivasi lisensi
 -  Login & shift
@@ -654,14 +704,17 @@ Selamat! Kamu sekarang sudah mengenal seluruh fitur DEN POS versi **1.2.2**, mul
 -  Riwayat & Void
 -  Laporan & ekspor
 -  Kelola Menu & Kategori
+-  Stok masuk, stok opname, dan impor/restock massal
+-  Tag & Modifier dan Cash Drawer
 -  Fitur Lanjutan (dan cara menyalakannya)
--  Cloud Sync ke web
--  Semua tab Pengaturan
+-  Laporan, petty cash, hutang/piutang, dan ekspor
+-  Cloud Sync, akses cabang, KDS, dan pertukaran restock
+-  Seluruh 14 tab Pengaturan
 
 ### Saran Penggunaan Sehari-hari
 
 1. **Selalu mulai dengan login** agar shift tercatat.
-2. **Tutup shift** di akhir kerja supaya laporan rapi.
+2. **Tutup shift** di akhir kerja supaya laporan rapi; periksa Open Bill dan saldo Petty Cash terlebih dahulu.
 3. **Buat backup** setiap hari atau sebelum perubahan besar.
 4. **Ganti password default** sesegera mungkin.
 5. Kalau stok menipis, **tambah stok** lewat halaman Menu atau impor Excel.
