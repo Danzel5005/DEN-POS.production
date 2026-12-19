@@ -4,7 +4,7 @@ import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt, fmtNum } from "../utilities/receipt.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js";
-import { isVoided, api } from "../utilities/utils.js";
+import { isVoided, isNonSales, api } from "../utilities/utils.js";
 import { buildInsights, buildOmsetSummary } from "../utilities/insights.js";
 import { buildCashFlow } from "../utilities/cashflow.js";
 import { buildReportHTML } from "../utilities/reportHtml.js";
@@ -12,6 +12,7 @@ import { buildTagSections } from "../utilities/reportSections.js";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
+import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilities/closeDayPrint.js";
 import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
@@ -76,7 +77,8 @@ function ViewLaporan({
       if (cancelled) return;
       // Voids are excluded from every financial total below, but counted so the
       // report can disclose how many sales were cancelled in the period.
-      setShiftTrx((transactions || []).filter((t) => !isVoided(t)));
+      // Non-Sales bukan pendapatan: tidak ikut total Sales di laporan ini.
+      setShiftTrx((transactions || []).filter((t) => !isVoided(t) && !isNonSales(t)));
       setIsReportLoading(false);
     });
     return () => { cancelled = true; };
@@ -189,10 +191,20 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       printedDate: new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(now),
     };
   };
+  // Laporan Tutup Hari (POS) — hanya untuk satu shift terpilih. "Semua Shift"
+  // tetap memakai laporan omset lama.
+  const closeDayShift = selectedShiftId === "all" ? null : selShift;
   const handleExportPdf = async () => {
     if (isExportingPdf) return;
     setIsExportingPdf(true);
     try {
+      if (closeDayShift?.id) {
+        const data = await fetchCloseDayReport(closeDayShift.id, { bump: false });
+        const res = await exportCloseDayPdf(data, { shiftLabel, paperWidthMm: receiptPaperWidthMm });
+        if (res.ok) (toast_ || (() => {}))(res.message, "ok");
+        else if (!res.cancelled) (toast_ || (() => {}))(res.error, "err");
+        return;
+      }
       const { printedDay, printedDate } = getPrintedDateParts();
       const html = buildReportHTML({
         shiftLabel,
@@ -223,6 +235,17 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     }
     setIsPrintingReport(true);
     try {
+      if (closeDayShift?.id) {
+        await printCloseDay({
+          shiftId: closeDayShift.id,
+          shiftLabel,
+          printerName,
+          paperWidthMm: receiptPaperWidthMm,
+          printHTML,
+          toast_,
+        });
+        return;
+      }
       const selection = getPrinterSelectionStatus(printerName);
       const { printedDay, printedDate } = getPrintedDateParts();
       if (selection.isThermal) {
@@ -289,7 +312,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         await api.settleTrx(t.id, currentUser?.username || null);
       }
       const reloaded = await loadAllForReport(reportShiftId);
-      setShiftTrx((reloaded || []).filter((t) => !isVoided(t)));
+      setShiftTrx((reloaded || []).filter((t) => !isVoided(t) && !isNonSales(t)));
       if (toast_) toast_(`Piutang "${name}" ditandai lunas.`, "success");
     } catch (e) {
       if (toast_) toast_(`Gagal melunasi: ${e?.message || e}`, "error");

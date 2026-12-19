@@ -31,4 +31,14 @@ function sortShiftsActiveFirst(shifts = []) {
   return [...shifts].sort(compareShiftsActiveFirst);
 }
 
-export { resolveShiftTarget, nextShiftNum, compareShiftsActiveFirst, sortShiftsActiveFirst };
+function normalizeShiftJenis(value) {
+  return value === "TANPA_TRANSAKSI" || value === "PERBAIKAN_UJI_COBA" ? value : "NORMAL";
+}
+
+const SHIFT_JENIS_OPTIONS = [
+  { value: "NORMAL", label: "NORMAL" },
+  { value: "TANPA_TRANSAKSI", label: "TANPA TRANSAKSI" },
+  { value: "PERBAIKAN_UJI_COBA", label: "PERBAIKAN–UJI COBA" },
+];
+
+export { resolveShiftTarget, nextShiftNum, compareShiftsActiveFirst, sortShiftsActiveFirst, normalizeShiftJenis, SHIFT_JENIS_OPTIONS };

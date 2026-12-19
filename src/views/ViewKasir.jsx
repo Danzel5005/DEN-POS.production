@@ -17,7 +17,7 @@ function ViewKasir({
   cart, drawerOpen, setDrawerOpen,
   receiptAdditionalValues, receiptAdditionals, updateReceiptAdditionalValue,
   pax, setPax, tableNumber, setTableNumber, paxEnabled = false, tableEnabled = false,
-  manualDiscountConfig = {}, manualDiscountValue = "", setManualDiscountValue = () => {}, checkRequiredManualDiscount = () => true,
+  manualDiscountConfig = {}, manualDiscountValue = "", setManualDiscountValue = () => {}, manualDiscountJenis = "LAINNYA", setManualDiscountJenis = () => {}, checkRequiredManualDiscount = () => true,
   customerPicker = null,
   customerEnabled = true,
   loyaltyTier = null,
@@ -250,6 +250,11 @@ function ViewKasir({
               <input aria-label="Diskon manual" type="number" min="0" max={manualDiscountConfig.type === "percentage" ? 100 : undefined} step="any" value={manualDiscountValue} onChange={event=>setManualDiscountValue(event.target.value)} placeholder="Isi diskon" style={{...inp,fontSize:12}} />
               <span>{manualDiscountConfig.type === "fixed" ? "Rp" : "%"}</span>
             </div>
+            <select aria-label="Jenis diskon" value={manualDiscountJenis || "LAINNYA"} onChange={event=>setManualDiscountJenis(event.target.value)} style={{...inp,fontSize:11,marginTop:4,width:"100%"}}>
+              <option value="LAINNYA">Lainnya</option>
+              <option value="MEMBER">Member</option>
+              <option value="VOUCHER">Voucher</option>
+            </select>
           </label>}
         </div>}
 

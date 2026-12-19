@@ -18,14 +18,20 @@ function useHistoryVoid({ toast_, addUndo, onVoided, applyBahanUsage = null, kds
   const [voidTargetId, setVoidTargetId] = useState(null);
   const [voidReason, setVoidReason] = useState("");
   const [voidNote, setVoidNote] = useState("");
+  const [voidApprovedBy, setVoidApprovedBy] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
 
-  const voidTrx = useCallback(async (id, reason, actor) => {
+  const voidTrx = useCallback(async (id, reason, actor, approvedBy = "") => {
     if (!id) return false;
     if (isVoiding) return false;
+    const approver = String(approvedBy || "").trim();
+    if (!approver) {
+      toast_("Pilih nama penyetuju void terlebih dahulu", "err");
+      return false;
+    }
     setIsVoiding(true);
     try {
-      const res = await api.voidTrx(id, { reason, actor, note: voidNote });
+      const res = await api.voidTrx(id, { reason, actor, note: voidNote, approvedBy: approver });
       if (res && res.ok === false) throw new Error(res.error || "Gagal void transaksi");
       if (kdsEnabledRef?.current || res?.kdsTicketSent) void api.kdsCancel(String(res?.sourceRef || id));
       // Bahan baku: kembalikan pemakaian transaksi yang di-void (bahan baku ada
@@ -35,6 +41,7 @@ function useHistoryVoid({ toast_, addUndo, onVoided, applyBahanUsage = null, kds
       setVoidTargetId(null);
       setVoidReason("");
       setVoidNote("");
+      setVoidApprovedBy("");
       toast_("Transaksi ditandai void", "ok");
       // res.menu berisi menu dengan stok yang sudah dikembalikan (Langkah 1).
       // Kalau tidak ada (mis. transaksi void tanpa item berstok), tetap panggil
@@ -54,6 +61,7 @@ function useHistoryVoid({ toast_, addUndo, onVoided, applyBahanUsage = null, kds
     setVoidTargetId(id);
     setVoidReason("");
     setVoidNote("");
+    setVoidApprovedBy("");
     setVoidModal(true);
   }, []);
 
@@ -62,9 +70,10 @@ function useHistoryVoid({ toast_, addUndo, onVoided, applyBahanUsage = null, kds
     setVoidTargetId(null);
     setVoidReason("");
     setVoidNote("");
+    setVoidApprovedBy("");
   }, []);
 
-  return { voidModal, setVoidModal, voidTargetId, setVoidTargetId, isVoiding, voidReason, setVoidReason, voidNote, setVoidNote, voidTrx, openVoidModal, closeVoidModal };
+  return { voidModal, setVoidModal, voidTargetId, setVoidTargetId, isVoiding, voidReason, setVoidReason, voidNote, setVoidNote, voidApprovedBy, setVoidApprovedBy, voidTrx, openVoidModal, closeVoidModal };
 }
 
 export { useHistoryVoid, VOID_REASONS };

@@ -71,6 +71,20 @@ export default function LoginScreen({
           </div>
         </div>
         {authH.loginForm.error&&<div style={{color:"#e84040",fontSize:11,fontWeight:600,marginBottom:10,textAlign:"center"}}>{authH.loginForm.error}</div>}
+        <div style={{marginBottom:12}}>
+          <label style={{fontSize:10,color:MT,fontWeight:600,display:"block",marginBottom:4}}>JENIS SHIFT</label>
+          <select
+            id="login-jenis-shift"
+            name="jenisShift"
+            value={authH.loginForm.jenisShift || "NORMAL"}
+            onChange={e=>authH.setLoginForm(f=>({...f,jenisShift:e.target.value}))}
+            style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",outline:"none",background:W}}
+          >
+            <option value="NORMAL">NORMAL</option>
+            <option value="TANPA_TRANSAKSI">TANPA TRANSAKSI</option>
+            <option value="PERBAIKAN_UJI_COBA">PERBAIKAN–UJI COBA</option>
+          </select>
+        </div>
         <div style={{ position: "relative", width: "100%" }}>
           <button
             onClick={handleLogin}

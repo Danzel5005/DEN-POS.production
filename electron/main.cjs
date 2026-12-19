@@ -7,6 +7,8 @@ const { createBackupService } = require("./backup.cjs");
 const { createBackupRestoreService } = require("./backup-restore.cjs");
 const { createDatabaseService } = require("./db.cjs");
 const { createPrintingService } = require("./printing.cjs");
+const { createReportCloseDayService } = require("./report-close-day.cjs");
+const { createPrintCounterService } = require("./report-print-counter.cjs");
 const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { checkForUpdate } = require("./update-check.cjs");
 const { createDeviceIdentity } = require("./device-identity.cjs");
@@ -217,6 +219,8 @@ backupRestore.registerHandlers();
 registerLicenseHandlers();
 deviceSync.registerHandlers(ipcMain);
 createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, ensureDir: backup.ensureDir, rJSON: backup.rJSON, files: FILES, nodePrinterDriver: NodePrinterDriver });
+createReportCloseDayService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, files: FILES });
+createPrintCounterService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, files: FILES });
 
 function createWindow() {
   console.log("[Main] Creating BrowserWindow...");

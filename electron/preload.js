@@ -100,6 +100,30 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   activityLogList: (limit) => ipcRenderer.invoke("activity-log-list", limit),
   printReceiptEscPos: (data) => ipcRenderer.invoke("print-receipt-escpos", data),
   printReportEscPos: (data) => ipcRenderer.invoke("print-report-escpos", data),
+  reportCloseDay: (shiftId) => {
+    if (typeof shiftId !== "string" || !shiftId.trim() || shiftId.length > 128) {
+      return Promise.resolve({ ok: false, error: "shiftId tidak valid" });
+    }
+    return ipcRenderer.invoke("report-close-day:get", shiftId.trim());
+  },
+  printCloseDayEscPos: (data) => {
+    if (!data || typeof data !== "object" || !data.reportData || typeof data.reportData !== "object") {
+      return Promise.resolve({ ok: false, error: "Data laporan tidak valid" });
+    }
+    return ipcRenderer.invoke("print-close-day-escpos", { reportData: data.reportData, printerName: String(data.printerName || ""), paperWidthMm: Number(data.paperWidthMm) || 80 });
+  },
+  renderCloseDayHtml: (data) => {
+    if (!data || typeof data !== "object" || !data.reportData || typeof data.reportData !== "object") {
+      return Promise.resolve({ ok: false, error: "Data laporan tidak valid" });
+    }
+    return ipcRenderer.invoke("report-close-day:render-html", { reportData: data.reportData, paperWidthMm: Number(data.paperWidthMm) || 80 });
+  },
+  nextCloseDayPrintNo: (shiftId) => {
+    if (typeof shiftId !== "string" || !shiftId.trim() || shiftId.length > 128) {
+      return Promise.resolve({ ok: false, error: "shiftId tidak valid" });
+    }
+    return ipcRenderer.invoke("report-close-day:next-print", shiftId.trim());
+  },
   printReceipt:  (data)=> ipcRenderer.invoke("print-receipt", data),
     exportReportPdf: (data)=>ipcRenderer.invoke("export-report-pdf", data),
   // Shifts

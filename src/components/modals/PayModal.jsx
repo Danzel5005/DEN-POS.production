@@ -1,7 +1,12 @@
 import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 
-export default function PayModal({ cartH, processPayment, setPayModal, paymentMethods = [], receiptAdditionals = [], paxEnabled = false, tableEnabled = false, customer, customerEnabled = true }) {
+export default function PayModal({ cartH, processPayment, setPayModal, paymentMethods = [], receiptAdditionals = [], paxEnabled = false, tableEnabled = false, customer, customerEnabled = true, users = [] }) {
+  const nonSales = cartH.nonSalesMode || { active: false, kode: "OWN", approvedBy: "", note: "" };
+  const setNonSales = (patch) => cartH.setNonSalesMode?.((prev) => ({ ...(prev || nonSales), ...patch }));
+  const approvers = (Array.isArray(users) ? users : [])
+    .map((user) => String(user?.nama || user?.username || "").trim())
+    .filter(Boolean);
   // Group payment methods by category
   const groupedMethods = (paymentMethods || []).reduce((acc, method) => {
     const cat = method.category || "custom";
@@ -79,13 +84,18 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
 
           {/* Ringkasan order */}
           <div style={{ background:LT, borderRadius:RADIUS.md, padding:"9px 11px", marginBottom:11 }}>
+            <div style={{ display:"flex", gap:8, marginBottom:8 }}>
+              <button type="button" onClick={() => setNonSales({ active: false })} style={{ flex:1, padding:6, borderRadius:RADIUS.sm, border:`1px solid ${!nonSales.active ? G : BD}`, background:!nonSales.active ? "#e8f5ee" : W, color:!nonSales.active ? G : TX, fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, cursor:"pointer" }}>SALES</button>
+              <button type="button" onClick={() => setNonSales({ active: true })} style={{ flex:1, padding:6, borderRadius:RADIUS.sm, border:`1px solid ${nonSales.active ? COLOR_PALETTE.danger : BD}`, background:nonSales.active ? COLOR_PALETTE.dangerLight : W, color:nonSales.active ? COLOR_PALETTE.danger : TX, fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, cursor:"pointer" }}>NON-SALES</button>
+            </div>
+            {nonSales.active && <div style={{ marginBottom:8, padding:"8px 10px", background:"#fff7e6", border:"1px solid #f0c36d", borderRadius:RADIUS.sm, fontSize:TYPOGRAPHY.label.fontSize, color:"#805b00" }}>Non-Sales bukan pendapatan. Tanpa PB1 dan service charge.</div>}
             {cartH.items.map((item, i) => (
               <div key={i} style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, marginBottom:2 }}>
                 <span>{item.qty}x {item.nama}</span>
                 <span>{fmt(item.harga * item.qty)}</span>
               </div>
             ))}
-            <div style={{ borderTop:`1px solid ${BD}`, marginTop:7, paddingTop:7 }}>
+            {!nonSales.active && <div style={{ borderTop:`1px solid ${BD}`, marginTop:7, paddingTop:7 }}>
               <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Subtotal</span><span>{fmt(cartH.subtotal)}</span></div>
               {(cartH.discount || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:G }}><span>Diskon</span><span>-{fmt(cartH.discount)}</span></div>}
               {(cartH.pajak || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Pajak</span><span>{fmt(cartH.pajak)}</span></div>}
@@ -93,11 +103,11 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
               <div style={{ ...row, fontSize:15, fontWeight:700, marginTop:5 }}>
                 <span>Total</span><span style={{ color:OR }}>{fmt(cartH.total)}</span>
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* Metode pembayaran — Dynamic dari settings */}
-          <div style={{ marginBottom:11 }}>
+          {!nonSales.active && <div style={{ marginBottom:11 }}>
             <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:6 }}>METODE PEMBAYARAN</div>
 
             {/* Render grouped payment methods */}
@@ -137,10 +147,29 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
                 </div>
               </div>
             ))}
-          </div>
+          </div>}
+
+          {/* Mode Non-Sales: kode, penyetuju, keterangan (semua wajib) */}
+          {nonSales.active && <div style={{ marginBottom:11 }}>
+            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>KODE NON-SALES</div>
+            <select id="non-sales-kode" name="nonSalesKode" value={nonSales.kode || "OWN"} onChange={(e) => setNonSales({ kode: e.target.value })} style={{ ...inp, marginBottom:8 }}>
+              {[["OWN","OWN — Pemilik"],["KRY","KRY — Karyawan"],["TST","TST — Testing / uji coba"],["KMP","KMP — Komplain"],["PRM","PRM — Promo / endorse"],["LNY","LNY — Lainnya"]].map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>DISETUJUI OLEH *</div>
+            {approvers.length ? (
+              <select id="non-sales-approved-by" name="nonSalesApprovedBy" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} style={{ ...inp, marginBottom:8 }}>
+                <option value="">— Pilih penyetuju —</option>
+                {approvers.map((nama) => <option key={nama} value={nama}>{nama}</option>)}
+              </select>
+            ) : (
+              <input id="non-sales-approved-by" name="nonSalesApprovedBy" type="text" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} placeholder="Nama penyetuju" style={{ ...inp, marginBottom:8 }} />
+            )}
+            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>KETERANGAN *</div>
+            <input id="non-sales-note" name="nonSalesNote" type="text" value={nonSales.note || ""} onChange={(e) => setNonSales({ note: e.target.value })} placeholder="Alasan / keterangan" style={inp} />
+          </div>}
 
           {/* Input uang (cash) */}
-          {cartH.metode === "cash" && (<>
+          {!nonSales.active && cartH.metode === "cash" && (<>
             <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>JUMLAH BAYAR (Rp)</div>
             <input
               id="pay-amount"
@@ -161,7 +190,10 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
           </>)}
 
           {/* Info non-cash */}
-          {cartH.metode !== "cash" && (
+          {!nonSales.active && cartH.metode !== "cash" && (
+            <>
+            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>NOMOR BATCH EDC (opsional)</div>
+            <input id="payment-batch" name="paymentBatch" type="text" value={cartH.paymentBatch || ""} onChange={(e) => cartH.setPaymentBatch?.(e.target.value)} placeholder="Contoh: 123456" style={{ ...inp, marginBottom:8 }} />
             <div style={{
               background: getCategoryColorLight(
                 paymentMethods.find(m => m.key === cartH.metode)?.category || "custom"
@@ -180,6 +212,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
                 return `Lanjutkan dengan ${label}`;
               })()}
             </div>
+            </>
           )}
         </div>
 

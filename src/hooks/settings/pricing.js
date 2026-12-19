@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { api } from "../../utilities/utils.js";
+import { getTaxSettings, parseTaxRate, buildTaxPatch } from "../../utilities/taxSettings.js";
 
 // Factory for pricing (tax/service/discount patch) and low-stock handlers. NOT a hook.
 export function createPricingHandlers({ settings, setSettings, toast_, onChange }) {
@@ -24,5 +25,23 @@ export function createPricingHandlers({ settings, setSettings, toast_, onChange 
     onChange?.(s);
   }, [settings, onChange]);
 
-  return { setLowStockThreshold, savePricing };
+  // saveTaxConfig — PB1 / service charge admin. Validasi rate 0–100 (boleh desimal).
+  const saveTaxConfig = useCallback(async (kind, patch) => {
+    if (kind !== "pb1" && kind !== "service") return false;
+    const current = getTaxSettings(settings)[kind];
+    const enabled = patch?.enabled === undefined ? current.enabled : patch.enabled === true;
+    const rate = patch?.rate === undefined ? current.rate : parseTaxRate(patch.rate);
+    if (rate === null) {
+      toast_("Tarif harus angka 0–100", "err");
+      return false;
+    }
+    const built = buildTaxPatch(kind, { enabled, rate, settings });
+    const s = { ...settings, ...built };
+    await api.saveSettings(s);
+    setSettings(s);
+    onChange?.(s);
+    return true;
+  }, [settings, toast_, onChange]);
+
+  return { setLowStockThreshold, savePricing, saveTaxConfig };
 }

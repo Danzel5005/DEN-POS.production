@@ -41,6 +41,10 @@ const mergeVoidStatus = (t, patch) => (String(t.id) === String(patch.id) ? { ...
 // Accepts both the current `status` flag and the legacy `voided` boolean.
 const isVoided = (t) => !!t && (t.status === "voided" || t.voided === true);
 
+// isNonSales — transaksi Non-Sales (bukan pendapatan; tanpa pembayaran).
+// Data lama tanpa `type` = SALES.
+const isNonSales = (t) => !!t && t.type === "NON_SALES";
+
 // nonVoided — filter helper for any sales total that must exclude voids.
 const nonVoided = (list) => (Array.isArray(list) ? list.filter((t) => !isVoided(t)) : []);
 
@@ -200,10 +204,10 @@ async deleteTrx(id, opts) {
     LS(TRASH_KEY, readTrash().filter((item) => String(item.id) !== String(id)));
     return { ok: true };
   },
-  async voidTrx(id, { reason, actor, note }) {
-    if(window.kasirAPI) return window.kasirAPI.voidTrx(id, { reason, actor, note });
+  async voidTrx(id, { reason, actor, note, approvedBy } = {}) {
+    if(window.kasirAPI) return window.kasirAPI.voidTrx(id, { reason, actor, note, approvedBy });
     const all = (LS("ykk_trx") || []).map(healVoidedTrx);
-    const patch = { status: "voided", voided: true, voidedAt: new Date().toISOString(), voidedBy: actor || null, voidReason: reason || null, voidNote: note || "" };
+    const patch = { status: "voided", voided: true, voidedAt: new Date().toISOString(), voidedBy: actor || null, voidReason: reason || null, voidNote: note || "", ...(approvedBy ? { void: { approvedBy } } : {}) };
     const updated = all.map(t => mergeVoidStatus(t, { id, data: patch }));
     LS("ykk_trx", updated);
     const found = all.find((t) => String(t.id) === String(id));
@@ -538,6 +542,10 @@ async deleteTrx(id, opts) {
   },
   async printReceipt(d)   { return window.kasirAPI ? await window.kasirAPI.printReceipt(d)    : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
   async printReportEscPos(d) { return window.kasirAPI ? await window.kasirAPI.printReportEscPos(d) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
+  async reportCloseDay(shiftId) { return window.kasirAPI?.reportCloseDay ? await window.kasirAPI.reportCloseDay(shiftId) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
+  async nextCloseDayPrintNo(shiftId) { return window.kasirAPI?.nextCloseDayPrintNo ? await window.kasirAPI.nextCloseDayPrintNo(shiftId) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
+  async printCloseDayEscPos(d) { return window.kasirAPI?.printCloseDayEscPos ? await window.kasirAPI.printCloseDayEscPos(d) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
+  async renderCloseDayHtml(d) { return window.kasirAPI?.renderCloseDayHtml ? await window.kasirAPI.renderCloseDayHtml(d) : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },
 
   async exportReportPdf(d) { return (window.kasirAPI) ? await window.kasirAPI.exportReportPdf(d) : { ok: false, error: "Hanya tersedia aplikasi desktop" }; },
   async loadShifts()      { return window.kasirAPI ? await window.kasirAPI.loadShifts?.()     : (LS("ykk_shifts")||[]); },
@@ -696,4 +704,4 @@ async deleteTrx(id, opts) {
   async deleteQris(key)   { if(window.kasirAPI?.deleteQris) return window.kasirAPI.deleteQris(key); const m=LS("ykk_qris")||{}; delete m[key]; LS("ykk_qris",m); },
 };
 
-export { LS, api, isVoided, nonVoided, healVoidedTrx };
+export { LS, api, isVoided, isNonSales, nonVoided, healVoidedTrx };

@@ -269,8 +269,9 @@ function create(ctx) {
         return { ok: true, trx, applied };
       } catch (err) { console.error("[trx-delete] Error:", err.message); return { ok: false, error: err.message }; }
     });
-    ipcMain.handle("trx-void", (_e, id, { reason, actor, note } = {}) => {
-      const patch = { status: "voided", voidedAt: new Date().toISOString(), voidedBy: actor || null, voidReason: reason || null, voidNote: note || "" };
+    ipcMain.handle("trx-void", (_e, id, { reason, actor, note, approvedBy } = {}) => {
+      const approver = approvedBy || null;
+      const patch = { status: "voided", voidedAt: new Date().toISOString(), voidedBy: actor || null, voidReason: reason || null, voidNote: note || "", ...(approver ? { void: { approvedBy: approver } } : {}) };
       if (!ctx.db) {
         const all = ctx.rJSON(ctx.files.trx) || [];
         const found = all.find((t) => String(t.id) === String(id));
@@ -292,7 +293,7 @@ function create(ctx) {
         if (current.status === "voided" || current.voided === true) {
           return { ok: false, error: "Transaksi sudah void" };
         }
-        const merged = { ...current, ...patch };
+        const merged = { ...current, ...patch, ...(approver ? { void: { ...(current.void && typeof current.void === "object" ? current.void : {}), approvedBy: approver } } : {}) };
         let menu = null;
         const run = ctx.db.transaction(() => {
           ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(merged), id);

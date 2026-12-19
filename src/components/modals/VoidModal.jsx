@@ -5,9 +5,13 @@ import { VOID_REASONS } from "../../hooks/useHistoryVoid.js";
 // VoidModal — confirmation dialog for marking a transaction as void.
 // Void never deletes the sale: it flags it so reports exclude it while the
 // audit trail (who/when/why) stays intact.
-const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidNote, isVoiding = false, onClose, onConfirm }) => {
+const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidNote, voidApprovedBy = "", setVoidApprovedBy = () => {}, users = [], isVoiding = false, onClose, onConfirm }) => {
 	if (!voidTargetId) return null;
-	const canVoid = !!voidReason && !isVoiding;
+	const approvers = (Array.isArray(users) ? users : [])
+		.map((user) => ({ username: user?.username || "", nama: String(user?.nama || user?.username || "").trim(), role: user?.role || "" }))
+		.filter((user) => user.nama)
+		.sort((a, b) => (Number(b.role === "admin") - Number(a.role === "admin")) || a.nama.localeCompare(b.nama, "id"));
+	const canVoid = !!voidReason && !!String(voidApprovedBy || "").trim() && !isVoiding;
 
 	return (
 		<div style={{ position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:310 }}
@@ -28,6 +32,14 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 				<div style={{ marginBottom: 10 }}>
 					<label style={{ fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Catatan Tambahan</label>
 					<input id="void-note" name="voidNote" type="text" value={voidNote} onChange={(event) => setVoidNote(event.target.value)} disabled={isVoiding} placeholder="Opsional" style={{ ...inp, width: "100%" }} />
+				</div>
+				<div style={{ marginBottom: 10 }}>
+					<label style={{ fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Disetujui oleh *</label>
+					<select id="void-approved-by" name="voidApprovedBy" value={voidApprovedBy} onChange={(event) => setVoidApprovedBy(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
+						<option value="">— Pilih penyetuju —</option>
+						{approvers.map((user) => <option key={user.username || user.nama} value={user.nama}>{user.nama}{user.role === "admin" ? " (admin)" : ""}</option>)}
+					</select>
+					{!approvers.length && <div style={{ fontSize: 10, color: MT, marginTop: 4 }}>Belum ada pengguna terdaftar untuk dipilih sebagai penyetuju.</div>}
 				</div>
 				<div style={{ display: "flex", gap: 8, marginTop: 14 }}>
 					<button onClick={onClose} disabled={isVoiding}

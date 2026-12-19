@@ -431,7 +431,7 @@ function KasirWorkspace() {
     // leak the member of the previous customer into the next order.
     appendHistory: (trx) => {
       historyH.appendHistory(trx);
-      if (window.kasirAPI && isCashPaymentName(trx.metodeBayarLabel || trx.metodeBayar) && settingsH.settings.cashDrawer?.enabled && settingsH.settings.cashDrawer?.portConfirmed) {
+      if (window.kasirAPI && trx.type !== "NON_SALES" && isCashPaymentName(trx.metodeBayarLabel || trx.metodeBayar) && settingsH.settings.cashDrawer?.enabled && settingsH.settings.cashDrawer?.portConfirmed) {
         void api.openCashDrawer({
           printerName: settingsH.settings.printerName || "",
           pin: settingsH.settings.cashDrawer.pin,
@@ -602,6 +602,8 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true}
             manualDiscountConfig={cartH.pricingConfig.manualCartDiscount}
             manualDiscountValue={cartH.manualDiscountValue}
+            manualDiscountJenis={cartH.manualDiscountJenis}
+            setManualDiscountJenis={cartH.setManualDiscountJenis}
             setManualDiscountValue={cartH.setManualDiscountValue}
             checkRequiredManualDiscount={cartH.checkRequiredManualDiscount}
             customerPicker={<CustomerPicker customers={customersH.customers} selectedCustomer={customersH.selectedCustomer} setSelectedCustomerId={customersH.setSelectedCustomerId} upsertCustomer={customersH.upsertCustomer} />}

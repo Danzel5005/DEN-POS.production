@@ -1,9 +1,44 @@
+import { useState } from "react";
 import { W, BD, MT, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { fmt } from "../../utilities/receipt.js";
 import { getPettyCashSummary } from "../../utilities/pettyCash.js";
+import { printCloseDay } from "../../utilities/closeDayPrint.js";
 
-export default function CloseShiftModal({ authH, confirmCloseShift, pendingAttendance = [] }) {
+export default function CloseShiftModal({ authH, confirmCloseShift, pendingAttendance = [], settingsH = null, toast_ = null }) {
+  const [isClosing, setIsClosing] = useState(false);
   const pettyCashRemaining = getPettyCashSummary(authH.activeShift).remaining;
+  const printerName = settingsH?.settings?.printerName || "";
+  const paperWidthMm = settingsH?.settings?.receiptPaperWidthMm || 80;
+  const printHTML = settingsH?.printHTML;
+
+  // Tutup shift lalu cetak Laporan Tutup Hari (POS). Jika printer belum
+  // dipilih, shift tetap ditutup dan user diberi tahu (tidak memblokir tutup).
+  const handleCloseAndPrint = async () => {
+    if (isClosing) return;
+    setIsClosing(true);
+    try {
+      const shift = authH.activeShift;
+      const ok = await confirmCloseShift(pendingAttendance.length > 0);
+      if (ok === false) return;
+      if (!shift?.id) return;
+      if (!printerName) {
+        toast_?.("Shift ditutup. Pilih printer di Pengaturan Printer untuk mencetak laporan.", "err");
+        return;
+      }
+      await printCloseDay({
+        shiftId: shift.id,
+        shiftLabel: `Shift ${shift.shiftNum || ""}`,
+        printerName,
+        paperWidthMm,
+        printHTML,
+        toast_,
+      });
+    } catch (err) {
+      toast_?.(err?.message || "Gagal mencetak laporan tutup hari", "err");
+    } finally {
+      setIsClosing(false);
+    }
+  };
   return (
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"24px 22px", width:340, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
@@ -26,13 +61,20 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
         <div style={{ display:"flex", gap:8 }}>
           <button
             onClick={() => authH.setClosingShift(false)}
-            style={{ flex:1, padding:10, border:`1px solid ${BD}`, borderRadius:RADIUS.md, background:W, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600 }}
+            disabled={isClosing}
+            style={{ flex:1, padding:10, border:`1px solid ${BD}`, borderRadius:RADIUS.md, background:W, cursor:isClosing?"not-allowed":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600 }}
           >Batal</button>
           <button
             onClick={() => confirmCloseShift(pendingAttendance.length > 0)}
-            style={{ flex:1, padding:10, background:COLOR_PALETTE.danger, color:W, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
+            disabled={isClosing}
+            style={{ flex:1, padding:10, background:COLOR_PALETTE.danger, color:W, border:"none", borderRadius:RADIUS.md, cursor:isClosing?"not-allowed":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
           >{pendingAttendance.length ? "Overwrite & Tutup" : pettyCashRemaining !== 0 ? "Tutup & Bawa Sisa" : "Tutup Shift"}</button>
         </div>
+        <button
+          onClick={handleCloseAndPrint}
+          disabled={isClosing}
+          style={{ width:"100%", marginTop:8, padding:10, background:isClosing?"#a9b7b0":COLOR_PALETTE.primary, color:W, border:"none", borderRadius:RADIUS.md, cursor:isClosing?"wait":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
+        >{isClosing ? "Menutup & mencetak..." : "Tutup & Cetak Laporan"}</button>
       </div>
     </div>
   );

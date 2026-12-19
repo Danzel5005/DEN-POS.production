@@ -51,7 +51,8 @@ function dayLabel(key) {
 // labelExpense(key): pemetaan kategori pengeluaran -> label human friendly.
 // labelIncome(key): pemetaan metode bayar -> label human friendly.
 export function buildCashFlow(trxList = [], shiftList = [], labelExpense = (k) => String(k || "lainnya"), labelIncome = (k) => String(k || "cash")) {
-  const income = Array.isArray(trxList) ? trxList.filter((t) => !isVoided(t)) : [];
+  // Non-Sales bukan pendapatan (tanpa pembayaran), jadi tidak masuk arus kas.
+  const income = Array.isArray(trxList) ? trxList.filter((t) => !isVoided(t) && t?.type !== "NON_SALES") : [];
   const paidOf = (t) => { const total = Number(t?.total || 0); const bayar = t?.bayar ?? t?.paid; const paid = bayar == null ? total : Number(bayar); return Math.max(0, Math.min(paid, total)); };
   const grossIncome = income.reduce((sum, t) => sum + paidOf(t), 0);
 

@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { DEFAULT_USERS, isAdminUser } from "../utilities/users.js";
 import { LS, api } from "../utilities/utils.js";
-import { nextShiftNum } from "../utilities/shiftState.js";
+import { nextShiftNum, normalizeShiftJenis } from "../utilities/shiftState.js";
 import { getPettyCashCarryIn } from "../utilities/pettyCash.js";
 
 // SESSION_KEY — menyimpan identitas user yang sedang login (hanya username).
@@ -41,7 +41,7 @@ export function resolveSessionUser({ hasOpenShift, sessionUsername, users }) {
 function useAuth({ getNow, toast_ }) {
   const [activeShift, setActiveShift] = useState(null);
   const [shifts, setShifts]           = useState([]);
-  const [loginForm, setLoginForm]     = useState({ username: "", password: "", error: "" });
+  const [loginForm, setLoginForm]     = useState({ username: "", password: "", jenisShift: "NORMAL", error: "" });
   const [closingShift, setClosingShift] = useState(false);
   const [selectedShiftId, setSelectedShiftId] = useState(null); // null = aktif
   const [users, setUsers]             = useState([]); // dynamic users from storage
@@ -49,7 +49,11 @@ function useAuth({ getNow, toast_ }) {
 
   // deps kosong aman: hanya setter, tidak baca state apapun.
   const loadInitial = useCallback((savedShifts, savedUsers) => {
-    const allShifts = savedShifts || [];
+    const allShifts = (savedShifts || []).map((shift) => ({
+      ...shift,
+      jenis: normalizeShiftJenis(shift?.jenis),
+      printCount: Number.isFinite(Number(shift?.printCount)) ? Number(shift.printCount) : 0,
+    }));
     setShifts(allShifts);
     const openShift = allShifts.find(s => s.status === "open");
     if (openShift) {
@@ -118,6 +122,8 @@ function useAuth({ getNow, toast_ }) {
       operator: u.nama,
       username: u.username,
       status: "open",
+      jenis: normalizeShiftJenis(loginForm.jenisShift),
+      printCount: 0,
       pettyCashCarryIn: getPettyCashCarryIn(shifts),
       openingCash: 0,
       expenses: [],
@@ -133,14 +139,20 @@ function useAuth({ getNow, toast_ }) {
     setCurrentUser(u);
     // Persist identitas sesi supaya hak admin tetap ada setelah reload/restart.
     LS(SESSION_KEY, u.username);
-    setLoginForm({ username: "", password: "", error: "" });
+    setLoginForm({ username: "", password: "", jenisShift: "NORMAL", error: "" });
     return true;
   }, [loginForm, shifts, getNow]);
 
   const updateShift = useCallback(async (shiftId, patch, sourceShifts = shifts) => {
     if (!shiftId) return false;
 
-    const source = Array.isArray(sourceShifts) ? sourceShifts : [];
+    // Ambil daftar terbaru dari storage supaya field yang diubah main process
+    // (mis. printCount dari cetak laporan) tidak tertimpa state lama renderer.
+    let source = Array.isArray(sourceShifts) ? sourceShifts : [];
+    try {
+      const fresh = await api.loadShifts();
+      if (Array.isArray(fresh) && fresh.length) source = fresh;
+    } catch { /* pakai source lama */ }
     const next = source.map(s => s.id === shiftId ? { ...s, ...patch } : s);
     const updatedShift = next.find(s => s.id === shiftId) || (activeShift && activeShift.id === shiftId ? { ...activeShift, ...patch } : null);
     if (!updatedShift) return false;
@@ -161,8 +173,15 @@ function useAuth({ getNow, toast_ }) {
   // Open bill hanya dihapus jika user sudah membayar/bayar (proses payment).
   const confirmCloseShift = useCallback(async ({ clearCart }) => {
     const t = getNow();
-    const closed = { ...activeShift, endTime: t.timestamp, endJam: `${t.jam}:${t.mnt}`, status: "closed" };
-    const next = shifts.map(s => s.id === closed.id ? closed : s);
+    // Baca shift terbaru dari storage supaya printCount (diubah main saat
+    // cetak laporan) dan field lain tidak tertimpa snapshot state renderer.
+    let latestShifts = shifts;
+    try {
+      const fresh = await api.loadShifts();
+      if (Array.isArray(fresh) && fresh.length) latestShifts = fresh;
+    } catch { /* pakai state */ }
+    const closed = { ...(latestShifts.find(s => s.id === activeShift.id) || activeShift), endTime: t.timestamp, endJam: `${t.jam}:${t.mnt}`, status: "closed" };
+    const next = latestShifts.map(s => s.id === closed.id ? closed : s);
     await api.saveShifts(next);
     setShifts(next);
     setActiveShift(null);

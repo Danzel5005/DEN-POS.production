@@ -88,7 +88,8 @@ function ViewRiwayat({
   // ── Helper to render a transaction row
   const renderTrx = (t) => {
     const isVoid = t.status === "voided" || t.voided === true;
-    const isFree = !isVoid && isFreeTrx(t);
+    const isNonSales = t.type === "NON_SALES";
+    const isFree = !isVoid && !isNonSales && isFreeTrx(t);
     const reasonLabel = voidReasonLabel(t.voidReason);
     const metodeLabel = t.metodeBayarLabel ?? paymentMethods.find(m => m.key === t.metodeBayar)?.label ?? METODE_LABELS[t.metodeBayar] ?? String(t.metodeBayar || "-").replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     return (
@@ -105,6 +106,7 @@ function ViewRiwayat({
               bg={(METODE_COLORS[t.metodeBayar] || {bg:"#f0f0f0"}).bg}
               tc={(METODE_COLORS[t.metodeBayar] || {tc:MT}).tc}/>
             {isVoid && <Tag label={`VOID${reasonLabel ? ` · ${reasonLabel}` : ""}`} bg="#fdecec" tc="#c02020"/>}
+            {isNonSales && <Tag label={`NON-SALES · ${t.nonSales?.kode || "-"}`} bg="#fff7e6" tc="#805b00"/>}
             {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3"/>}
           </div>
           <div style={{ display:"flex", gap:7, alignItems:"center" }}>
@@ -133,7 +135,7 @@ function ViewRiwayat({
         </div>
         {isVoid && (
           <div style={{ fontSize:9, color:"#b03030", marginTop:4, fontStyle:"italic" }}>
-            Dibatalkan{t.voidedAt ? ` · ${new Date(t.voidedAt).toLocaleString("id-ID")}` : ""}{t.voidedBy ? ` oleh ${t.voidedBy}` : ""}{t.voidNote ? ` · "${t.voidNote}"` : ""}
+            Dibatalkan{t.voidedAt ? ` · ${new Date(t.voidedAt).toLocaleString("id-ID")}` : ""}{t.voidedBy ? ` oleh ${t.voidedBy}` : ""}{t.voidNote ? ` · "${t.voidNote}"` : ""}{t.void?.approvedBy ? ` · Disetujui ${t.void.approvedBy}` : ""}
           </div>
         )}
         {/* Show shift info if in day mode but trx has shift data */}

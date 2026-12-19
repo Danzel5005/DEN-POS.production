@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
+import { calcPrice, isFreeTrx, discountBreakdown } from "../utilities/calculations.js";
 import { api } from "../utilities/utils.js";
 import { resolveLine, stockQty, cartKeyFor, unitOptions, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
 import { buildKdsTickets } from "../utilities/kds.js";
@@ -99,6 +99,10 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   const [paid, setPaid]         = useState("");
   const [manualDiscountValue, setManualDiscountValue] = useState("");
   const [manualDiscountType, setManualDiscountType] = useState("");
+  const [manualDiscountJenis, setManualDiscountJenis] = useState("LAINNYA");
+  const [paymentBatch, setPaymentBatch] = useState("");
+  // Mode checkout Non-Sales: tanpa pembayaran; { active, kode, approvedBy, note }
+  const [nonSalesMode, setNonSalesMode] = useState({ active: false, kode: "OWN", approvedBy: "", note: "" });
   const [activeBill, setActiveBill] = useState(null);
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
   const [pendingItem, setPendingItem] = useState(null);
@@ -175,8 +179,9 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
 
   // Use checkRequiredAdditionals to validate all required receipt additionals (not just tableNum)
   const checkRequiredManualDiscount = useCallback(() => !manualDiscountConfig.enabled || !manualDiscountConfig.required || String(manualDiscountValue).trim() !== "", [manualDiscountConfig.enabled, manualDiscountConfig.required, manualDiscountValue]);
-  const canPay = items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(receiptAdditionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (metode !== "cash" || paidNum > 0 || total === 0);
-  const getCanPay = useCallback((additionals) => items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(additionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (metode !== "cash" || paidNum > 0 || total === 0), [items, stockErrors, checkRequiredAdditionals, checkRequiredManualDiscount, metode, paidNum, total, paxEnabled, pax]);
+  const nonSalesValid = !nonSalesMode.active || (String(nonSalesMode.approvedBy || "").trim() !== "" && String(nonSalesMode.note || "").trim() !== "");
+  const canPay = items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(receiptAdditionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (nonSalesMode.active ? nonSalesValid : (metode !== "cash" || paidNum > 0 || total === 0));
+  const getCanPay = useCallback((additionals) => items.length > 0 && stockErrors.length === 0 && checkRequiredAdditionals(additionals) && checkRequiredManualDiscount() && (!paxEnabled || Number(pax) > 0) && (nonSalesMode.active ? nonSalesValid : (metode !== "cash" || paidNum > 0 || total === 0)), [items, stockErrors, checkRequiredAdditionals, checkRequiredManualDiscount, metode, paidNum, total, paxEnabled, pax, nonSalesMode.active, nonSalesValid]);
 
   // PENTING: pakai functional update setCart(c=>...), TIDAK baca `cart`
   // langsung dari closure — pattern paling stabil. Tapi memanggil toast_,
@@ -301,7 +306,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
 
   // deps kosong aman: semua setter dengan nilai konstan, tidak baca state.
   const clearCart = useCallback(() => {
-    setCart({}); setPaid(""); setManualDiscountValue(""); setManualDiscountType(""); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setPax(""); setTableNumber(""); setAdditionalsModal({ open: false, item: null }); setDrawerOpen(false);
+    setCart({}); setPaid(""); setManualDiscountValue(""); setManualDiscountType(""); setManualDiscountJenis("LAINNYA"); setPaymentBatch(""); setNonSalesMode({ active: false, kode: "OWN", approvedBy: "", note: "" }); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setPax(""); setTableNumber(""); setAdditionalsModal({ open: false, item: null }); setDrawerOpen(false);
   }, []);
 
   // Update a single receipt additional field value
@@ -424,7 +429,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
             ...b,
             items: withUnitLabel(itemsToSave),
             updatedAt: t.timestamp,
-            ...(mergeTarget ? {} : { manualDiscountValue, manualDiscountType: effectiveManualDiscountType, ...customerData, ...partyData, ...receiptAdditionalData }),
+            ...(mergeTarget ? {} : { manualDiscountValue, manualDiscountType: effectiveManualDiscountType, manualDiscountJenis, ...customerData, ...partyData, ...receiptAdditionalData }),
           }
           : b
       );
@@ -439,7 +444,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       // Bahan baku: potong sesuai resep untuk seluruh item bill baru.
       if (applyBahanUsage) applyBahanUsage(items, -1);
       
-      const bill = { id: billId, items: withUnitLabel(items), createdAt: t.timestamp, updatedAt: t.timestamp, status: "open", manualDiscountValue, manualDiscountType: effectiveManualDiscountType, ...customerData, ...partyData, ...receiptAdditionalData };
+      const bill = { id: billId, items: withUnitLabel(items), createdAt: t.timestamp, updatedAt: t.timestamp, status: "open", manualDiscountValue, manualDiscountType: effectiveManualDiscountType, manualDiscountJenis, ...customerData, ...partyData, ...receiptAdditionalData };
       updatedBills = [...bills, bill];
       setBillId(n => n + 1);
       toast_('Open Bill dibuat', "ok");
@@ -494,6 +499,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     setTableNumber(bill.tableNumber || "");
     setManualDiscountValue(bill.manualDiscountValue == null ? "" : String(bill.manualDiscountValue));
     setManualDiscountType(bill.manualDiscountType || "");
+    setManualDiscountJenis(bill.manualDiscountJenis || "LAINNYA");
     // Load receipt additional values from bill
     if (receiptAdditionals) {
       receiptAdditionals
@@ -538,7 +544,21 @@ const processPayment = useCallback(async ({
     }
   if (!checkRequiredManualDiscount()) { toast_("Isi diskon manual terlebih dahulu", "err"); return null; }
   const t = getNow();
-  const { pajak: p, service: s, discount: d, total: tot } = calcPrice(subtotal, { ...pricingConfig, items, manualDiscount });
+  const isNonSales = nonSalesMode.active === true;
+  const calc = calcPrice(subtotal, { ...pricingConfig, items, manualDiscount });
+  // Non-Sales bukan pendapatan: tanpa PB1/service, total = harga menu (0).
+  const p = isNonSales ? 0 : calc.pajak;
+  const s = isNonSales ? 0 : calc.service;
+  const d = isNonSales ? 0 : calc.discount;
+  const tot = isNonSales ? 0 : calc.total;
+  const rawTax = pricingConfig.pajak || { enabled: false, value: 0 };
+  const rawService = pricingConfig.service || { enabled: false, value: 0 };
+  const taxSnapshot = {
+    pb1Rate: isNonSales ? 0 : (rawTax.enabled === false ? 0 : Number(rawTax.value) || 0),
+    serviceRate: isNonSales ? 0 : (rawService.enabled === false ? 0 : Number(rawService.value) || 0),
+  };
+  const discountList = isNonSales ? [] : discountBreakdown(items, pricingConfig.discounts || [], manualDiscount)
+    .map((entry) => ({ ...entry, jenis: entry.jenis || "LAINNYA" }));
   
   // Build receipt additional values for the transaction
   const receiptAdditionalData = {};
@@ -570,20 +590,34 @@ const processPayment = useCallback(async ({
   // Modal efektif (HPP resep) hanya di-stamp ke transaksi BARU (objek trx ini),
   // bukan ke open bill/keranjang, dan transaksi lama tidak dimigrasi.
   const trxItems = withEffectiveModal(withUnitLabel(items), resolveModal);
+  const batch = String(paymentBatch || "").trim() || null;
+  const payments = isNonSales
+    ? []
+    : [{ metode, label: metodeLabel, batch: metode === "cash" ? null : batch, nilai: tot }];
   const trx = {
     id: trxId, ...t, items: trxItems,
     subtotal, pajak: p, service: s, discount: d, total: tot,
+    type: isNonSales ? "NON_SALES" : "SALES",
+    taxSnapshot,
+    discounts: discountList,
+    payments,
+    ...(isNonSales ? { nonSales: {
+      kode: ["OWN", "KRY", "TST", "KMP", "PRM", "LNY"].includes(nonSalesMode.kode) ? nonSalesMode.kode : "LNY",
+      approvedBy: String(nonSalesMode.approvedBy || "").trim(),
+      note: String(nonSalesMode.note || "").trim(),
+    } } : {}),
     kdsSourceRef: String(billIdToClose || trxId),
     kdsTicketSent: kdsSettings.enabled || kdsSent,
     manualDiscountValue,
     manualDiscountType: effectiveManualDiscountType,
+    manualDiscountJenis,
     // Penanda eksplisit transaksi gratis (diskon 100%): subtotal tetap tercatat
     // barang keluar, total 0, dan tidak dihitung sebagai pendapatan.
         ...(isFreeTrx({ total: tot, subtotal, discount: d }) ? { isFree: true } : {}),
     metodeBayar: metode,
     metodeBayarLabel: metodeLabel, // NEW: store label in transaction
-    bayar: metode === "cash" ? paidNum : tot,
-    kembalian: metode === "cash" ? kembalian : 0,
+    bayar: isNonSales ? 0 : (metode === "cash" ? paidNum : tot),
+    kembalian: isNonSales ? 0 : (metode === "cash" ? kembalian : 0),
     shiftId: activeShift?.id || null, shiftNum: activeShift?.shiftNum || null,
     operator: activeShift?.operator || "Kasir", // [2] nama pengguna yang login
     // Customer is DENORMALIZED (name/phone copied, not just id) so that the
@@ -632,10 +666,10 @@ const processPayment = useCallback(async ({
   clearCart();
   if (onSuccess) onSuccess(savedTrx);
   return savedTrx;
-}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, metode, paidNum, kembalian, cart, toast_, getNow, clearCart, stockErrors, setBahanBaku, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
+}, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, manualDiscountJenis, checkRequiredManualDiscount, metode, paidNum, kembalian, paymentBatch, nonSalesMode, cart, toast_, getNow, clearCart, stockErrors, setBahanBaku, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
 
   return {
-    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, kdsSettings, setKdsSettings,
+    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, manualDiscountJenis, setManualDiscountJenis, paymentBatch, setPaymentBatch, nonSalesMode, setNonSalesMode, kdsSettings, setKdsSettings,
     items, subtotal, pajak, service, discount, total, pricingConfig, manualDiscount, paidNum, kembalian, canPay,
     stockErrors,
     setDrawerOpen, updateReceiptAdditionalValue, setMetode, setPaid,

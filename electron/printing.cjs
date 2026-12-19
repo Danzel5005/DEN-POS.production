@@ -3,6 +3,7 @@ const path = require("path");
 const ThermalPrinter = require("node-thermal-printer").printer;
 const PrinterTypes = require("node-thermal-printer").types;
 const { getCategoryLabel } = require("./category-label.cjs");
+const { renderEscPos, renderHtml } = require("./close-day-renderer.cjs");
 // modifier-format.js is ESM (shared with the browser receipt), so it cannot be
 // require()d from this CJS main process. Loaded on first print; a failure throws
 // into the handler's catch instead of silently printing receipts without modifiers.
@@ -326,6 +327,37 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       console.error("[Cash drawer] Open failed for:", selectedName, message);
       return { ok: false, error: message };
     }
+  });
+
+  // Laporan Tutup Hari (POS) — jalur ESC/POS. Renderer bersama
+  // (close-day-renderer.cjs) menulis langsung ke printer; SENGAJA tidak
+  // memakai executeEscPosInChunks (penyebab potong kertas dini).
+  ipcMain.handle("print-close-day-escpos", async (_e, { reportData, printerName, paperWidthMm }) => {
+    const selectedName = printerName || "auto";
+    try {
+      const paperW = normalizePaperWidthMm(paperWidthMm);
+      if (!reportData || typeof reportData !== "object") return { ok: false, error: "Data laporan tidak valid" };
+      if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
+      const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
+      if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
+      renderEscPos(reportData, printer, paperW);
+      await printer.execute();
+      console.log("[ESC/POS] Close day report print successful to:", selectedName);
+      return { ok: true };
+    } catch (err) {
+      const message = err?.message || String(err);
+      console.error("[ESC/POS] Close day report print failed for:", selectedName, message);
+      const looksHardware = /not found|not connected|timeout|offline|printer|device/i.test(message);
+      return { ok: false, error: looksHardware ? `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` : message };
+    }
+  });
+
+  // Laporan Tutup Hari — HTML dari renderer yang sama (satu layout). Renderer
+  // tidak boleh import .cjs, jadi HTML dibuat di main lalu dicetak lewat
+  // jalur HTML yang sudah ada (print-receipt).
+  ipcMain.handle("report-close-day:render-html", (_e, { reportData, paperWidthMm }) => {
+    if (!reportData || typeof reportData !== "object") return { ok: false, error: "Data laporan tidak valid" };
+    return { ok: true, html: renderHtml(reportData, normalizePaperWidthMm(paperWidthMm)) };
   });
 
   ipcMain.handle("print-report-escpos", async (_e, { summary, shiftLabel, printedDay, printedDate, cashier, printerName, paperWidthMm }) => {

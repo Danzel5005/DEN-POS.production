@@ -60,7 +60,7 @@ export default function ModalStack({
     <>
       {/* ══ MODAL: PEMBAYARAN ══════════════════════════════════════════════ */}
       {payModal && (
-        <PayModal cartH={cartH} processPayment={processPayment} setPayModal={setPayModal} paymentMethods={settingsH.settings.paymentMethods} receiptAdditionals={settingsH.settings.receiptAdditionals} paxEnabled={settingsH.settings.receiptPaxEnabled} tableEnabled={settingsH.settings.receiptTableEnabled} customer={customer} customerEnabled={settingsH.settings.customerEnabled !== false} />
+        <PayModal cartH={cartH} processPayment={processPayment} setPayModal={setPayModal} paymentMethods={settingsH.settings.paymentMethods} receiptAdditionals={settingsH.settings.receiptAdditionals} paxEnabled={settingsH.settings.receiptPaxEnabled} tableEnabled={settingsH.settings.receiptTableEnabled} customer={customer} customerEnabled={settingsH.settings.customerEnabled !== false} users={authH.users || []} />
         )}
 
         {/* VOID MODAL */}
@@ -71,9 +71,12 @@ export default function ModalStack({
             setVoidReason={voidH.setVoidReason}
             voidNote={voidH.voidNote}
             setVoidNote={voidH.setVoidNote}
+            voidApprovedBy={voidH.voidApprovedBy || ""}
+            setVoidApprovedBy={voidH.setVoidApprovedBy || (() => {})}
+            users={authH.users || []}
             isVoiding={voidH.isVoiding}
             onClose={voidH.closeVoidModal}
-            onConfirm={() => voidH.voidTrx(voidH.voidTargetId, voidH.voidReason, authH.currentUser?.username)}
+            onConfirm={() => voidH.voidTrx(voidH.voidTargetId, voidH.voidReason, authH.currentUser?.username, voidH.voidApprovedBy)}
           />
         )}
 
@@ -104,7 +107,7 @@ export default function ModalStack({
 
       {/* ══ MODAL: KONFIRMASI TUTUP SHIFT ════════════════════════════════ */}
       {authH.closingShift && (
-        <CloseShiftModal authH={authH} confirmCloseShift={confirmCloseShift} pendingAttendance={closeShiftWarning} />
+        <CloseShiftModal authH={authH} confirmCloseShift={confirmCloseShift} pendingAttendance={closeShiftWarning} settingsH={settingsH} toast_={toastH?.toast_} />
       )}
 
       {/* ══ MODAL: PETTY CASH ══════════════════════════════════════════════ */}

@@ -249,7 +249,7 @@ ${buildPrintCSS(paperWidthMm)}
           <div class="kv grand bold"><span class="k">TOTAL</span><span class="v">${fmt(total)}</span></div>
           ${trx.metodeBayar==="cash"?`<div class="kv"><span class="k">Bayar</span><span class="v">${fmt(trx.bayar)}</span></div>`:""}
         </div>
-        <div class="payment-note">${trx.metodeBayar==="cash" ? (cashPaymentNote || "LUNAS") : "____"}</div>
+        <div class="payment-note">${trx.type === "NON_SALES" ? "NON-SALES (TANPA PEMBAYARAN)" : trx.metodeBayar==="cash" ? (cashPaymentNote || "LUNAS") : "____"}</div>
         ${qrisImage?`<img src="${qrisImage}" class="qris-img" alt="QRIS" />`:""}
       </div>
 

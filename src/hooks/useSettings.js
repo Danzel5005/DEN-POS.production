@@ -16,6 +16,7 @@ import {
   migrateDrinksModifiers,
 } from "./settings/index.js";
 import { normalizeConfig } from "../utilities/categoryTags.js";
+import { getTaxSettings } from "../utilities/taxSettings.js";
 
 // Default payment methods — Tunai and Qris always available initially
 const DEFAULT_PAYMENT_METHODS = [
@@ -106,6 +107,14 @@ function useSettings({ toast_, onChange }) {
     }
     if (!Array.isArray(s.discounts)) s.discounts = [];
     s.cashDrawer = normalizeCashDrawer(s.cashDrawer);
+    // PB1 & service charge — kontrak { enabled, rate }. Field lama pajak /
+    // service.value disinkronkan supaya calcPrice & laporan lama tetap sama.
+    {
+      const tax = getTaxSettings(s);
+      s.pb1 = tax.pb1;
+      s.service = { enabled: tax.service.enabled, rate: tax.service.rate, value: tax.service.rate };
+      s.pajak = { enabled: tax.pb1.enabled, value: tax.pb1.rate };
+    }
     const kdsSettings = s.kdsSettings && typeof s.kdsSettings === "object" ? s.kdsSettings : {};
     s.kdsSettings = {
       enabled: kdsSettings.enabled === true,

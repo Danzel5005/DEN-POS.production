@@ -97,6 +97,7 @@ function csvByDay(trxs, header, rowFn, at, extraFields = []) {
 function trxStatusLabel(t) {
   const isVoid = t.status === "voided" || t.voided === true;
   if (isVoid) return "VOID";
+  if (t.type === "NON_SALES") return "NON-SALES";
   return isFreeTrx(t) ? "GRATIS" : "LUNAS";
 }
 

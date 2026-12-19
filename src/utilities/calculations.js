@@ -124,4 +124,34 @@ function calcPrice(subtotal, options = {}) {
 }
 
 
-export {calcPrice, isFreeTrx, itemNetRevenue, trxNetRevenues};
+// Rincian potongan per jenis diskon tanpa mengubah rumus calcPrice:
+// menjalankan calculateDiscountedSubtotal bertahap per aturan.
+function discountBreakdown(items, discounts = [], manualDiscount = null) {
+  const list = Array.isArray(discounts) ? discounts.filter((rule) => rule && rule.enabled !== false) : [];
+  const hasManual = manualDiscount?.value !== undefined && manualDiscount?.value !== null && String(manualDiscount.value).trim() !== "";
+  if (hasManual) {
+    const itemSubtotal = (Array.isArray(items) ? items : []).reduce((sum, item) => sum + asNumber(item.harga) * asNumber(item.qty), 0);
+    const raw = Math.max(0, asNumber(manualDiscount.value));
+    const nilai = Math.min(itemSubtotal, manualDiscount.type === "percentage" ? itemSubtotal * Math.min(raw, 100) / 100 : raw);
+    const jenis = manualDiscount.jenis === "MEMBER" || manualDiscount.jenis === "VOUCHER" ? manualDiscount.jenis : "LAINNYA";
+    return nilai > 0 ? [{ jenis, nilai: Math.ceil(nilai) }] : [];
+  }
+  const safeItems = Array.isArray(items) ? items : [];
+  const entries = [];
+  let previous = calculateDiscountedSubtotal(safeItems, []);
+  for (const rule of list) {
+    const current = calculateDiscountedSubtotal(safeItems, [...entries.map((entry) => entry.rule), rule]);
+    const delta = previous - current;
+    entries.push({ rule, jenis: rule.jenis === "MEMBER" || rule.jenis === "VOUCHER" ? rule.jenis : "LAINNYA", nilai: delta });
+    previous = current;
+  }
+  const grouped = new Map();
+  for (const entry of entries) {
+    if (entry.nilai <= 0) continue;
+    const prev = grouped.get(entry.jenis) || 0;
+    grouped.set(entry.jenis, prev + entry.nilai);
+  }
+  return [...grouped.entries()].map(([jenis, nilai]) => ({ jenis, nilai: Math.ceil(nilai) }));
+}
+
+export {calcPrice, isFreeTrx, itemNetRevenue, trxNetRevenues, discountBreakdown};
