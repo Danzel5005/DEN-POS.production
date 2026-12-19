@@ -50,6 +50,19 @@ function create(ctx) {
     catch (err) { console.error("[bahan-baku-load] Error:", err.message); return []; }
   }
 
+  // Catat mutasi bahan di stock_movements (item_type 'bahan'). Dipanggil di
+  // dalam transaksi perubahan stok. Kegagalan mencatat TIDAK boleh membatalkan
+  // stok/pembayaran, jadi hanya di-log.
+  function logBahanMovement(id, data, type, delta, stokAfter, ref = null) {
+    if (!delta) return;
+    try {
+      let nama = id;
+      try { nama = JSON.parse(data || "{}").nama || id; } catch { /* pakai id */ }
+      ctx.db.prepare("INSERT INTO stock_movements (product_id, nama, type, delta, stok_after, ref, item_type) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(String(id), String(nama), type, delta, stokAfter, ref === null ? null : String(ref), "bahan");
+    } catch (err) { console.error("[bahan-movement] Error:", err.message); }
+  }
+
   // Simpan satu bahan. Seperti upsertMenuRow: baris existing TIDAK menimpa
   // stok kecuali `overwriteStock` diminta eksplisit, supaya simpan dari form
   // tidak menghapus pemotongan penjualan yang berjalan bersamaan.
@@ -64,12 +77,14 @@ function create(ctx) {
     if (!existing) {
       ctx.db.prepare("INSERT INTO ingredients (id, stok, data, updated_at) VALUES (?, ?, ?, ?)")
         .run(id, value, data, item.updatedAt || null);
+      if (value > 0) logBahanMovement(id, data, "initial", value, value);
       return true;
     }
     // Stok existing dipertahankan kecuali overwriteStock diminta.
     const nextStok = overwriteStock ? value : (existing.stok === null || existing.stok === undefined ? value : existing.stok);
     ctx.db.prepare("UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?")
       .run(nextStok, data, item.updatedAt || null, id);
+    if (overwriteStock) logBahanMovement(id, data, "adjust", nextStok - (Number(existing.stok) || 0), nextStok);
     return true;
   }
 
@@ -121,11 +136,12 @@ function create(ctx) {
   // Mengembalikan daftar bahan terbaru supaya renderer tinggal mengganti state.
   // SINKRON: dipanggil di dalam ctx.db.transaction process-payment. Jalur fallback
   // (!ctx.db) ditangani pemanggil dengan applyBahanDelta dari bahan-logic.js.
-  function applyIngredientDelta(deltas) {
+  // `meta` ({ type, ref }) hanya untuk log mutasi, tidak memengaruhi stok.
+  function applyIngredientDelta(deltas, meta = {}) {
     if (!ctx.db) return ctx.rJSON(ctx.files.bahanBaku) || [];
     const map = deltas && typeof deltas === "object" ? deltas : {};
     const now = new Date().toISOString();
-    const getRow = ctx.db.prepare("SELECT id, stok FROM ingredients WHERE id = ?");
+    const getRow = ctx.db.prepare("SELECT id, stok, data FROM ingredients WHERE id = ?");
     const setRow = ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?");
     ctx.db.transaction(() => {
       for (const id of Object.keys(map)) {
@@ -137,6 +153,7 @@ function create(ctx) {
         const next = Math.max(0, (Number(row.stok) || 0) + delta);
         if (next === Number(row.stok)) continue;
         setRow.run(next, now, String(id));
+        logBahanMovement(id, row.data, meta.type || "adjust", next - (Number(row.stok) || 0), next, meta.ref ?? null);
       }
     })();
     return loadBahanList();
@@ -196,7 +213,10 @@ function create(ctx) {
         // `set` = stok akhir eksplisit, `add` = restock delta. Bila keduanya
         // ada untuk bahan yang sama, delta ditambahkan DI ATAS nilai set
         // supaya restock tidak hilang diam-diam.
-        const next = Math.max(0, (o.set !== null ? o.set : base) + o.add);
+        const start = o.set !== null ? o.set : base;
+        const next = Math.max(0, start + o.add);
+        logBahanMovement(id, row.data, "adjust", start - base, start);
+        logBahanMovement(id, row.data, o.add > 0 ? "in" : "adjust", next - start, next);
         if (o.harga === undefined) {
           if (next !== base) setStok.run(next, now, id);
           continue;
@@ -282,7 +302,9 @@ function create(ctx) {
           ? deltas
           : (await bahanLogic()).bahanDeltasFromItems(items, resepStore(), sign);
         if (!Object.keys(map).length) return { ok: true, ingredients: loadBahanList(), applied: {} };
-        return { ok: true, ingredients: applyIngredientDelta(map), applied: map };
+        // Payload { deltas } hanya dipakai restock web (RestockInbox).
+        const type = map === deltas ? "web-restock" : Number(sign) > 0 ? "void" : "sale";
+        return { ok: true, ingredients: applyIngredientDelta(map, { type }), applied: map };
       } catch (err) {
         console.error("[bahan-apply-usage] Error:", err.message);
         return { ok: false, error: err.message, ingredients: loadBahanList() };
@@ -298,8 +320,12 @@ function create(ctx) {
         const value = stok === null || stok === "" ? 0 : Number(stok);
         if (!Number.isFinite(value) || value < 0) return { ok: false, error: "stok tidak valid" };
         const now = new Date().toISOString();
-        const info = ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?").run(value, now, String(id));
-        if (!info.changes) return { ok: false, error: "bahan tak ada" };
+        const row = ctx.db.prepare("SELECT id, stok, data FROM ingredients WHERE id = ?").get(String(id));
+        if (!row) return { ok: false, error: "bahan tak ada" };
+        ctx.db.transaction(() => {
+          ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?").run(value, now, String(id));
+          logBahanMovement(id, row.data, "adjust", value - (Number(row.stok) || 0), value);
+        })();
         return { ok: true, ingredients: loadBahanList() };
       } catch (err) { console.error("[bahan-stock-set] Error:", err.message); return { ok: false, error: err.message }; }
     });

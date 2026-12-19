@@ -37,6 +37,10 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   stockInBatch: (payload) => ipcRenderer.invoke("stock-in-batch", payload),
   stockOpname: (rows, meta) => ipcRenderer.invoke("stock-opname", rows, meta),
   stockMovements: (q) => ipcRenderer.invoke("stock-movements", q),
+  stockSummary: (itemType) => {
+    if (itemType !== "menu" && itemType !== "bahan") return Promise.resolve({ ok: false, error: "Jenis item tidak valid" });
+    return ipcRenderer.invoke("stock-summary", itemType);
+  },
   stockSet:    (payload) => ipcRenderer.invoke("stock-set", payload),
   // Logo
   loadLogo:    ()      => ipcRenderer.invoke("logo-load"),
@@ -97,7 +101,7 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   getPrinters:   ()    => ipcRenderer.invoke("get-printers"),
   openCashDrawer: (data) => ipcRenderer.invoke("open-cash-drawer", data),
   activityLogAppend: (data) => ipcRenderer.invoke("activity-log-append", data),
-  activityLogList: (limit) => ipcRenderer.invoke("activity-log-list", limit),
+  activityLogList: (query) => ipcRenderer.invoke("activity-log-list", query),
   printReceiptEscPos: (data) => ipcRenderer.invoke("print-receipt-escpos", data),
   printReportEscPos: (data) => ipcRenderer.invoke("print-report-escpos", data),
   reportCloseDay: (shiftId) => {

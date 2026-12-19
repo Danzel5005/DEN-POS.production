@@ -9,6 +9,9 @@ import { buildInsights, buildOmsetSummary } from "../utilities/insights.js";
 import { buildCashFlow } from "../utilities/cashflow.js";
 import { buildReportHTML } from "../utilities/reportHtml.js";
 import { buildTagSections } from "../utilities/reportSections.js";
+import { isAdmin } from "../utilities/permissions.js";
+import { logReportExport } from "../utilities/reportLog.js";
+import ReportExportLog from "../components/ReportExportLog.jsx";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { getPrinterSelectionStatus } from "../utilities/printer.js";
@@ -16,7 +19,7 @@ import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilit
 import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
-function AttendanceReportSection({ toast_ }) {
+function AttendanceReportSection({ toast_, currentUser }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -35,7 +38,10 @@ function AttendanceReportSection({ toast_ }) {
     const html = `<!doctype html><meta charset="utf-8"><h1>Log Presensi</h1><p>Dicetak ${escapeHtml(new Date().toLocaleString("id-ID"))}</p><table border="1" cellspacing="0" cellpadding="6"><thead><tr><th>Shift</th><th>Pengguna</th><th>Masuk</th><th>Keluar</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`;
     try {
       const result = await api.exportReportPdf({ html, defaultName: "Log-Presensi.pdf" });
-      if (result?.ok) toast_?.("Log presensi PDF disimpan", "ok");
+      if (result?.ok) {
+        toast_?.("Log presensi PDF disimpan", "ok");
+        await logReportExport(currentUser, { report: "Log Presensi", format: "pdf", filename: "Log-Presensi.pdf", filePath: result.filePath, count: rows.length });
+      }
       else if (result?.error && result.error !== "Dibatalkan") toast_?.(result.error, "err");
     } catch (error) { toast_?.(error.message || "Gagal mengekspor log presensi", "err"); }
     finally { setExporting(false); }
@@ -184,6 +190,16 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const tagSections = buildTagSections(shiftTrx, menuH?.cats || [], categoryTags);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isPrintingReport, setIsPrintingReport] = useState(false);
+  const canViewLog = isAdmin(currentUser);
+  const [showLog, setShowLog] = useState(false);
+  // Detail log penarikan yang sama untuk semua laporan di layar ini.
+  const exportLog = (report, extra) => ({
+    report,
+    shiftId: selectedShiftId === "all" ? "all" : selShift?.id || null,
+    shiftLabel,
+    count: shiftTrx.length,
+    ...extra,
+  });
   const getPrintedDateParts = () => {
     const now = new Date();
     return {
@@ -201,8 +217,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       if (closeDayShift?.id) {
         const data = await fetchCloseDayReport(closeDayShift.id, { bump: false });
         const res = await exportCloseDayPdf(data, { shiftLabel, paperWidthMm: receiptPaperWidthMm });
-        if (res.ok) (toast_ || (() => {}))(res.message, "ok");
-        else if (!res.cancelled) (toast_ || (() => {}))(res.error, "err");
+        if (res.ok) {
+          (toast_ || (() => {}))(res.message, "ok");
+          await logReportExport(currentUser, exportLog("Laporan Tutup Hari", { format: "pdf", filePath: res.filePath }));
+        } else if (!res.cancelled) (toast_ || (() => {}))(res.error, "err");
         return;
       }
       const { printedDay, printedDate } = getPrintedDateParts();
@@ -218,6 +236,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       const res = await api.exportReportPdf({ html, defaultName: `Laporan-${safeShift}.pdf`, paperWidthMm: receiptPaperWidthMm, paperFormat: "receipt" });
       if (res && res.ok) {
         (toast_ || (() => {}))("Laporan PDF disimpan", "ok");
+        await logReportExport(currentUser, exportLog("Laporan Omset", { format: "pdf", filePath: res.filePath }));
       } else if (res && res.error && res.error !== "Dibatalkan") {
         (toast_ || (() => {}))(res.error || "Gagal menyimpan PDF", "err");
       }
@@ -236,7 +255,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     setIsPrintingReport(true);
     try {
       if (closeDayShift?.id) {
-        await printCloseDay({
+        const res = await printCloseDay({
           shiftId: closeDayShift.id,
           shiftLabel,
           printerName,
@@ -244,6 +263,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           printHTML,
           toast_,
         });
+        // Printer PDF virtual menyimpan file; jalur lain mencetak ke kertas.
+        if (res?.ok) await logReportExport(currentUser, exportLog("Laporan Tutup Hari", { format: res.filePath ? "pdf" : "print", filePath: res.filePath }));
         return;
       }
       const selection = getPrinterSelectionStatus(printerName);
@@ -258,8 +279,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           printerName,
           paperWidthMm: receiptPaperWidthMm,
         });
-        if (result?.ok) toast_?.("Laporan berhasil dicetak", "ok");
-        else toast_?.(result?.error || "Gagal mencetak laporan", "err");
+        if (result?.ok) {
+          toast_?.("Laporan berhasil dicetak", "ok");
+          await logReportExport(currentUser, exportLog("Laporan Omset", { format: "print" }));
+        } else toast_?.(result?.error || "Gagal mencetak laporan", "err");
       } else if (selection.isPdf) {
         await handleExportPdf();
       } else {
@@ -272,7 +295,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           paperWidthMm: receiptPaperWidthMm,
         });
         if (typeof printHTML === "function") {
-          await printHTML(html, "Laporan berhasil dicetak");
+          const res = await printHTML(html, "Laporan berhasil dicetak");
+          if (res?.ok) await logReportExport(currentUser, exportLog("Laporan Omset", { format: "print" }));
         } else {
           toast_?.("Gagal mencetak laporan", "err");
         }
@@ -400,22 +424,19 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
   const exportSalesReport = async () => {
     const baseName = `Rangkuman_Per_Menu_${selectedShiftId === "all" ? "Semua" : `Shift${selShift?.shiftNum || ""}`}`;
-    const now = new Date();
-    const dateSuffix = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
-    let logFailed = false;
-    try {
-      const logged = await api.appendActivityLog({
-        actor: currentUser?.username || currentUser?.name || "Kasir",
-        action: "sales_report_export",
-        detail: { selectedShiftId, filename: `${baseName}_${dateSuffix}.csv`, transactionCount: shiftTrx.length },
-      });
-      logFailed = !logged?.ok;
-    } catch {
-      logFailed = true;
-    }
-    await doCSV(baseName, csvPerMenu(shiftTrx, menu, at(), menuH?.cats || [], categoryTags, advancedData?.hppForItem));
-    if (logFailed) toast_?.("Log aktivitas gagal dicatat", "err");
+    // Tetap memakai action lama sales_report_export (satu catatan per unduhan).
+    await doCSV(baseName, csvPerMenu(shiftTrx, menu, at(), menuH?.cats || [], categoryTags, advancedData?.hppForItem),
+      exportLog("Per Item", { action: "sales_report_export", selectedShiftId, transactionCount: shiftTrx.length }));
   };
+
+  const exportStok = async () => {
+    const [menuSummary, bahanSummary] = await Promise.all([api.stockSummary("menu"), bahanResepRows?.length ? api.stockSummary("bahan") : null]);
+    await doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
+      csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu, { menu: menuSummary, bahan: bahanSummary }),
+      exportLog("Stok"));
+  };
+
+  if (canViewLog && showLog) return <ReportExportLog onBack={() => setShowLog(false)} />;
 
   return (
     <div style={{flex:1,overflowY:"auto",padding:"16px 20px"}}>
@@ -425,6 +446,11 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <div style={{fontSize:11,color:MT}}>CSV diunduh terpisah per hari. Isi harga modal di Kelola Menu untuk laporan laba/rugi.</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",justifyContent:"flex-end"}}>
+          {canViewLog && (
+            <button type="button" onClick={() => setShowLog(true)} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
+              Log Penarikan
+            </button>
+          )}
           <button onClick={onOpenCashModal} disabled={!activeShift} style={{padding:"8px 12px",background:"#e8f5ee",color:G,border:`1px solid #a8d5b8`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
             Sisa Petty Cash Shift {cashSummaryShift?.shiftNum || ""}: {fmt(cashBalance)}
           </button>
@@ -715,7 +741,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </div>
       )}
 
-      {advOn("attendance") && <AttendanceReportSection toast_={toast_} />}
+      {advOn("attendance") && <AttendanceReportSection toast_={toast_} currentUser={currentUser} />}
 
 
       {selectedExpenseCategory && (
@@ -787,31 +813,31 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             btn:"Unduh Petty Cash Report CSV",
             canExport:pettyCashReportShifts.length > 0 && !invalidPettyCashRange,
             fn:()=>doCSV(`Petty_Cash_Report_${selectedShiftId==="all"?"Semua_Shift":`Shift${selShift?.shiftNum||""}`}_${pettyCashFrom||"Awal"}_${pettyCashTo||"Akhir"}`,
-              csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }))},
+              csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }),
+              exportLog("Petty Cash", { from:pettyCashFrom||null, to:pettyCashTo||null, count:pettyCashReportShifts.length }))},
           {title:"Sales Rate",
             desc:"Top 10 terlaku, top 10 paling sedikit, dan menu belum terjual — dipisah per tag (Makanan, Minuman, dll).",
             btn:"Unduh CSV Sales Rate",
               fn:()=>doCSV(`Sales_Rate_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags))},
+              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags), exportLog("Sales Rate"))},
           {title:"Sales Report",
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Stok semua menu (dipisah per tag) plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
+            desc:"Stok semua menu (dipisah per tag), stok awal dan total restok sejak item dibuat, plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
             btn:"Unduh CSV Stok",
-            fn:()=>doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu))},
+            fn:exportStok},
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
               fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-                csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields))},
+                csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields), exportLog("Transaksi"))},
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",
               fn:()=>doCSV(`Metode_Bayar_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvMetodeBayar(shiftTrx,at()))},
+              csvMetodeBayar(shiftTrx,at()), exportLog("Metode Bayar"))},
         ].map((c,i)=>(
           <div key={i} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
             <div style={{fontSize:12,fontWeight:700,marginBottom:5}}>{c.title}</div>

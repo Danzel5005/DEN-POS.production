@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { api, nonVoided } from "../utilities/utils.js";
 import { isAdmin } from "../utilities/permissions.js";
+import { logReportExport } from "../utilities/reportLog.js";
 
 // fetchAllPages — ambil SELURUH halaman hasil loadTrxFiltered. Satu panggilan
 // dengan pageSize besar tetap memotong rentang yang lebih panjang, jadi loop
@@ -269,8 +270,9 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     return `${t.hari} ${t.tgl}-${t.bln}-${t.thn} ${t.jam}:${t.mnt}:${t.dtk}`;
   }, [getNow]);
 
-  // CSV export
-  const doCSV = useCallback(async (filename, content) => {
+  // CSV export. `log` (opsional) = detail penarikan laporan; dicatat hanya
+  // setelah file benar-benar tersimpan.
+  const doCSV = useCallback(async (filename, content, log = null) => {
     const t = getNow();
     const fn = `${filename}_${t.tgl}-${t.blnNum}-${t.thn}.csv`;
     try {
@@ -278,12 +280,13 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
       const path = res?.path || res?.filePath;
       if (res?.ok) toast_(path ? `${filename} disimpan: ${path}` : `${filename} disimpan`, "ok", path ? 8000 : 3000);
       else toast_(res?.error || "Unduhan CSV dibatalkan", "err");
+      if (res?.ok && log) await logReportExport(authH?.currentUser, { ...log, format: "csv", filename: fn, filePath: path });
       return !!res?.ok;
     } catch (error) {
       toast_(error?.message || "Gagal menyimpan CSV", "err");
       return false;
     }
-  }, [getNow, toast_]);
+  }, [getNow, toast_, authH?.currentUser]);
 
   // Load all for export (fetch all pages)
   const loadAllForExport = useCallback(async () => {

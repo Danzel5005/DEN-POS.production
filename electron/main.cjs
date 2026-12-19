@@ -92,7 +92,7 @@ const license = createLicenseService(app);
 installLicenseIpcGuard(ipcMain, () => license.isLocked(), [
   "license-check", "license-state", "license-activate", "license-regenerate", "license-hwid",
 ]);
-const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear });
+const database = createDatabaseService({ ipcMain, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, walAppend: backup.walAppend, walClear: backup.walClear, isAdminSession: () => currentSoftwareUser?.role === "admin" || currentSoftwareUser?.username === "admin" });
 databaseRef = database;
 const backupRestore = createBackupRestoreService({ app, ipcMain, dialog, files: FILES, ensureDir: backup.ensureDir, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, closeDB: database.closeDB, initDB: database.initDB, migrateJSONToSQLite: database.migrateJSONToSQLite, getDB: database.getDB, loadTrx: database.loadTrx, loadShifts: database.loadShifts, loadMenu: database.loadMenuList, loadBahanBaku: database.loadBahanList, loadActivityLog: database.loadActivityLog, restoreActivityLog: database.restoreActivityLog });
 

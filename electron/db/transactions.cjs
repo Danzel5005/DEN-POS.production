@@ -501,7 +501,7 @@ ipcMain.handle("trx-restore", (_e, list) => {
             // dari transaksi, jadi bisa drift). Aturan open bill sama seperti
             // stok produk: stok bill sudah dipotong saat bill dibuat, jadi
             // jangan potong lagi. Fitur mati -> tidak ada perubahan stok.
-            ctx.applyIngredientDelta(ctx.saleIngredientDeltas(logic, savedTrx.items));
+            ctx.applyIngredientDelta(ctx.saleIngredientDeltas(logic, savedTrx.items), { type: "sale", ref: savedTrx?.id });
           }
         });
         run();

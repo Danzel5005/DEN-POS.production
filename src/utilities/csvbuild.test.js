@@ -519,14 +519,15 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       const header = csv.split("\n")[0].split(",");
       expect(header).toEqual([
         "Nama Menu", "Kategori", "Harga Jual", "Modal", "Stok Tersedia",
+        "Stok Awal", "Total Restok",
         "Qty Terjual", "Qty Gratis", "Total Qty Keluar",
         "Harga Terjual", "Harga Gratis", "Harga Total",
         "Status", "Waktu Unduh",
       ]);
       // Kopi Black terjual 2x (satu di tiap transaksi contoh).
-      expect(csv).toContain('"Kopi Black",Minuman,20000,8000,0,2,0,2,');
+      expect(csv).toContain('"Kopi Black",Minuman,20000,8000,0,-,-,2,0,2,');
       // Menu tanpa transaksi tetap tampil dengan qty 0.
-      expect(csv).toContain('"Teh Manis",Minuman,10000,3000,0,0,0,0,');
+      expect(csv).toContain('"Teh Manis",Minuman,10000,3000,0,-,-,0,0,0,');
     });
 
     it("counts free transactions as qty keluar but not as qty terjual", () => {
@@ -537,7 +538,7 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         items: [{ nama: "Kopi Black", kategori: "Minuman", harga: 20000, qty: 1, modal: 8000 }],
       };
       const csv = csvStok(mockMenuList, [], timeDownload, null, [free]);
-      expect(csv).toContain('"Kopi Black",Minuman,20000,8000,0,0,1,1,');
+      expect(csv).toContain('"Kopi Black",Minuman,20000,8000,0,-,-,0,1,1,');
     });
 
     it("splits menu rows into tag sections when categoryTags given", () => {
@@ -560,7 +561,23 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         dipakai: ["Kopi Black"], qty: 3, qtyGratis: 1,
       }];
       const csv = csvStok(mockMenuList, [], timeDownload, rows);
-      expect(csv).toContain('"Gula",kg,2,5,15000,30000,2,1,3,30000,15000,45000,"Kopi Black",RENDAH');
+      expect(csv).toContain('"Gula",kg,2,-,-,5,15000,30000,2,1,3,30000,15000,45000,"Kopi Black",RENDAH');
+    });
+
+    it("fills Stok Awal and Total Restok right after Stok Tersedia for menu and bahan", () => {
+      const menuRows = [
+        { id: "m1", nama: "Kopi", kategori: "Minuman", harga: 10000, modal: 5000, stok: 12 },
+        { id: "m2", nama: "Air", kategori: "Minuman", harga: 5000, modal: 2000, stok: null },
+      ];
+      const bahan = [{ id: "b1", nama: "Gula", satuan: "kg", stok: 1.5, minStok: 1, hargaSatuan: 10000, dipakai: [] }];
+      const csv = csvStok(menuRows, [], timeDownload, bahan, [], null, null, {
+        menu: { m1: { stokAwal: 10, totalRestok: 5 }, m2: { stokAwal: null, totalRestok: null } },
+        bahan: { b1: { stokAwal: 1, totalRestok: 0.5 } },
+      });
+      expect(csv).toContain('"Kopi",Minuman,10000,5000,12,10,5,0,0,0,');
+      expect(csv).toContain('"Air",Minuman,5000,2000,Tidak Dibatasi,Tidak Dibatasi,Tidak Dibatasi,0,0,0,');
+      expect(csv).toContain("Nama Bahan,Satuan,Stok Tersedia,Stok Awal,Total Restok,Stok Minimum,");
+      expect(csv).toContain('"Gula",kg,1.5,1,0.5,1,10000,15000,');
     });
 
     it("adds rupiah value columns computed from the same qty as the qty columns", () => {
@@ -622,7 +639,7 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
         { key: "Makanan", label: "Makanan" }
       ];
       const csv = csvStok(mockMenuList, mockCategories, timeDownload);
-      expect(csv).toContain("Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh");
+      expect(csv).toContain("Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Stok Awal,Total Restok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh");
       expect(csv).toContain('"Kopi Black",Minuman');
       expect(csv).toContain("TERSEDIA");
     });
@@ -750,8 +767,8 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
 
       // Barang keluar sekarang satu file dengan Laporan Stok.
       const keluar = csvStok(menuList, [], at, null, [trx]);
-      expect(keluar).toContain('"Kopi Black",Minuman,20000,8000,0,0,1,1,');
-      expect(keluar).toContain('"Roti Bakar",Makanan,30000,12000,0,0,1,1,');
+      expect(keluar).toContain('"Kopi Black",Minuman,20000,8000,0,-,-,0,1,1,');
+      expect(keluar).toContain('"Roti Bakar",Makanan,30000,12000,0,-,-,0,1,1,');
     });
 
     it("field isFree eksplisit dibaca apa adanya, termasuk status VOID yang menang", () => {

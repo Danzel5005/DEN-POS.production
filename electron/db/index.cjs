@@ -3,10 +3,10 @@
 const { runMigrations } = require("./migrations.cjs");
 const { toSqlUtc, localDayRangeUtc } = require("./time.cjs");
 
-function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, walAppend, walClear }) {
+function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, walAppend, walClear, isAdminSession = () => false }) {
   // Konteks tunggal yang dibagikan ke semua modul domain. `ctx.db` diisi
   // initDB() dan dikosongkan closeDB(), persis seperti variabel `db` dulu.
-  const ctx = { db: null, files, ensureDir, rJSON, atomicWrite, walAppend, walClear, toSqlUtc, localDayRangeUtc, runMigrations };
+  const ctx = { db: null, files, ensureDir, rJSON, atomicWrite, walAppend, walClear, isAdminSession, toSqlUtc, localDayRangeUtc, runMigrations };
 
   // ensureColumn — tambah kolom hanya jika belum ada (idempoten, aman dijalankan
   // tiap start). Dipakai untuk migrasi ringan tanpa tool migration eksternal.
@@ -84,7 +84,8 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           ref TEXT,
           actor TEXT,
           note TEXT,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          item_type TEXT DEFAULT 'menu'
         );
         CREATE TABLE IF NOT EXISTS trx_deleted (
           id TEXT PRIMARY KEY,
@@ -121,6 +122,8 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
       // Migrasi ringan untuk DB lama (file sudah ada sebelum kolom ditambahkan).
       // CREATE TABLE IF NOT EXISTS tidak mengubah tabel yang sudah ada.
       ensureColumn("transactions", "synced_at", "DATETIME");
+      // Mutasi bahan baku berbagi tabel dengan menu; baris lama otomatis 'menu'.
+      ensureColumn("stock_movements", "item_type", "TEXT DEFAULT 'menu'");
       // Migrasi berversi (PRAGMA user_version). Gagal migrasi TIDAK boleh
       // membuat aplikasi tidak bisa dibuka: runMigrations mencatat errornya dan
       // membiarkan user_version tidak naik (dicoba lagi pada start berikutnya).

@@ -413,6 +413,14 @@ async deleteTrx(id, opts) {
     const filtered = productId != null ? all.filter((m) => String(m.productId) === String(productId)) : all;
     return filtered.slice(0, Math.max(1, Number(limit) || 200));
   },
+  // Agregat Stok Awal & Total Restok (Laporan Stok), dihitung di main process.
+  // itemType: "menu" | "bahan". null = tidak tersedia (kolom CSV diisi "-").
+  async stockSummary(itemType) {
+    if (!window.kasirAPI?.stockSummary) return null;
+    const res = await safeIpc("Muat ringkasan stok", () => window.kasirAPI.stockSummary(itemType));
+    if (!res?.ok) { console.error("[stockSummary]", res?.error); return null; }
+    return res.items || null;
+  },
   logMovementLS(m) {
     const all = LS("ykk_stock_movements") || [];
     all.unshift({ ...m, createdAt: new Date().toISOString() });
@@ -535,9 +543,9 @@ async deleteTrx(id, opts) {
       ? safeIpc("Catat log aktivitas", () => window.kasirAPI.activityLogAppend(data))
       : { ok: true, skipped: true };
   },
-  async listActivityLog(limit) {
+  async listActivityLog(query) {
     return window.kasirAPI?.activityLogList
-      ? safeIpc("Muat log aktivitas", () => window.kasirAPI.activityLogList(limit), { fallback: { entries: [] } })
+      ? safeIpc("Muat log aktivitas", () => window.kasirAPI.activityLogList(query), { fallback: { entries: [] } })
       : { ok: true, entries: [] };
   },
   async printReceipt(d)   { return window.kasirAPI ? await window.kasirAPI.printReceipt(d)    : {ok:false,error:"Hanya tersedia di aplikasi desktop"}; },

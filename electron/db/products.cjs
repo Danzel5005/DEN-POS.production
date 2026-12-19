@@ -25,7 +25,14 @@ function create(ctx) {
     const data = JSON.stringify(item);
     const existing = ctx.db.prepare("SELECT menu_id, data FROM products WHERE menu_id = ?").get(menuId);
     if (!existing) {
-      ctx.db.prepare("INSERT INTO products (id, menu_id, kategori, stok, data) VALUES (?, ?, ?, ?, ?)").run(menuId, menuId, kategori, stok, data);
+      // Item baru: stok awal dicatat sebagai movement "initial" (Laporan Stok).
+      ctx.db.transaction(() => {
+        ctx.db.prepare("INSERT INTO products (id, menu_id, kategori, stok, data) VALUES (?, ?, ?, ?, ?)").run(menuId, menuId, kategori, stok, data);
+        if (stok > 0) {
+          ctx.db.prepare("INSERT INTO stock_movements (product_id, nama, type, delta, stok_after) VALUES (?, ?, ?, ?, ?)")
+            .run(menuId, String(item.nama || menuId), "initial", stok, stok);
+        }
+      })();
       return true;
     }
     if (overwriteStock) {
@@ -170,6 +177,40 @@ function create(ctx) {
     }
   }
 
+
+  // Agregat Stok Awal & Total Restok per item, all-time sejak item dibuat
+  // (tidak ikut filter shift). itemType: "menu" | "bahan".
+  // Return { [id]: { stokAwal, totalRestok } }; stok null (tak terbatas) -> null.
+  //  - base = movement "initial" TERAKHIR (id yang dihapus lalu dibuat ulang
+  //    tidak mewarisi riwayat lama), atau movement paling awal bila item lama.
+  //  - Restok hanya "in" & "web-restock"; opname/adjust bukan restok.
+  // ponytail: untuk data lama tanpa "initial", Stok Awal adalah TURUNAN
+  // (stok sebelum movement pertama, atau stok saat ini bila belum ada
+  // movement); ceiling-nya akurat hanya jika log lengkap.
+  function stockSummary(itemType) {
+    const round = (n) => Math.round(Number(n) * 1e6) / 1e6; // buang noise float (kg/liter)
+    const rows = ctx.db.prepare(`
+      SELECT base.product_id AS id,
+             CASE WHEN f.type = 'initial' THEN f.delta ELSE f.stok_after - f.delta END AS stokAwal,
+             SUM(CASE WHEN m.type IN ('in', 'web-restock') THEN m.delta ELSE 0 END) AS totalRestok
+      FROM (SELECT product_id, COALESCE(MAX(CASE WHEN type = 'initial' THEN id END), MIN(id)) AS base_id
+            FROM stock_movements WHERE item_type = ? GROUP BY product_id) base
+      JOIN stock_movements f ON f.id = base.base_id
+      JOIN stock_movements m ON m.product_id = base.product_id AND m.item_type = ? AND m.id >= base.base_id
+      GROUP BY base.product_id`).all(itemType, itemType);
+    const byId = new Map(rows.map((row) => [String(row.id), row]));
+    const items = itemType === "bahan"
+      ? ctx.db.prepare("SELECT id, stok FROM ingredients").all()
+      : ctx.db.prepare("SELECT menu_id AS id, stok FROM products").all();
+    const out = {};
+    for (const { id, stok } of items) {
+      const agg = byId.get(String(id));
+      out[id] = stok === null
+        ? { stokAwal: null, totalRestok: null }
+        : { stokAwal: round(agg ? agg.stokAwal : stok), totalRestok: round(agg ? agg.totalRestok : 0) };
+    }
+    return out;
+  }
 
   // ── Stok: helper bersama.
   // Mengembalikan stok untuk item pada transaksi yang di-void. Dipakai oleh
@@ -359,15 +400,26 @@ function create(ctx) {
       } catch (err) { console.error("[stock-opname] Error:", err.message); return { ok: false, error: err.message }; }
     });
 
-    // `stock-movements` — riwayat mutasi. Filter opsional: productId, limit.
+    // `stock-summary` — agregat Stok Awal & Total Restok untuk Laporan Stok.
+    ipcMain.handle("stock-summary", (_e, itemType) => {
+      if (itemType !== "menu" && itemType !== "bahan") return { ok: false, error: "Jenis item tidak valid" };
+      if (!ctx.db) return { ok: false, error: "database belum siap" };
+      try { return { ok: true, items: stockSummary(itemType) }; }
+      catch (err) { console.error("[stock-summary] Error:", err.message); return { ok: false, error: err.message }; }
+    });
+
+    // `stock-movements` — riwayat mutasi MENU. Filter opsional: productId, limit.
+    // item_type disaring & dibuang supaya bentuk hasil sama seperti sebelum
+    // mutasi bahan baku berbagi tabel ini.
     ipcMain.handle("stock-movements", (_e, { productId = null, limit = 200 } = {}) => {
       if (!ctx.db) return [];
       try {
         const lim = Math.max(1, Math.min(2000, Number(limit) || 200));
+        const strip = ({ item_type: _type, ...row }) => row;
         if (productId != null) {
-          return ctx.db.prepare("SELECT * FROM stock_movements WHERE product_id = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(String(productId), lim);
+          return ctx.db.prepare("SELECT * FROM stock_movements WHERE item_type = 'menu' AND product_id = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(String(productId), lim).map(strip);
         }
-        return ctx.db.prepare("SELECT * FROM stock_movements ORDER BY created_at DESC, id DESC LIMIT ?").all(lim);
+        return ctx.db.prepare("SELECT * FROM stock_movements WHERE item_type = 'menu' ORDER BY created_at DESC, id DESC LIMIT ?").all(lim).map(strip);
       } catch (err) { console.error("[stock-movements] Error:", err.message); return []; }
     });
 

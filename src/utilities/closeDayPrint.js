@@ -31,7 +31,7 @@ async function exportCloseDayPdf(reportData, { shiftLabel = "laporan", paperWidt
   const html = await renderCloseDayHtml(reportData, paperWidthMm);
   const safeShift = String(shiftLabel || "laporan").replace(/[^a-zA-Z0-9]+/g, "-");
   const res = await api.exportReportPdf({ html, defaultName: `Laporan-Tutup-Hari-${safeShift}.pdf`, paperWidthMm, paperFormat: "receipt" });
-  if (res?.ok) return { ok: true, message: "Laporan PDF disimpan" };
+  if (res?.ok) return { ok: true, message: "Laporan PDF disimpan", filePath: res.filePath };
   if (res?.error === "Dibatalkan") return { ok: false, cancelled: true };
   return { ok: false, error: res?.error || "Gagal menyimpan PDF" };
 }

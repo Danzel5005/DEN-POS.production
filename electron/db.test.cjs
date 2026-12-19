@@ -118,6 +118,7 @@ class FakeDatabase {
     if (e === "ref") return row.ref;
     if (e === "actor") return row.actor;
     if (e === "note") return row.note;
+    if (e === "item_type") return row.item_type;
     if (new RegExp(`^${DATE_EXPR}$`).test(e)) return row.created_at.slice(0, 10);
     if (new RegExp(`^${LOCAL_DATE_EXPR}$`).test(e)) return localDateKey(row.created_at);
     const j = new RegExp(`^json_extract\\(data, '\\$\\.(\\w+)'\\)$`).exec(e);
@@ -212,6 +213,7 @@ class FakeDatabase {
       // FakeDatabase hanya memodelkan kolom yang benar-benar dipakai db.cjs.
       const base = table === "transactions"
         ? ["id", "data", "created_at", "synced_at"]
+        : table === "stock_movements" ? ["id", "created_at", "item_type"]
         : ["id", "data", "created_at"];
       return base.map((name, cid) => ({ cid, name }));
     }
@@ -340,6 +342,7 @@ class FakeDatabase {
       const cols = colsRaw.split(",").map((c) => c.trim());
       const rows = this.tables[table] || (this.tables[table] = []);
       const row = { rowid: this.nextRowid++, created_at: new Date().toISOString() };
+      if (table === "stock_movements") row.item_type = "menu"; // DEFAULT kolom
       cols.forEach((col, i) => { row[col] = params[i]; });
       if (table === "activity_log" && row.id === undefined) row.id = row.rowid;
       const uniqueColumn = cols.includes("id") ? "id" : cols.includes("event_id") ? "event_id" : null;
@@ -516,6 +519,7 @@ function makeService({ withWal = true } = {}) {
     },
     walAppend: withWal ? (trx) => services.wal.push(trx) : undefined,
     walClear: withWal ? () => { services.walCleared += 1; } : undefined,
+    isAdminSession: () => true,
   });
   // Nilai primitif (walCleared) TIDAK boleh di-spread: spread menyalin nilainya
   // saat itu juga, jadi closure yang menaikkan counter tidak akan terlihat oleh
@@ -559,7 +563,7 @@ describe("db.cjs: initDB & registerHandlers", () => {
       "bahan-baku-load", "bahan-baku-save", "bahan-stock-batch", "bahan-stock-set", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
       "process-payment", "shifts-load", "shifts-save",
-      "stock-in", "stock-in-batch", "stock-movements", "stock-opname", "stock-set",
+      "stock-in", "stock-in-batch", "stock-movements", "stock-opname", "stock-set", "stock-summary",
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-list-unsynced",

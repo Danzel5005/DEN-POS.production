@@ -2,10 +2,10 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ loadTrxFiltered: vi.fn(), toast_: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadTrxFiltered: vi.fn(), toast_: vi.fn(), saveCSV: vi.fn(), appendActivityLog: vi.fn() }));
 
 vi.mock("../utilities/utils.js", () => ({
-  api: { loadTrxFiltered: mocks.loadTrxFiltered },
+  api: { loadTrxFiltered: mocks.loadTrxFiltered, saveCSV: mocks.saveCSV, appendActivityLog: mocks.appendActivityLog },
   nonVoided: (list) => (Array.isArray(list) ? list.filter((t) => !(t?.status === "voided" || t?.voided === true)) : []),
 }));
 
@@ -41,6 +41,28 @@ function pagedServer({ total, perPage = 10000, shortPage = false }) {
     };
   };
 }
+
+describe("useHistory: doCSV mencatat penarikan laporan", () => {
+  beforeEach(() => { mocks.saveCSV.mockReset(); mocks.appendActivityLog.mockReset().mockResolvedValue({ ok: true }); });
+
+  it("mencatat sekali setelah tersimpan; tidak mencatat saat dialog dibatalkan atau gagal", async () => {
+    const { doCSV } = mountHistory();
+    mocks.saveCSV.mockResolvedValueOnce({ ok: false }).mockRejectedValueOnce(new Error("disk penuh")).mockResolvedValue({ ok: true, filePath: "C:\\x\\Laporan.csv" });
+    expect(await doCSV("Laporan", "a", { report: "Stok" })).toBe(false);
+    expect(await doCSV("Laporan", "a", { report: "Stok" })).toBe(false);
+    expect(mocks.appendActivityLog).not.toHaveBeenCalled();
+    expect(await doCSV("Laporan", "a", { report: "Stok" })).toBe(true);
+    expect(mocks.appendActivityLog).toHaveBeenCalledTimes(1);
+    expect(mocks.appendActivityLog.mock.calls[0][0]).toMatchObject({ action: "report_export", detail: { report: "Stok", format: "csv", filename: "Laporan.csv" } });
+  });
+
+  it("unduhan tetap sukses walau pencatatan log gagal", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.saveCSV.mockResolvedValue({ ok: true });
+    mocks.appendActivityLog.mockRejectedValue(new Error("db"));
+    expect(await mountHistory().doCSV("Laporan", "a", { report: "Stok" })).toBe(true);
+  });
+});
 
 describe("useHistory: muat semua halaman untuk export/laporan", () => {
   beforeEach(() => {

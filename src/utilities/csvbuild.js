@@ -399,7 +399,14 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
 // ponytail: nilai menu = qty × modal KATALOG saat ini, bukan snapshot per
 // transaksi; item bermodifier dengan recipeEffects bisa beda dari HPP aktual
 // per trx. Upgrade path: agregasi modalForItem per baris trx.
-function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null, modalOf = null) {
+// stockSummary: { menu, bahan } berisi { [id]: { stokAwal, totalRestok } } dari
+// IPC stock-summary — all-time sejak item dibuat, TIDAK ikut filter shift.
+function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null, modalOf = null, stockSummary = null) {
+  const awalRestok = (item, map) => {
+    if (item.stok === null) return ["Tidak Dibatasi", "Tidak Dibatasi"];
+    const s = map?.[item.id];
+    return s ? [s.stokAwal ?? "Tidak Dibatasi", s.totalRestok ?? "Tidak Dibatasi"] : ["-", "-"];
+  };
   const modalFor = typeof modalOf === "function" ? modalOf : (m) => Number(m?.modal) || 0;
   // Agregasi qty keluar per nama menu. Menu yang sudah dihapus tidak
   // ditampilkan lagi walau ada penjualan lamanya (laporan ini tentang stok
@@ -420,7 +427,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
     });
   });
 
-  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh";
+  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Stok Awal,Total Restok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh";
   const rowOf = (m) => {
     const d = sold.get(String(m.nama || "").trim()) || { qty: 0, qtyGratis: 0 };
     const catLabel = getCategoryLabel(m.kategori, categories);
@@ -428,7 +435,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
     const status = m.stok === null ? "Tidak Dibatasi" : (m.stok <= 0 ? "HABIS" : m.stok <= 5 ? "RENDAH" : "TERSEDIA");
     const terjual = d.qty - d.qtyGratis;
     const modal = modalFor(m);
-    return [`"${m.nama}"`, catLabel, m.harga, modal, stok, terjual, d.qtyGratis, d.qty,
+    return [`"${m.nama}"`, catLabel, m.harga, modal, stok, ...awalRestok(m, stockSummary?.menu), terjual, d.qtyGratis, d.qty,
       Math.round(terjual * modal), Math.round(d.qtyGratis * modal), Math.round(d.qty * modal), status, at].join(",");
   };
 
@@ -451,7 +458,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
   if (bahanRows && bahanRows.length) {
     if (out.length && out[out.length - 1] !== "") out.push("");
     out.push("STOK BAHAN BAKU (RESEP HPP)",
-      "Nama Bahan,Satuan,Stok Tersedia,Stok Minimum,Harga Satuan,Nilai Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Dipakai di Menu,Status,Waktu Unduh");
+      "Nama Bahan,Satuan,Stok Tersedia,Stok Awal,Total Restok,Stok Minimum,Harga Satuan,Nilai Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Dipakai di Menu,Status,Waktu Unduh");
     bahanRows.forEach((b) => {
       const status = b.stok <= 0 ? "HABIS" : (b.minStok > 0 && b.stok <= b.minStok) ? "RENDAH" : "TERSEDIA";
       const qty = Number(b.qty) || 0;
@@ -459,7 +466,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
       const terjual = qty - gratis;
       const hargaSatuan = Number(b.hargaSatuan) || 0;
       // satuan bahan bisa pecahan (kg/liter) → rupiah dibulatkan.
-      out.push([`"${b.nama}"`, b.satuan, b.stok, b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, terjual, gratis, qty,
+      out.push([`"${b.nama}"`, b.satuan, b.stok, ...awalRestok(b, stockSummary?.bahan), b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, terjual, gratis, qty,
         Math.round(terjual * hargaSatuan), Math.round(gratis * hargaSatuan), Math.round(qty * hargaSatuan),
         `"${(b.dipakai || []).join("|")}"`, status, at].join(","));
     });
