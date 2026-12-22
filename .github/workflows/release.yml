@@ -24,6 +24,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ github.ref_name }}
+      # Runner memakai UTC; test tanggal lokal ditulis untuk zona waktu kasir.
+      TZ: Asia/Jakarta
     steps:
       - uses: actions/checkout@v4
 
