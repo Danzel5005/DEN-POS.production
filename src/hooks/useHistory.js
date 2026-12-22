@@ -32,8 +32,6 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
   // ── State untuk pagination & filtering
   const [history, setHistory] = useState([]);       // current page transactions
   const [totalCount, setTotalCount] = useState(0);  // total matching transactions
-  const [currentPage, setCurrentPage] = useState(0);
-  const [pageSize] = useState(100);                 // fixed page size
   const [isLoading, setIsLoading] = useState(false);
   
   const [fFrom, setFFrom]     = useState("");
@@ -56,21 +54,14 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
   }, [getNow]);
 
   // ── Core: Load filtered & paginated transactions from backend
-  const loadFiltered = useCallback(async (page = 0, filters = {}) => {
+  // Memuat SELURUH transaksi sesuai filter; pembatasan 30 grup hari/shift ada di tampilan.
+  const loadFiltered = useCallback(async (filters = {}) => {
     setIsLoading(true);
     try {
       const { fFrom: ff = fFrom, fTo: ft = fTo, shiftId = shiftIdFilter, sort = sortOrder } = filters;
-      const result = await api.loadTrxFiltered({
-        fFrom: ff,
-        fTo: ft,
-        shiftId,
-        page,
-        pageSize,
-        sort
-      });
-      setHistory(result.transactions || []);
-      setTotalCount(result.total || 0);
-      setCurrentPage(result.page || 0);
+      const result = await fetchAllPages({ fFrom: ff, fTo: ft, shiftId, sort });
+      setHistory(result.transactions);
+      setTotalCount(result.total);
     } catch (err) {
       console.error("[useHistory] loadFiltered error:", err);
       setHistory([]);
@@ -78,7 +69,7 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     } finally {
       setIsLoading(false);
     }
-  }, [fFrom, fTo, shiftIdFilter, sortOrder, pageSize]);
+  }, [fFrom, fTo, shiftIdFilter, sortOrder]);
 
   // Initial load — tanpa argumen berarti ambil halaman pertama dari backend
   // (loadTrxFiltered) beserta total, bukan menerima daftar transaksi penuh.
@@ -86,31 +77,22 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
   const loadInitial = useCallback((savedTrx) => {
     // If data is passed directly (e.g., from initial load), use it
     if (savedTrx && savedTrx.length) {
-      const list = savedTrx;
-      setHistory(list.slice(0, pageSize));
-      setTotalCount(list.length);
-      setCurrentPage(0);
+      setHistory(savedTrx);
+      setTotalCount(savedTrx.length);
     } else {
       // Otherwise load from backend with current filters
-      loadFiltered(0);
+      loadFiltered();
     }
-  }, [loadFiltered, pageSize]);
+  }, [loadFiltered]);
 
-  // Load more (next page)
-  const loadMore = useCallback(() => {
-    if (!isLoading && (currentPage + 1) * pageSize < totalCount) {
-      loadFiltered(currentPage + 1);
-    }
-  }, [currentPage, pageSize, totalCount, isLoading, loadFiltered]);
-
-  // Refresh current page (after filter changes, delete, etc.)
+  // Reload (after delete, restore, etc.)
   const refresh = useCallback(() => {
-    loadFiltered(currentPage);
-  }, [currentPage, loadFiltered]);
+    loadFiltered();
+  }, [loadFiltered]);
 
   // Auto-load when filters change
   useEffect(() => {
-    loadFiltered(0, { fFrom, fTo, shiftId: shiftIdFilter, sort: sortOrder });
+    loadFiltered({ fFrom, fTo, shiftId: shiftIdFilter, sort: sortOrder });
   }, [fFrom, fTo, shiftIdFilter, sortOrder, loadFiltered]);
 
   // Memoized sorted history (already sorted by backend, but keep for safety)
@@ -154,9 +136,9 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
 
   // Append new transaction (optimistic update)
   const appendHistory = useCallback((trx) => {
-    setHistory(h => [trx, ...h].slice(0, pageSize));
+    setHistory(h => [trx, ...h]);
     setTotalCount(c => c + 1);
-  }, [pageSize]);
+  }, []);
 
   // Delete transaction
   const deleteTrx = useCallback(async (id, { restoreStock = false, applyStockView } = {}) => {
@@ -349,13 +331,8 @@ function useHistory({ toast_, addUndo, getNow, authH, applyBahanUsage = null }) 
     histByDay,
     histByShift,
     
-    // Pagination
     totalCount,
-    currentPage,
-    pageSize,
     isLoading,
-    hasMore: (currentPage + 1) * pageSize < totalCount,
-    loadMore,
     refresh,
     
     // Filters

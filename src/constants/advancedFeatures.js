@@ -17,10 +17,9 @@ export const ADVANCED_FEATURE_GROUPS = [
   {
     fase: "Pengaturan Bahan Baku, Supplier, dan Harga tambahan",
     items: [
-      { key: "bahanBaku", label: "Bahan Baku", desc: "Lacak stok bahan mentah terpisah dari menu jual." },
+      { key: "resepHpp", label: "Resep & Bahan Baku", desc: "Stok menu ber-resep dihitung otomatis dari bahan baku, bahan terpotong saat terjual, dan harga pokok (HPP) diambil dari resep." },
       { key: "supplier", label: "Database Supplier", desc: "Riwayat pembelian dan relasi supplier ke stock-in." },
       { key: "canViewCost", label: "Batasi HPP & Laba", desc: "Sembunyikan modal dan laba dari kasir non-admin." },
-      { key: "resepHpp", label: "Resep & HPP Otomatis", desc: "Hitung harga pokok dari resep, bukan input manual." },
     ],
   },
 ];
@@ -55,6 +54,21 @@ export function normalizeLoyaltyTierBasis(value) {
     : DEFAULT_LOYALTY_TIER_BASIS;
 }
 
+// Yang terjadi di kasir saat bahan sebuah menu ber-resep habis.
+//   "peringatan" : tetap bisa dijual; form bahan & catatan muncul (default)
+//   "blokir"     : menu tidak bisa dipesan
+export function normalizeBahanHabisMode(value) {
+  return value === "blokir" ? "blokir" : "peringatan";
+}
+
+// Resep & Bahan Baku adalah SATU fitur dengan dua kunci tersimpan (settings
+// lama dan aplikasi lain masih membaca keduanya): nyala/mati selalu bersama.
+export function setAdvancedFeature(features, key, value) {
+  const next = { ...features, [key]: !!value };
+  if (key === "resepHpp" || key === "bahanBaku") next.resepHpp = next.bahanBaku = !!value;
+  return next;
+}
+
 // Normalisasi objek advancedFeatures dari settings tersimpan. Field yang tidak
 // dikenal dibuang; field yang hilang diisi default. Nilai non-boolean diperbaiki.
 export function normalizeAdvancedFeatures(input) {
@@ -63,6 +77,8 @@ export function normalizeAdvancedFeatures(input) {
   for (const key of Object.keys(DEFAULT_ADVANCED_FEATURES)) {
     if (typeof src[key] === "boolean") next[key] = src[key];
   }
+  // Settings lama yang baru menyalakan salah satu: keduanya ikut nyala.
+  next.resepHpp = next.bahanBaku = next.resepHpp || next.bahanBaku;
   return next;
 }
 

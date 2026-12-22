@@ -5,8 +5,7 @@ import {
   WarungSettingsTab,
   PaymentSettingsTab,
   QrisSettingsTab,
-  ReceiptSettingsTab,
-  PricingSettingsTab,
+  CartSettingsTab,
   BackupSettingsTab,
   UsersSettingsTab,
   AdvancedSettingsTab,
@@ -23,9 +22,8 @@ const SETTINGS_TABS = [
   ["warung", "Nama Warung"],
   ["payment", "Metode Bayar"],
   ["qris", "QRIS"],
-  ["receipt", "Resi"],
+  ["cart", "Tampilan Keranjang"],
   ["modifier", "Tag & Modifier"],
-  ["pricing", "Harga"],
   ["backup", "Backup"],
   ["users", "Kelola Pengguna"],
   ["advanced", "Fitur Lanjutan"],
@@ -46,9 +44,8 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "warung": return <WarungSettingsTab {...panelProps} />;
     case "payment": return <PaymentSettingsTab {...panelProps} />;
     case "qris": return <QrisSettingsTab {...panelProps} />;
-    case "receipt": return <ReceiptSettingsTab {...panelProps} />;
+    case "cart": return <CartSettingsTab {...panelProps} />;
   case "modifier": return <ModifierSettingsTab settingsH={settingsH} advancedData={advancedData} />;
-    case "pricing": return <PricingSettingsTab {...panelProps} />;
     case "backup": return <BackupSettingsTab {...panelProps} />;
     case "users": return <UsersSettingsTab authH={authH} />;
     case "advanced": return <AdvancedSettingsTab {...panelProps} authH={authH} />;
@@ -69,7 +66,7 @@ export default function SettingsModal({ settingsH, authH, menu = [], cats = [], 
   const close = () => settingsH.setSettingsModal(false);
 
   return <div className="settings-modal-backdrop" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 700 }} onClick={(event) => event.target === event.currentTarget && close()}>
-    <div className="settings-modal-panel" style={{ background: W, borderRadius: RADIUS.lg, padding: 20, width: "min(755px, calc(100vw - 24px))", height: "min(559px, calc(100dvh - 24px))", minWidth: 0, minHeight: 0, boxSizing: "border-box", boxShadow: "0 20px 60px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div className="settings-modal-panel" style={{ background: W, borderRadius: RADIUS.lg, padding: 20, width: "min(920px, calc(100vw - 24px))", height: "min(640px, calc(100dvh - 24px))", minWidth: 0, minHeight: 0, boxSizing: "border-box", boxShadow: "0 20px 60px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div style={{ ...row, marginBottom: 14 }}>
         <span style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G }}>Pengaturan</span>
         <button onClick={close} aria-label="Tutup pengaturan" style={{ background: "none", border: `1px solid ${BD}`, borderRadius: RADIUS.sm, width: 24, height: 24, cursor: "pointer", fontSize: TYPOGRAPHY.small.fontSize }}>&#10005;</button>

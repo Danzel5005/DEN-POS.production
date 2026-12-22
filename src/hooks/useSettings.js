@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { DEFAULT_RECEIPT_ADDITIONALS } from "../constants/receiptAdditionals.js";
-import { DEFAULT_ADVANCED_FEATURES, normalizeAdvancedFeatures, DEFAULT_LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis } from "../constants/advancedFeatures.js";
+import { DEFAULT_ADVANCED_FEATURES, normalizeAdvancedFeatures, DEFAULT_LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis, normalizeBahanHabisMode } from "../constants/advancedFeatures.js";
 import {
   createPrinterHandlers,
   createWarungHandlers,
@@ -17,6 +17,7 @@ import {
 } from "./settings/index.js";
 import { normalizeConfig } from "../utilities/categoryTags.js";
 import { getTaxSettings } from "../utilities/taxSettings.js";
+import { api } from "../utilities/utils.js";
 
 // Default payment methods — Tunai and Qris always available initially
 const DEFAULT_PAYMENT_METHODS = [
@@ -60,6 +61,7 @@ function useSettings({ toast_, onChange }) {
     warungPhone: "",
     receiptHeaderText: "",
     receiptFooterText: "",
+    receiptStyle: "resto",
     receiptPaperWidthMm: 80,
     discounts: [],
     manualCartDiscount: { enabled: false, required: false, type: "percentage" },
@@ -68,8 +70,10 @@ function useSettings({ toast_, onChange }) {
     customerEnabled: true,
     receiptPaxEnabled: false,
     receiptTableEnabled: false,
+    nonSalesEnabled: true,
     advancedFeatures: DEFAULT_ADVANCED_FEATURES,
     loyaltyTierBasis: DEFAULT_LOYALTY_TIER_BASIS,
+    bahanHabisMode: "peringatan",
     categoryTags: normalizeConfig(null),
     cashDrawer: { enabled: false, pin: 0, command: "escp", portConfirmed: false },
   });
@@ -139,16 +143,19 @@ function useSettings({ toast_, onChange }) {
     // renders exactly as before.
     if (typeof s.receiptHeaderText !== "string") s.receiptHeaderText = "";
     if (typeof s.receiptFooterText !== "string") s.receiptFooterText = "";
+    if (s.receiptStyle !== "warung") s.receiptStyle = "resto";
     // Customer/member feature — enabled by default, must be a boolean
     if (typeof s.customerEnabled !== "boolean") s.customerEnabled = true;
     if (typeof s.receiptPaxEnabled !== "boolean") s.receiptPaxEnabled = false;
     if (typeof s.receiptTableEnabled !== "boolean") s.receiptTableEnabled = false;
+    if (typeof s.nonSalesEnabled !== "boolean") s.nonSalesEnabled = true;
     // Fitur Tingkat Lanjut — selalu objek yang sudah dinormalisasi (semua
     // kunci ada, nilai non-boolean diperbaiki). Ini juga jalur migrasi untuk
     // settings lama yang belum punya field ini sama sekali.
     s.advancedFeatures = normalizeAdvancedFeatures(s.advancedFeatures);
     // Basis loyalty tier — migrasi settings lama (belum punya field ini).
     s.loyaltyTierBasis = normalizeLoyaltyTierBasis(s.loyaltyTierBasis);
+    s.bahanHabisMode = normalizeBahanHabisMode(s.bahanHabisMode);
     // Receipt paper width — migrate older settings; invalid values fall back to 80mm
     const pw = Math.round(Number(s.receiptPaperWidthMm));
     if (!Number.isFinite(pw) || pw < 30 || pw > 210) s.receiptPaperWidthMm = 80;

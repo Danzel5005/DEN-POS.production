@@ -3,7 +3,7 @@ import { G, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } fro
 import { isAdvancedFeatureOn } from "../../constants/advancedFeatures.js";
 import { modalInfo } from "../../utilities/resepHpp.js";
 
-export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = null, advancedData = null }) {
+export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = null, advancedData = null, stokResep = {} }) {
   // Gunakan fmt dari prop kalau ada (backward compat), fallback ke import lokal
   const fmtFn = fmtProp || fmt;
   // Fitur resep HPP aktif & resep valid → modal diambil otomatis dari HPP.
@@ -16,6 +16,10 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
       })
     : null;
   const hppAuto = autoModal?.fromResep ? autoModal.modal : null;
+
+  // Menu ber-resep: stok otomatis. Angka manual di form tetap tersimpan dan
+  // dipakai lagi kalau fitur Resep & Bahan Baku dimatikan.
+  const stokAuto = menuH.editTarget ? stokResep[String(menuH.editTarget.id)] : null;
 
   return (
     <div
@@ -72,7 +76,7 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
         {/* Stok */}
         <div style={{ marginBottom:8 }}>
           <label style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, display:"block", marginBottom:3 }}>
-            Stok (kosong = tidak terbatas)
+            {stokAuto ? "Stok (otomatis dari resep)" : "Stok (kosong = tidak terbatas)"}
           </label>
           <input
             id="item-stok"
@@ -80,10 +84,17 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
             type="number"
             min="0"
             placeholder="Kosongkan jika tidak ada batas"
-            value={menuH.form.stok}
+            value={stokAuto ? stokAuto.stok : menuH.form.stok}
+            disabled={!!stokAuto}
             onChange={e => menuH.setForm(f => ({ ...f, stok:e.target.value }))}
-            style={inp}
+            style={stokAuto ? { ...inp, background:LT, color:MT, cursor:"not-allowed" } : inp}
           />
+          {stokAuto && (
+            <div style={{ fontSize:9, color:stokAuto.kurang.length ? COLOR_PALETTE.danger : G, marginTop:2 }}>
+              Dihitung dari stok bahan baku. Untuk mengubahnya, ubah stok bahan di Fitur Lanjutan.
+              {stokAuto.kurang.length > 0 && ` Bahan habis: ${stokAuto.kurang.join(", ")}.`}
+            </div>
+          )}
         </div>
 
         {/* Kategori */}

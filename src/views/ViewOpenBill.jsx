@@ -4,6 +4,7 @@ import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
 import BillDetailModal from "../components/BillDetailModal.jsx";
+import { formatItemNote } from "../../electron/modifier-format.js";
 import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // ViewOpenBill — daftar tagihan terbuka. Gaya toolbar & kartu mengikuti
@@ -29,7 +30,7 @@ function ViewOpenBill({
 
   const formatItems = (items) => {
     if (!items?.length) return "—";
-    return items.slice(0, 3).map(i => `${i.qty}x ${i.nama}`).join(", ") + (items.length > 3 ? ` +${items.length - 3} lagi` : "");
+    return items.slice(0, 3).map(i => [`${i.qty}x ${i.nama}`, formatItemNote(i)].filter(Boolean).join(" ")).join(", ") + (items.length > 3 ? ` +${items.length - 3} lagi` : "");
   };
 
   const handleOpenDetail = (bill) => {

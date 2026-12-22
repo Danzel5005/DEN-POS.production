@@ -19,9 +19,9 @@ export function lowStockBahan(list = []) {
     .filter((b) => b.nama && b.minStok > 0 && b.stok <= b.minStok);
 }
 
-// Nilai total persediaan bahan baku (stok * hargaSatuan).
+// Nilai total persediaan bahan baku (stok * hargaSatuan). Stok minus = tidak ada barang.
 export function totalNilaiBahan(list = []) {
   return (Array.isArray(list) ? list : [])
     .map(normalizeBahan)
-    .reduce((sum, b) => sum + b.stok * b.hargaSatuan, 0);
+    .reduce((sum, b) => sum + Math.max(0, b.stok) * b.hargaSatuan, 0);
 }

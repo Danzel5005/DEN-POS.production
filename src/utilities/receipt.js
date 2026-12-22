@@ -1,6 +1,8 @@
 import {METODE_LABELS} from "../constants/payments.js";
 import {calcPrice} from "./calculations.js";
-import { formatItemModifiers, receiptBasePrice } from "../../electron/modifier-format.js";
+import { formatItemModifiers, formatItemNote, receiptBasePrice } from "../../electron/modifier-format.js";
+import { FALLBACK_TAG_KEY } from "./categoryTags.js";
+import { resolveItemTag } from "./reportSections.js";
 
 const HARI  = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
 const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -50,6 +52,12 @@ const buildPrintCSS = (paperWidthMm) => {
 // Baris modifier di bawah nama item: pakai snapshot transaksi kalau ada,
 // kalau tidak fallback ke format additionals lama (transaksi lama).
 const itemModifierText = (item) => formatItemModifiers(item);
+
+// Catatan kasir di bawah nama item, mis. "(tanpa Telor)".
+const itemNoteRow = (item) => {
+  const note = formatItemNote(item);
+  return note ? `<div class="item-row2"><span>${escapeHtml(note)}</span></div>` : "";
+};
 
 // Escape user-supplied text (header/footer notes) before injecting into HTML.
 // Keeps the receipt safe even if the owner types characters like < or &.
@@ -107,35 +115,37 @@ const getCategoryName = (cat, cats) => {
   return cat;
 };
 
-// Calculate category totals (with key-to-label resolution)
-const buildCategoryTotals = (items, cats = []) => {
-  const taggedCategories = {};
-  const untaggedCategories = {};
+// ── Gaya Resi ("resto" bawaan | "warung"). Hanya bagian di bawah ini yang beda
+// antar gaya; sisa resi dipakai bersama.
+const itemPrefix = (item, style, cats) => (style === "warung" && item.kategori
+  ? `${item.qty} ${getCategoryName(item.kategori, cats)}`
+  : `${item.qty}x`);
 
-  items.forEach(item => {
-    const cat = item.kategori || "Lainnya";
-    const qty = item.qty || 0;
-    const isRokok = item.tags?.includes("rokok") || item.kategori?.toLowerCase() === "rokok";
-    const catLabel = getCategoryName(cat, cats);
+const nonCashNote = (style, qrisImage) => (style === "warung" && qrisImage ? "SILAKAN SCAN QRIS DI BAWAH" : "____");
 
-    if (isRokok) {
-      if (!taggedCategories["ROKOK"]) taggedCategories["ROKOK"] = 0;
-      taggedCategories["ROKOK"] += qty;
-    } else if (item.tags && item.tags.length > 0) {
-      item.tags.forEach(tag => {
-        if (!taggedCategories[tag]) taggedCategories[tag] = 0;
-        taggedCategories[tag] += qty;
-      });
-    } else {
-      if (!untaggedCategories[catLabel]) untaggedCategories[catLabel] = 0;
-      untaggedCategories[catLabel] += qty;
-    }
-  });
-
-  return { taggedCategories, untaggedCategories };
+// Jumlah item per TAG (sistem tag yang sama dengan laporan). Item yang
+// kategorinya belum diberi tag tidak ikut.
+const receiptTagTotals = (items, cats = [], categoryTags = null) => {
+  const totals = new Map();
+  for (const item of items || []) {
+    const tag = resolveItemTag(item, cats, categoryTags);
+    const category = (cats || []).find((c) => String(c.key ?? c.id) === String(item.kategori));
+    if (tag.key === FALLBACK_TAG_KEY && ![].concat(category?.tags || []).length) continue;
+    const row = totals.get(tag.key) || { label: tag.label, qty: 0 };
+    row.qty += Number(item.qty) || 0;
+    totals.set(tag.key, row);
+  }
+  return [...totals.values()];
 };
 
-function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName, cats = [], warungAddress = "", warungPhone = "", paymentMethods = [], paperWidthMm = DEFAULT_PAPER_WIDTH_MM, customerEnabled = true, headerText = "", footerText = "") {
+const itemTotals = (items, style, cats, categoryTags) => {
+  if (style !== "warung") return `<div class="cat-line"><span>SUBTOTAL ITEMS :</span><span>${items.reduce((sum, item) => sum + (item.qty || 0), 0)}</span></div>`;
+  const totals = receiptTagTotals(items, cats, categoryTags);
+  if (!totals.length) return "";
+  return `<div class="footer-list"><div class="bold">TAGGED</div>${totals.map(({ label, qty }) => `<div class="cat-line"><span>TOTAL (${escapeHtml(label)}) :</span><span>${qty}</span></div>`).join("")}</div>`;
+};
+
+function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName, cats = [], warungAddress = "", warungPhone = "", paymentMethods = [], paperWidthMm = DEFAULT_PAPER_WIDTH_MM, customerEnabled = true, headerText = "", footerText = "", { receiptStyle = "resto", categoryTags = null } = {}) {
   // Use stored tax/service from transaction (no recalculation)
   const pajak = trx.pajak || 0;
   const service = trx.service || 0;
@@ -172,14 +182,11 @@ function buildReceiptHTML(trx, logo, receiptAdditionals, qrisImages, warungName,
     // Langkah 3: unitLabel menandai satuan baris (mis. "2x Dus Teh").
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
     return `<div class="item">
-      <div class="item-row1"><span>${i.qty}x ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
+      <div class="item-row1"><span>${itemPrefix(i, receiptStyle, cats)} ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
       <div class="item-row2"><span style="color: white;">_______</span><span>${unitPrice}</span></div>
-      ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}
+      ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}${itemNoteRow(i)}
     </div>`
   }).join("");
-
-  // Calculate total quantity of all items for subtotal
-  const totalQty = trx.items.reduce((sum, item) => sum + (item.qty || 0), 0);
 
   return `<!DOCTYPE html>
   <html>
@@ -210,7 +217,8 @@ ${buildPrintCSS(paperWidthMm)}
     .totals{margin-top:6px;border-top:1px dashed #999;padding-top:6px;font-weight:700;}
     .totals .kv.grand{font-size:14px;padding-top:4px;margin-top:4px;border-top:1px solid var(--line);font-weight:700;}
     .payment-note{margin-top:8px;text-align:center;font-size:11.5px;border:1px dashed #999;padding:6px;font-weight:700;}
-    .qris-img{display:block;margin:8px auto;max-width:60mm;max-height:60mm;}
+    /* Mengecil mengikuti kertas; sisa 10mm = tepi yang tidak bisa dicetak printer. */
+    .qris-img{display:block;margin:8px auto;max-width:min(60mm,100%,${paperWidthMm - 10}mm);max-height:60mm;width:auto;height:auto;}
     .footer-note{text-align:center;font-size:11px;margin-top:8px;font-weight:700;}
     .receipt-note{text-align:center;font-size:11.5px;margin-top:6px;white-space:pre-line;font-weight:700;}
     .receipt-note.footer{white-space:pre-line;}
@@ -249,20 +257,20 @@ ${buildPrintCSS(paperWidthMm)}
           <div class="kv grand bold"><span class="k">TOTAL</span><span class="v">${fmt(total)}</span></div>
           ${trx.metodeBayar==="cash"?`<div class="kv"><span class="k">Bayar</span><span class="v">${fmt(trx.bayar)}</span></div>`:""}
         </div>
-        <div class="payment-note">${trx.type === "NON_SALES" ? "NON-SALES (TANPA PEMBAYARAN)" : trx.metodeBayar==="cash" ? (cashPaymentNote || "LUNAS") : "____"}</div>
+        <div class="payment-note">${trx.type === "NON_SALES" ? "TANPA PEMBAYARAN" : trx.metodeBayar==="cash" ? (cashPaymentNote || "LUNAS") : nonCashNote(receiptStyle, qrisImage)}</div>
         ${qrisImage?`<img src="${qrisImage}" class="qris-img" alt="QRIS" />`:""}
       </div>
 
       <!-- FOOTER -->
       <div class="section footer">
-        <div class="cat-line"><span>SUBTOTAL ITEMS :</span><span>${totalQty}</span></div>
+        ${itemTotals(trx.items, receiptStyle, cats, categoryTags)}
         ${footerLine || `<div class="footer-note">Barang yang sudah dibeli tidak bisa<br/>dikembalikan<br/>Terimakasih</div>`}
       </div>
     </div>
   </body></html>`;
 }
 
-function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditionals, warungName, cats = [], warungAddress = "", warungPhone = "", paperWidthMm = DEFAULT_PAPER_WIDTH_MM, pricingConfig = {}, paid = 0, metode = "cash", headerText = "", footerText = "") {
+function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditionals, warungName, cats = [], warungAddress = "", warungPhone = "", paperWidthMm = DEFAULT_PAPER_WIDTH_MM, pricingConfig = {}, paid = 0, metode = "cash", headerText = "", footerText = "", { receiptStyle = "resto", categoryTags = null } = {}) {
   const subtotal = items.reduce((s, i) => s + i.harga * i.qty, 0);
   const { pajak, service, discount, total } = calcPrice(subtotal, { ...pricingConfig, items });
   const cashPaymentNote = metode === "cash" && Number(paid || 0) > 0 ? getCashPaymentNote(paid, total) : "";
@@ -281,14 +289,11 @@ function buildPreviewHTML(receiptAdditionalValues, items, logo, receiptAdditiona
     const unitPrice = fmt(receiptBasePrice(i));
     const unitLabel = i.unitLabel ? ` ${i.unitLabel}` : "";
     return `<div class="item">
-      <div class="item-row1"><span>${i.qty}x ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
+      <div class="item-row1"><span>${itemPrefix(i, receiptStyle, cats)} ${i.nama}${unitLabel}</span><span>${itemTotal}</span></div>
       <div class="item-row2"><span>${unitPrice}</span></div>
-      ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}
+      ${addStr?`<div class="item-row2"><span>${addStr}</span></div>`:""}${itemNoteRow(i)}
     </div>`
   }).join("");
-
-  // Calculate total quantity of all items for subtotal
-  const totalQty = items.reduce((sum, item) => sum + (item.qty || 0), 0);
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     :root{
@@ -344,11 +349,11 @@ ${buildPrintCSS(paperWidthMm)}
         </div>
       </div>
       <div class="section footer">
-        <div class="cat-line"><span>SUBTOTAL ITEMS :</span><span>${totalQty}</span></div>
+        ${itemTotals(items, receiptStyle, cats, categoryTags)}
         ${footerLine || `<div class="footer-note">Belum Lunas</div>`}
       </div>
     </div>
   </body></html>`;
 }
 
-export {buildReceiptHTML, buildPreviewHTML, fmt, fmtNum, getCashPaymentNote, DEFAULT_WARUNG, DEFAULT_PAPER_WIDTH_MM, getCategoryName};
+export {buildReceiptHTML, buildPreviewHTML, fmt, fmtNum, getCashPaymentNote, DEFAULT_WARUNG, DEFAULT_PAPER_WIDTH_MM, getCategoryName, itemPrefix, receiptTagTotals};

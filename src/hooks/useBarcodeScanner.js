@@ -24,8 +24,7 @@ function useBarcodeScanner({ menu, search, setSearch, setView, addToCart, toast_
     if (!match) return;
 
     setView("menu");
-    addToCart(match);
-    toast_(`+1 ${match.nama}`, "ok");
+    if (addToCart(match) !== false) toast_(`+1 ${match.nama}`, "ok");
     setSearch("");
   }, [addToCart, menu, search, setSearch, setView, toast_]);
 

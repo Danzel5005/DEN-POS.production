@@ -3,10 +3,12 @@ import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, inp, row } from "../constants/design.js";
 import StockBadge from "../components/StockBadge.jsx";
 import AdditionalsModal from "../components/modals/AdditionalsModal.jsx";
-import { unitOptions } from "../utilities/units.js";
+import CatatanModal from "../components/modals/CatatanModal.jsx";
+import { unitOptions, stepQtyForUnit } from "../utilities/units.js";
 import { resolveCategoryTag, visibleModifierGroups } from "../utilities/categoryTags.js";
-import { formatSnapshotLine } from "../../electron/modifier-format.js";
+import { formatSnapshotLine, formatItemNote } from "../../electron/modifier-format.js";
 import { api } from "../utilities/utils.js";
+import { NON_SALES_CODES, EMPTY_NON_SALES } from "../constants/nonSales.js";
 
 // ViewKasir — sidebar kategori, search, grid menu, FAB, dan cart drawer.
 // Props per-field (bukan {menuH, cartH} utuh) supaya React.memo efektif.
@@ -17,6 +19,7 @@ function ViewKasir({
   cart, drawerOpen, setDrawerOpen,
   receiptAdditionalValues, receiptAdditionals, updateReceiptAdditionalValue,
   pax, setPax, tableNumber, setTableNumber, paxEnabled = false, tableEnabled = false,
+  nonSalesEnabled = false, nonSalesMode = EMPTY_NON_SALES, setNonSalesMode = () => {},
   manualDiscountConfig = {}, manualDiscountValue = "", setManualDiscountValue = () => {}, manualDiscountJenis = "LAINNYA", setManualDiscountJenis = () => {}, checkRequiredManualDiscount = () => true,
   customerPicker = null,
   customerEnabled = true,
@@ -28,6 +31,9 @@ function ViewKasir({
   // validation
   checkRequiredAdditionals,
   stockErrors = [],
+  // stok otomatis menu ber-resep + form catatan item
+  stokResep = {}, bahanUntukItem = () => [], blokirBahanHabis = false,
+  catatanModal = null, openCatatan = () => {}, closeCatatan = () => {}, simpanCatatan = () => {},
   // ref
   searchRef,
   categoryTags = null,
@@ -164,11 +170,14 @@ function ViewKasir({
             {displayMenu.map(item=>{
               const itemCartEntries = Object.entries(cart).filter(([key]) => key.startsWith(`${item.id}_`) || key === item.id);
               const qty = itemCartEntries.reduce((sum, [, val]) => sum + (val?.qty || 0), 0);
-              const habis = item.stok === 0;
+              const auto = stokResep[String(item.id)];
+              // Mode Peringatan: bahan habis tetap bisa ditekan (form muncul).
+              const habis = auto ? blokirBahanHabis && auto.stok === 0 : item.stok === 0;
               return(
                 <div key={item.id} onClick={()=>!habis&&handleItemClick(item)} style={{background:W,border:`1px solid ${qty>0?"#a8d5b8":BD}`,borderRadius:9,overflow:"hidden",boxShadow:qty>0?"0 0 0 2px #a8d5b8":"0 1px 3px rgba(0,0,0,0.05)",cursor:habis?"not-allowed":"pointer",opacity:habis?0.55:1,transition:"all 0.12s"}}>
                   <div style={{padding:"7px 9px 9px"}}>
-                    <div style={{...row,gap:4,marginBottom:2}}><span style={{fontSize:11,fontWeight:700,lineHeight:1.3}}>{item.nama}</span><StockBadge stok={item.stok}/></div>
+                    <div style={{...row,gap:4,marginBottom:2}}><span style={{fontSize:11,fontWeight:700,lineHeight:1.3}}>{item.nama}</span><StockBadge stok={auto ? auto.stok : item.stok}/></div>
+                    {auto?.kurang.length>0&&<div style={{fontSize:9,fontWeight:600,color:"#c0392b",marginBottom:4}}>Bahan habis: {auto.kurang.join(", ")}</div>}
                     {item.desc&&<div style={{fontSize:9,color:MT,marginBottom:4}}>{item.desc}</div>}
                     <div style={{...row,marginTop:4}}>
                       <span style={{fontSize:12,fontWeight:700}}>{fmt(item.harga)}</span>
@@ -244,6 +253,14 @@ function ViewKasir({
                 )}
               </div>
             ))}
+          {nonSalesEnabled && <label style={{display:"block",fontSize:10,color:MT,fontWeight:600,marginTop:8}}>
+            Kode &amp; Kategori
+            <select id="cart-non-sales-kode" name="nonSalesKode" value={nonSalesMode.active ? nonSalesMode.kode : ""} onChange={event=>{ const kode = event.target.value; setNonSalesMode(prev=>kode ? {...prev,active:true,kode} : EMPTY_NON_SALES); }} style={{...inp,fontSize:12,marginTop:3,width:"100%"}}>
+              <option value="">Normal</option>
+              {NON_SALES_CODES.map(({kode,label})=><option key={kode} value={kode}>{kode} — {label}</option>)}
+            </select>
+            {nonSalesMode.active && <div style={{fontSize:10,color:"#805b00",marginTop:4}}>Tanpa pembayaran, PB1, dan service charge.</div>}
+          </label>}
           {manualDiscountConfig.enabled && <label style={{display:"block",fontSize:10,color:MT,fontWeight:600,marginTop:8}}>
             Diskon Manual{manualDiscountConfig.required && <span style={{color:"#e84040"}}> *</span>}
             <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3}}>
@@ -272,6 +289,8 @@ function ViewKasir({
             const hasModifiers = !!additionalStr;
             const uOpts = unitOptions(item);
             const hasUnits = uOpts.length > 1;
+            const note = formatItemNote(item);
+            const bahanKurang = bahanUntukItem(item, item.qty, item.qty).filter(b=>b.kurang&&!b.dilewati);
             const activeUnit = uOpts.find(o=>String(o.key)===String(item.unit||"")) || uOpts[0];
             return(
               <div key={`${cartKey}_${idx}`} style={{padding:"7px 12px",borderBottom:`1px solid ${LT}`,background:hasModifiers?"#f9faf9":W}}>
@@ -293,6 +312,13 @@ function ViewKasir({
                   <div style={{fontSize:8,color:"#888",marginLeft:32,marginTop:2,fontStyle:"italic"}}>
                     {additionalStr}
                   </div>
+                )}
+                <div style={{display:"flex",alignItems:"center",gap:6,marginLeft:32,marginTop:2,fontSize:9}}>
+                  {note&&<span style={{fontWeight:600,color:TX,overflowWrap:"anywhere"}}>{note}</span>}
+                  <button type="button" onClick={()=>openCatatan(cartKey)} aria-label={`${note?"Ubah":"Tambah"} catatan ${item.nama}`} style={{background:"none",border:"none",padding:0,cursor:"pointer",color:G,fontFamily:"inherit",fontSize:9,fontWeight:600,textDecoration:"underline",flexShrink:0}}>{note?"Ubah":"+ Catatan"}</button>
+                </div>
+                {bahanKurang.length>0&&(
+                  <div style={{fontSize:9,color:"#c0392b",marginLeft:32,marginTop:2}}>Bahan kurang: {bahanKurang.map(b=>b.nama).join(", ")}</div>
                 )}
                 {hasUnits && (
                   <div style={{display:"flex",gap:3,alignItems:"center",marginLeft:32,marginTop:3,flexWrap:"wrap"}}>
@@ -330,12 +356,12 @@ function ViewKasir({
                 </span>
               </div>
             )}
-            {discount > 0 && <div style={{...row,fontSize:11,color:G,marginBottom:3}}><span>Diskon</span><span style={{fontWeight:600}}>-{fmt(discount)}</span></div>}
-            {pajak > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Pajak</span><span style={{fontWeight:600,color:TX}}>{fmt(pajak)}</span></div>}
-            {service > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Service</span><span style={{fontWeight:600,color:TX}}>{fmt(service)}</span></div>}
+            {!nonSalesMode.active && discount > 0 && <div style={{...row,fontSize:11,color:G,marginBottom:3}}><span>Diskon</span><span style={{fontWeight:600}}>-{fmt(discount)}</span></div>}
+            {!nonSalesMode.active && pajak > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Pajak</span><span style={{fontWeight:600,color:TX}}>{fmt(pajak)}</span></div>}
+            {!nonSalesMode.active && service > 0 && <div style={{...row,fontSize:11,color:MT,marginBottom:3}}><span>Service</span><span style={{fontWeight:600,color:TX}}>{fmt(service)}</span></div>}
             <div style={{...row,borderTop:`1px solid ${BD}`,paddingTop:7,marginBottom:9}}>
               <span style={{fontSize:14,fontWeight:700}}>Total</span>
-              <span style={{fontSize:15,fontWeight:700,color:OR}}>{fmt(total)}</span>
+              <span style={{fontSize:15,fontWeight:700,color:OR}}>{fmt(nonSalesMode.active ? 0 : total)}</span>
             </div>
             {stockErrors.length>0&&(
               <div style={{background:"#fdecec",border:"1px solid #f3b8b8",borderRadius:6,padding:"6px 8px",marginBottom:8}}>
@@ -385,7 +411,7 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
                   fontFamily:"inherit",
                   fontSize:10,
                   fontWeight:700}}>
-                Bayar Sekarang
+                {nonSalesMode.active ? "Proses Tanpa Bayar" : "Bayar Sekarang"}
               </button>
             </div>
             {stockErrors.length>0&&<div style={{fontSize:9,color:"#e84040",
@@ -398,6 +424,19 @@ fontFamily:"inherit", fontSize:10, fontWeight:700}}>
           </div>
         )}
       </div>
+
+      {catatanModal && (()=>{
+        const { item, cartKey } = catatanModal;
+        const step = stepQtyForUnit(item);
+        return <CatatanModal
+          item={item}
+          isNew={!cartKey}
+          bahan={cartKey ? bahanUntukItem(item, item.qty, item.qty) : bahanUntukItem(item, step)}
+          porsiMaks={cartKey ? Math.ceil(item.qty / step) : 1}
+          onSave={simpanCatatan}
+          onClose={closeCatatan}
+        />;
+      })()}
 
       {/* Additionals Modal */}
       <AdditionalsModal

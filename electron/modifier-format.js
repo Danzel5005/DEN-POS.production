@@ -68,6 +68,12 @@ function formatItemModifiers(item, { includeLegacy = true } = {}) {
   return includeLegacy ? formatLegacyAdditionals(item?.additionals) : "";
 }
 
+// Catatan item, mis. "(tanpa Telor)". Kosong bila item tidak punya catatan.
+function formatItemNote(item) {
+  const note = String(item?.catatan ?? "").trim();
+  return note && !note.startsWith("(") ? `(${note})` : note;
+}
+
 function receiptBasePrice(item) {
   if (typeof item?.hargaAwal === "number" && Number.isFinite(item.hargaAwal)) return item.hargaAwal;
   const price = Number(item?.harga);
@@ -77,4 +83,4 @@ function receiptBasePrice(item) {
   return harga;
 }
 
-export { formatSnapshotLine, formatLegacyAdditionals, formatItemModifiers, snapshotParts, fmtNum, receiptBasePrice };
+export { formatSnapshotLine, formatLegacyAdditionals, formatItemModifiers, formatItemNote, snapshotParts, fmtNum, receiptBasePrice };

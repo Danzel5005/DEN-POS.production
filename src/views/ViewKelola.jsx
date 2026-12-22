@@ -23,6 +23,7 @@ function ViewKelola({
   lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
 advancedFeatures,
 advancedData = null,
+stokResep = {},                       // stok otomatis menu ber-resep
 toast_ = null,                        // optional feedback hook
 onImported,
 }) {
@@ -34,6 +35,10 @@ onImported,
   const syncStock = useCallback((res) => {
     if (res?.stock && applyStockView) applyStockView(res.stock);
   }, [applyStockView]);
+
+  // Menu ber-resep tidak punya stok manual: tidak ikut Stok Masuk, Opname, dan
+  // daftar restock. Yang diisi adalah bahan bakunya.
+  const menuManual = useMemo(() => menu.filter((m) => !stokResep[String(m.id)]), [menu, stokResep]);
 
   // Group items by their actual category (kategori field), not just categories in cats array
   // This ensures ALL items show even if their category is missing from cats
@@ -142,7 +147,7 @@ onImported,
             {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
           </div>
           <button onClick={()=>setCatModal(true)} style={{background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Kelola Kategori</button>
-          {menu.filter(m=>m.stok!==null&&m.stok!==undefined).length>0 && (
+          {menuManual.filter(m=>m.stok!==null&&m.stok!==undefined).length>0 && (
             <button onClick={()=>setStokBanyakOpen(true)} style={{background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Stok Masuk Banyak</button>
           )}
           <button onClick={openAdd} style={{background:G,color:W,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>+ Tambah Menu</button>
@@ -161,7 +166,7 @@ onImported,
       {menu.length > 0 && (
         <div style={{padding:"10px 16px 0",flexShrink:0}}>
           <StockAlertPanel
-            menu={menu}
+            menu={menuManual}
             cats={cats}
             threshold={lowStockThreshold}
             onOpenItem={openEdit}
@@ -177,24 +182,26 @@ onImported,
             <div key={catKey} style={{marginBottom:16}}>
               <div style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700,color:G,padding:"3px 8px",background:COLOR_PALETTE.primaryLight,borderRadius:RADIUS.sm,marginBottom:6}}>{getCatLabel(catKey)} ({items_.length})</div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(185px,1fr))",gap:8}}>
-                {items_.map(item=>
-                  <div key={item.id} style={{background:W,border:`1px solid ${BD}`,borderRadius:RADIUS.md,overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,0.04)"}}>
+                {items_.map(item=>{
+                  const auto = stokResep[String(item.id)];
+                  return <div key={item.id} style={{background:W,border:`1px solid ${BD}`,borderRadius:RADIUS.md,overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,0.04)"}}>
                     <div style={{padding:"6px 9px"}}>
-                      <div style={{...row,marginBottom:1}}><span style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>{item.nama}</span><StockBadge stok={item.stok} threshold={lowStockThreshold}/></div>
+                      <div style={{...row,marginBottom:1}}><span style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>{item.nama}</span><StockBadge stok={auto ? auto.stok : item.stok} threshold={lowStockThreshold}/></div>
+                      {auto?.kurang.length>0&&<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:COLOR_PALETTE.danger,marginBottom:2}}>Bahan habis: {auto.kurang.join(", ")}</div>}
                       {item.desc&&<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT,marginBottom:2}}>{item.desc}</div>}
                       <div style={{fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700,color:G}}>{fmt(item.harga)}</div>
                       <div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>{modalLineOf(item)}</div>
 {showResepHpp&&advancedData&&advancedData.hppFor(item.id)!=null&&(()=>{const h=advancedData.hppFor(item.id);const m=advancedData.marginFor(item.id,item.harga);return(<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>HPP: {fmt(h)}{m&&<span style={{color:m.profit>=0?G:"#d32f2f"}}> &middot; margin {(Number(m.marginPct) * 100).toFixed(0)}%</span>}</div>);})()}
                       <div style={{display:"flex",gap:5,marginTop:6}}>
                         <button onClick={()=>openEdit(item)} style={{flex:1,background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Edit</button>
-                        {item.stok !== null && item.stok !== undefined && (
+                        {!auto && item.stok !== null && item.stok !== undefined && (
                           <button onClick={()=>setStockInItem(item)} style={{flex:1,background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Stok Masuk</button>
                         )}
                         <button onClick={()=>setConfirmDel({type:"item",id:item.id})} style={{flex:1,background:COLOR_PALETTE.dangerLight,color:COLOR_PALETTE.danger,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Hapus</button>
                       </div>
                     </div>
-                  </div>
-                )}
+                  </div>;
+                })}
               </div>
             </div>
           );
@@ -204,11 +211,11 @@ onImported,
         <StockInModal item={stockInItem} toast_={toast_} onClose={()=>setStockInItem(null)} onDone={syncStock} />
       )}
       {opnameOpen && (
-        <OpnameModal menu={menu} toast_={toast_} onClose={()=>setOpnameOpen(false)} onDone={syncStock} />
+        <OpnameModal menu={menuManual} toast_={toast_} onClose={()=>setOpnameOpen(false)} onDone={syncStock} />
       )}
       {stokBanyakOpen && (
         <StokMasukBanyakModal
-          menu={menu}
+          menu={menuManual}
           toast_={toast_}
           onClose={()=>setStokBanyakOpen(false)}
           onDone={async (rows, note) => {

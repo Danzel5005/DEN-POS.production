@@ -1,8 +1,11 @@
 import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
+import { formatItemNote } from "../../../electron/modifier-format.js";
+import { EMPTY_NON_SALES, NON_SALES_CODES } from "../../constants/nonSales.js";
 import { G, OR, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 
 export default function PayModal({ cartH, processPayment, setPayModal, paymentMethods = [], receiptAdditionals = [], paxEnabled = false, tableEnabled = false, customer, customerEnabled = true, users = [] }) {
-  const nonSales = cartH.nonSalesMode || { active: false, kode: "OWN", approvedBy: "", note: "" };
+  const nonSales = cartH.nonSalesMode || EMPTY_NON_SALES;
+  const nonSalesLabel = NON_SALES_CODES.find((entry) => entry.kode === nonSales.kode)?.label || "";
   const setNonSales = (patch) => cartH.setNonSalesMode?.((prev) => ({ ...(prev || nonSales), ...patch }));
   const approvers = (Array.isArray(users) ? users : [])
     .map((user) => String(user?.nama || user?.username || "").trim())
@@ -84,14 +87,10 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
 
           {/* Ringkasan order */}
           <div style={{ background:LT, borderRadius:RADIUS.md, padding:"9px 11px", marginBottom:11 }}>
-            <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-              <button type="button" onClick={() => setNonSales({ active: false })} style={{ flex:1, padding:6, borderRadius:RADIUS.sm, border:`1px solid ${!nonSales.active ? G : BD}`, background:!nonSales.active ? "#e8f5ee" : W, color:!nonSales.active ? G : TX, fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, cursor:"pointer" }}>SALES</button>
-              <button type="button" onClick={() => setNonSales({ active: true })} style={{ flex:1, padding:6, borderRadius:RADIUS.sm, border:`1px solid ${nonSales.active ? COLOR_PALETTE.danger : BD}`, background:nonSales.active ? COLOR_PALETTE.dangerLight : W, color:nonSales.active ? COLOR_PALETTE.danger : TX, fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, cursor:"pointer" }}>NON-SALES</button>
-            </div>
-            {nonSales.active && <div style={{ marginBottom:8, padding:"8px 10px", background:"#fff7e6", border:"1px solid #f0c36d", borderRadius:RADIUS.sm, fontSize:TYPOGRAPHY.label.fontSize, color:"#805b00" }}>Non-Sales bukan pendapatan. Tanpa PB1 dan service charge.</div>}
+            {nonSales.active && <div style={{ marginBottom:8, padding:"8px 10px", background:"#fff7e6", border:"1px solid #f0c36d", borderRadius:RADIUS.sm, fontSize:TYPOGRAPHY.label.fontSize, color:"#805b00" }}><b>KODE: {nonSales.kode} — {nonSalesLabel}</b><br />Bukan pendapatan. Tanpa PB1 dan service charge. Ubah kode di keranjang.</div>}
             {cartH.items.map((item, i) => (
               <div key={i} style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, marginBottom:2 }}>
-                <span>{item.qty}x {item.nama}</span>
+                <span>{item.qty}x {item.nama} {formatItemNote(item)}</span>
                 <span>{fmt(item.harga * item.qty)}</span>
               </div>
             ))}
@@ -149,12 +148,8 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
             ))}
           </div>}
 
-          {/* Mode Non-Sales: kode, penyetuju, keterangan (semua wajib) */}
+          {/* Mode Non-Sales: kode dipilih di keranjang; penyetuju & keterangan wajib */}
           {nonSales.active && <div style={{ marginBottom:11 }}>
-            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>KODE NON-SALES</div>
-            <select id="non-sales-kode" name="nonSalesKode" value={nonSales.kode || "OWN"} onChange={(e) => setNonSales({ kode: e.target.value })} style={{ ...inp, marginBottom:8 }}>
-              {[["OWN","OWN — Pemilik"],["KRY","KRY — Karyawan"],["TST","TST — Testing / uji coba"],["KMP","KMP — Komplain"],["PRM","PRM — Promo / endorse"],["LNY","LNY — Lainnya"]].map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
             <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>DISETUJUI OLEH *</div>
             {approvers.length ? (
               <select id="non-sales-approved-by" name="nonSalesApprovedBy" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} style={{ ...inp, marginBottom:8 }}>

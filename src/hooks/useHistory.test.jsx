@@ -99,7 +99,7 @@ describe("useHistory: muat semua halaman untuk export/laporan", () => {
     await expect(mountHistory().loadAllForReport(undefined, { throwOnError: true })).resolves.toHaveLength(25000);
   });
 
-  it("loadInitial tanpa data memuat halaman 0 dari backend, bukan seluruh riwayat", async () => {
+  it("loadInitial tanpa data memuat seluruh riwayat dari backend lewat paging", async () => {
     mocks.loadTrxFiltered.mockImplementation(pagedServer({ total: 250 }));
     const historyH = mountHistory();
     expect(mocks.loadTrxFiltered).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe("useHistory: muat semua halaman untuk export/laporan", () => {
     historyH.loadInitial();
     await vi.waitFor(() => expect(mocks.loadTrxFiltered).toHaveBeenCalledTimes(1));
     expect(mocks.loadTrxFiltered).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 0, pageSize: 100 })
+      expect.objectContaining({ page: 0, pageSize: 10000 })
     );
   });
 });

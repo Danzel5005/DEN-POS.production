@@ -122,6 +122,7 @@ function BahanBakuPanel({ advancedData, toast_, addUndo, suppliers, menu }) {
         <div>
           <div style={label}>Stok</div>
           <input id="bahan-stok" name="bahanStok" style={input} type="number" value={form.stok} onChange={(e) => setForm({ ...form, stok: e.target.value })} placeholder="0" />
+          {editing && <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 3 }}>Isi sisa stok terbaru. Selisihnya dicatat sebagai restok.</div>}
         </div>
         <div>
           <div style={label}>Min. stok (peringatan)</div>

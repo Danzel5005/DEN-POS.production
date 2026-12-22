@@ -1,7 +1,7 @@
 // IPC handler report-close-day:get(shiftId) — memuat SEMUA transaksi shift
 // lewat query khusus (bukan state paginasi) lalu memanggil buildReportData.
 
-const { buildReportData } = require("./reportBuilder.cjs");
+const { buildReportData, buildCombinedReportData } = require("./reportBuilder.cjs");
 
 function createReportCloseDayService({ ipcMain, getDB, rJSON, files }) {
   function loadShift(shiftId) {
@@ -33,7 +33,20 @@ function createReportCloseDayService({ ipcMain, getDB, rJSON, files }) {
     return list.filter((t) => String(t?.shiftId) === String(shiftId));
   }
 
+  // Laporan gabungan "Semua Shift": urutan id dari renderer (terlama dulu).
+  function getCombinedReport(shiftIds) {
+    const shifts = shiftIds.map((id) => loadShift(String(id))).filter(Boolean);
+    if (!shifts.length) return { ok: false, error: "Tidak ada shift pada rentang ini" };
+    // ponytail: satu query per shift; cukup untuk ratusan shift. Upgrade path =
+    // satu query semua transaksi lalu saring per id.
+    const transactions = shifts.flatMap((shift) => loadShiftTransactions(shift.id));
+    const settings = (rJSON && rJSON(files?.settings)) || {};
+    const cats = (rJSON && rJSON(files?.cats)) || [];
+    return { ok: true, data: buildCombinedReportData({ shifts, transactions, cats }, settings) };
+  }
+
   function getReport(shiftId) {
+    if (Array.isArray(shiftId)) return getCombinedReport(shiftId);
     if (typeof shiftId !== "string" || !shiftId.trim()) return { ok: false, error: "shiftId tidak valid" };
     const id = shiftId.trim();
     const shift = loadShift(id);
@@ -49,7 +62,7 @@ function createReportCloseDayService({ ipcMain, getDB, rJSON, files }) {
   }
 
   if (ipcMain) register(ipcMain);
-  return { getReport, register };
+  return { getReport, getCombinedReport, register };
 }
 
 module.exports = { createReportCloseDayService };

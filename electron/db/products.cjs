@@ -28,7 +28,7 @@ function create(ctx) {
       // Item baru: stok awal dicatat sebagai movement "initial" (Laporan Stok).
       ctx.db.transaction(() => {
         ctx.db.prepare("INSERT INTO products (id, menu_id, kategori, stok, data) VALUES (?, ?, ?, ?, ?)").run(menuId, menuId, kategori, stok, data);
-        if (stok > 0) {
+        if (stok !== null) {
           ctx.db.prepare("INSERT INTO stock_movements (product_id, nama, type, delta, stok_after) VALUES (?, ?, ?, ?, ?)")
             .run(menuId, String(item.nama || menuId), "initial", stok, stok);
         }
@@ -109,7 +109,10 @@ function create(ctx) {
     const map = deltas && typeof deltas === "object" ? deltas : {};
     const stock = {};
     if (!ctx.db) return stock;
-    const ids = Object.keys(map);
+    // Menu ber-resep: stoknya dihitung dari bahan baku, jadi angka manualnya
+    // dibiarkan utuh dan dipakai lagi kalau fitur resep dimatikan.
+    const otomatis = ctx.recipeMenuIds();
+    const ids = Object.keys(map).filter((id) => !otomatis.has(String(id)));
     if (!ids.length) return stock;
     const getRow = ctx.db.prepare("SELECT menu_id, stok, data FROM products WHERE menu_id = ?");
     const setRow = ctx.db.prepare("UPDATE products SET stok = ? WHERE menu_id = ?");
@@ -158,10 +161,11 @@ function create(ctx) {
     }
 
     const row = ctx.db.prepare("SELECT stok FROM products WHERE menu_id = ?").get(itemId);
-    if (!row || row.stok === null || row.stok === undefined) {
+    const otomatis = ctx.recipeMenuIds().has(itemId);
+    if (!row || otomatis || row.stok === null || row.stok === undefined) {
       ctx.db.prepare("INSERT INTO remote_restock_events (event_id, item_type, item_id, item_name, qty, status) VALUES (?, 'menu', ?, ?, ?, 'rejected')")
         .run(eventId, itemId, String(event.item_name || event.itemName || itemId), qty);
-      return { ok: false, error: !row ? "Item menu tidak ditemukan" : "Item tidak memakai stok terukur", rejected: true };
+      return { ok: false, error: !row ? "Item menu tidak ditemukan" : otomatis ? "Stok menu ini otomatis dari resep. Restock bahan bakunya." : "Item tidak memakai stok terukur", rejected: true };
     }
 
     try {
@@ -178,26 +182,33 @@ function create(ctx) {
   }
 
 
-  // Agregat Stok Awal & Total Restok per item, all-time sejak item dibuat
-  // (tidak ikut filter shift). itemType: "menu" | "bahan".
+  // Agregat Stok Awal & Total Restok per item. itemType: "menu" | "bahan".
+  // range { from, to } (ISO, `to` eksklusif) HANYA membatasi Total Restok;
+  // Stok Awal selalu stok saat item dibuat.
   // Return { [id]: { stokAwal, totalRestok } }; stok null (tak terbatas) -> null.
   //  - base = movement "initial" TERAKHIR (id yang dihapus lalu dibuat ulang
   //    tidak mewarisi riwayat lama), atau movement paling awal bila item lama.
-  //  - Restok hanya "in" & "web-restock"; opname/adjust bukan restok.
-  // ponytail: untuk data lama tanpa "initial", Stok Awal adalah TURUNAN
-  // (stok sebelum movement pertama, atau stok saat ini bila belum ada
-  // movement); ceiling-nya akurat hanya jika log lengkap.
-  function stockSummary(itemType) {
+  //  - "set-awal" (impor Excel sheet BahanBaku) mengoreksi Stok Awal.
+  //  - Restok = "in", "web-restock", dan selisih dari form edit: "adjust"
+  //    (menu, serta bahan versi lama) & "edit" (bahan). Opname bukan restok.
+  //  - Item lama tanpa "initial" diberi `legacy: { sejak, ref }`: Stok Awal-nya
+  //    diturunkan dari stok tepat sebelum log dimulai, jadi pemanggil harus
+  //    menambahkan penjualan sebelum `sejak` (null = belum ada log sama sekali).
+  function stockSummary(itemType, { from = null, to = null } = {}) {
     const round = (n) => Math.round(Number(n) * 1e6) / 1e6; // buang noise float (kg/liter)
     const rows = ctx.db.prepare(`
-      SELECT base.product_id AS id,
-             CASE WHEN f.type = 'initial' THEN f.delta ELSE f.stok_after - f.delta END AS stokAwal,
-             SUM(CASE WHEN m.type IN ('in', 'web-restock') THEN m.delta ELSE 0 END) AS totalRestok
+      SELECT base.product_id AS id, f.type AS baseType, f.created_at AS sejak, f.ref AS ref,
+             CASE WHEN f.type = 'initial' THEN f.delta ELSE f.stok_after - f.delta END
+               + SUM(CASE WHEN m.type = 'set-awal' THEN m.delta ELSE 0 END) AS stokAwal,
+             SUM(CASE WHEN m.type IN ('in', 'web-restock', 'edit', 'adjust')
+                       AND (? IS NULL OR datetime(m.created_at) >= datetime(?))
+                       AND (? IS NULL OR datetime(m.created_at) < datetime(?))
+                      THEN m.delta ELSE 0 END) AS totalRestok
       FROM (SELECT product_id, COALESCE(MAX(CASE WHEN type = 'initial' THEN id END), MIN(id)) AS base_id
             FROM stock_movements WHERE item_type = ? GROUP BY product_id) base
       JOIN stock_movements f ON f.id = base.base_id
       JOIN stock_movements m ON m.product_id = base.product_id AND m.item_type = ? AND m.id >= base.base_id
-      GROUP BY base.product_id`).all(itemType, itemType);
+      GROUP BY base.product_id`).all(from, from, to, to, itemType, itemType);
     const byId = new Map(rows.map((row) => [String(row.id), row]));
     const items = itemType === "bahan"
       ? ctx.db.prepare("SELECT id, stok FROM ingredients").all()
@@ -205,9 +216,12 @@ function create(ctx) {
     const out = {};
     for (const { id, stok } of items) {
       const agg = byId.get(String(id));
-      out[id] = stok === null
-        ? { stokAwal: null, totalRestok: null }
-        : { stokAwal: round(agg ? agg.stokAwal : stok), totalRestok: round(agg ? agg.totalRestok : 0) };
+      if (stok === null) { out[id] = { stokAwal: null, totalRestok: null }; continue; }
+      out[id] = { stokAwal: round(agg ? agg.stokAwal : stok), totalRestok: round(agg ? agg.totalRestok : 0) };
+      if (agg?.baseType !== "initial") {
+        // created_at SQLite = UTC tanpa penanda zona.
+        out[id].legacy = { sejak: agg ? `${String(agg.sejak).replace(" ", "T")}Z` : null, ref: agg?.ref ?? null };
+      }
     }
     return out;
   }
@@ -401,10 +415,14 @@ function create(ctx) {
     });
 
     // `stock-summary` — agregat Stok Awal & Total Restok untuk Laporan Stok.
-    ipcMain.handle("stock-summary", (_e, itemType) => {
+    // range opsional { from, to } (ISO) membatasi Total Restok.
+    ipcMain.handle("stock-summary", (_e, itemType, range) => {
       if (itemType !== "menu" && itemType !== "bahan") return { ok: false, error: "Jenis item tidak valid" };
+      const from = range?.from || null;
+      const to = range?.to || null;
+      if ([from, to].some((v) => v !== null && Number.isNaN(Date.parse(v)))) return { ok: false, error: "Rentang tanggal tidak valid" };
       if (!ctx.db) return { ok: false, error: "database belum siap" };
-      try { return { ok: true, items: stockSummary(itemType) }; }
+      try { return { ok: true, items: stockSummary(itemType, { from, to }) }; }
       catch (err) { console.error("[stock-summary] Error:", err.message); return { ok: false, error: err.message }; }
     });
 
@@ -440,7 +458,7 @@ function create(ctx) {
 
   }
 
-  return { rowToMenu, upsertMenuRow, loadMenuList, replaceMenuList, bulkUpsertMenu, migrateMenuToProducts, applyStockDelta, applyRemoteMenuRestock, restoreStockFromTrx, register };
+  return { rowToMenu, upsertMenuRow, loadMenuList, replaceMenuList, bulkUpsertMenu, migrateMenuToProducts, applyStockDelta, applyRemoteMenuRestock, restoreStockFromTrx, stockSummary, register };
 }
 
 module.exports = { create };

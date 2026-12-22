@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { api } from "../../utilities/utils.js";
-import { DEFAULT_ADVANCED_FEATURES } from "../../constants/advancedFeatures.js";
+import { DEFAULT_ADVANCED_FEATURES, setAdvancedFeature } from "../../constants/advancedFeatures.js";
 
 // Factory for "Nyalakan Fitur Tingkat Lanjut" handlers. NOT a hook — receives
 // the single shared `settings`/`setSettings` owned by useSettings so the
@@ -37,7 +37,7 @@ export function createAdvancedFeatureHandlers({ settings, setSettings, toast_, o
       toast_("Nyalakan Fitur Tingkat Lanjut dulu", "err");
       return;
     }
-    const next = { ...current, [key]: value !== undefined ? !!value : !current[key] };
+    const next = setAdvancedFeature(current, key, value !== undefined ? value : !current[key]);
     await persist(next);
   }, [settings, persist, toast_]);
 

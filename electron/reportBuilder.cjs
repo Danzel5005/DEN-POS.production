@@ -11,8 +11,8 @@ const NON_SALES_CODES = [
 ];
 
 const DISCOUNT_LABELS = {
-  MEMBER: "Diskon MBR (member)",
-  VOUCHER: "Diskon VCR (voucher)",
+  MEMBER: "Diskon MBR",
+  VOUCHER: "Diskon VCR",
   LAINNYA: "Diskon lainnya",
 };
 
@@ -47,27 +47,36 @@ function methodLabelOf(tx, settings) {
   return FALLBACK_METHOD_LABELS[key] || key;
 }
 
-function isCashMethod(tx, settings) {
-  const key = clean(tx?.metodeBayar).toLowerCase();
-  if (key === "cash" || key === "tunai") return true;
-  const label = methodLabelOf(tx, settings).toLowerCase();
-  return label === "tunai" || label === "cash";
+// Tag item untuk A1. Urutan prioritas sama dengan tagOf() di
+// src/utilities/reportSections.js: snapshot transaksi -> tag kategori -> Lainnya.
+const FALLBACK_TAG = { key: "lainnya", label: "Lainnya" };
+const DEFAULT_TAGS = [{ key: "makanan", label: "Makanan" }, { key: "minuman", label: "Minuman" }, FALLBACK_TAG];
+const slug = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+function tagRegistryOf(settings) {
+  const raw = settings?.categoryTags?.registry;
+  const list = (Array.isArray(raw) ? raw : DEFAULT_TAGS)
+    .map((t) => ({ key: slug(t?.key) || slug(t?.label), label: clean(t?.label) || clean(t?.key) }))
+    .filter((t, i, all) => t.key && all.findIndex((x) => x.key === t.key) === i);
+  const fallback = list.find((t) => t.key === FALLBACK_TAG.key) || FALLBACK_TAG;
+  return [...list.filter((t) => t.key !== FALLBACK_TAG.key), fallback];
 }
 
-// Kategori item lewat tag (Makanan / Minuman non-alkohol / Alkohol).
-function categoryOfItem(item, cats) {
-  const snap = item?.modifierSnapshot || {};
-  const tagKey = clean(snap.tagKey || item?.tagKey).toLowerCase();
-  const tagLabel = clean(snap.tagLabel || item?.tagLabel).toLowerCase();
-  const isAlcohol = (v) => v === "alkohol" || v.includes("alkohol");
-  if (isAlcohol(tagKey) || isAlcohol(tagLabel)) return "alkohol";
-  if (tagKey === "minuman" || tagLabel === "minuman") return "minuman";
-  if (tagKey === "makanan" || tagLabel === "makanan") return "makanan";
+function findTag(value, registry) {
+  const key = slug(value);
+  if (!key) return null;
+  return registry.find((t) => t.key === key)
+    || registry.find((t) => t.label.toLowerCase() === clean(value).toLowerCase())
+    || (key === "drinks" ? registry.find((t) => t.key === "minuman") : null)
+    || null;
+}
+
+function tagKeyOfItem(item, cats, registry) {
+  const snapKey = item?.modifierSnapshot?.tagKey;
+  if (snapKey) return findTag(snapKey, registry)?.key || FALLBACK_TAG.key;
   const cat = (Array.isArray(cats) ? cats : []).find((c) => clean(c?.key ?? c?.id) === clean(item?.kategori));
-  const catLabel = clean(cat?.label || cat?.name || item?.kategori).toLowerCase();
-  if (catLabel.includes("alkohol")) return "alkohol";
-  if (catLabel.includes("minum") || catLabel.includes("drink")) return "minuman";
-  return "makanan";
+  const raw = Array.isArray(cat?.tags) ? cat.tags[0] : cat?.tags;
+  return findTag(raw, registry)?.key || FALLBACK_TAG.key;
 }
 
 function itemCost(item) {
@@ -92,6 +101,41 @@ function datePartsOf(shift) {
   return { tanggal: "-" };
 }
 
+const pettyCashLeft = (shift) => num(shift?.pettyCashCarryIn) + num(shift?.openingCash)
+  - (Array.isArray(shift?.expenses) ? shift.expenses : []).reduce((s, e) => s + num(e?.jumlah), 0);
+
+// buildCombinedReportData — beberapa shift (urut dari terlama) jadi SATU laporan
+// dengan format yang sama. Penjualan dihitung dari semua transaksi sekaligus;
+// Petty Cash: saldo bawaan shift pertama, sisa dari shift terakhir.
+function buildCombinedReportData({ shifts = [], transactions = [], cats = [] } = {}, settings = {}) {
+  const first = shifts[0] || {};
+  const last = shifts[shifts.length - 1] || {};
+  const jenis = new Set(shifts.map((s) => s?.jenis || "NORMAL"));
+  const report = buildReportData({ shift: {
+    ...first,
+    endJam: last.endJam,
+    closedBy: clean(last.closedBy) || last.operator,
+    openingCash: shifts.reduce((sum, s) => sum + num(s?.openingCash), 0),
+    expenses: shifts.flatMap((s) => (Array.isArray(s?.expenses) ? s.expenses : [])),
+  }, transactions, cats }, settings);
+  const range = (a, b) => (a === b ? String(a) : `${a} - ${b}`);
+  report.header.subtitle = "SEMUA SHIFT";
+  Object.assign(report.meta, {
+    tanggal: range(report.meta.tanggal, datePartsOf(last).tanggal),
+    hari: "",
+    shiftNo: range(first.shiftNum ?? "-", last.shiftNum ?? "-"),
+    jumlahShift: shifts.length,
+    jenisShift: jenis.size > 1 ? "CAMPURAN" : [...jenis][0] || "NORMAL",
+  });
+  // Sisa shift yang tidak diteruskan ke shift berikutnya (mis. data lama) dibuat
+  // terlihat, supaya angka di bagian Petty Cash tetap bisa dijumlahkan.
+  const sisa = pettyCashLeft(last);
+  report.pettyCash.tidakTerbawa = report.pettyCash.sisa - sisa;
+  report.pettyCash.sisa = sisa;
+  report.footer.printNo = null; // nomor cetakan hanya dihitung per shift
+  return report;
+}
+
 function buildReportData(shiftData = {}, settings = {}) {
   const shift = shiftData.shift || shiftData || {};
   const allTransactions = Array.isArray(shiftData.transactions) ? shiftData.transactions : [];
@@ -106,20 +150,24 @@ function buildReportData(shiftData = {}, settings = {}) {
   const normalTrx = salesTrx.filter((t) => num(t.discount) <= 0);
   const discTrx = salesTrx.filter((t) => num(t.discount) > 0);
 
-  const bucketSum = (list, key) => list.reduce((sum, t) => {
-    for (const it of Array.isArray(t.items) ? t.items : []) {
-      if (categoryOfItem(it, cats) === key) sum += itemGross(it);
+  const registry = tagRegistryOf(safeSettings);
+  // Semua tag selalu tampil walau 0, termasuk Lainnya. Tag baru ikut otomatis.
+  const tagRowsOf = (list) => {
+    const totals = new Map(registry.map((t) => [t.key, 0]));
+    for (const t of list) {
+      for (const it of Array.isArray(t.items) ? t.items : []) {
+        const key = tagKeyOfItem(it, cats, registry);
+        totals.set(key, totals.get(key) + itemGross(it));
+      }
     }
-    return sum;
-  }, 0);
+    return registry.map((t) => ({ ...t, nilai: Math.round(totals.get(t.key)) }));
+  };
 
   const normalSubtotal = normalTrx.reduce((s, t) => s + num(t.subtotal), 0);
   const normal = {
     trx: normalTrx.length,
     pax: normalTrx.reduce((s, t) => s + Math.max(0, Math.floor(num(t.pax))), 0),
-    makanan: bucketSum(normalTrx, "makanan"),
-    minumanNonAlkohol: bucketSum(normalTrx, "minuman"),
-    alkohol: bucketSum(normalTrx, "alkohol"),
+    tags: tagRowsOf(normalTrx),
     subtotal: normalSubtotal,
   };
 
@@ -144,6 +192,7 @@ function buildReportData(shiftData = {}, settings = {}) {
   const diskon = {
     trx: discTrx.length,
     pax: discTrx.reduce((s, t) => s + Math.max(0, Math.floor(num(t.pax))), 0),
+    tags: tagRowsOf(discTrx), // harga menu, sebelum potongan
     sebelum: discSebelum,
     potongan,
     subtotal: discSubtotal,
@@ -159,8 +208,8 @@ function buildReportData(shiftData = {}, settings = {}) {
   const fallbackServiceRate = settingsService.enabled === false ? 0 : num(settingsService.rate ?? settingsService.value);
   let pb1Nilai = 0;
   let serviceNilai = 0;
-  let pb1RateUsed = null;
-  let serviceRateUsed = null;
+  const pb1Rates = new Set();
+  const serviceRates = new Set();
   for (const t of salesTrx) {
     const net = Math.max(0, num(t.subtotal) - num(t.discount));
     const snap = t.taxSnapshot && typeof t.taxSnapshot === "object" ? t.taxSnapshot : null;
@@ -168,13 +217,17 @@ function buildReportData(shiftData = {}, settings = {}) {
     const serviceRate = snap && snap.serviceRate !== undefined ? num(snap.serviceRate) : fallbackServiceRate;
     pb1Nilai += net * pb1Rate / 100;
     serviceNilai += net * serviceRate / 100;
-    if (pb1RateUsed === null) pb1RateUsed = pb1Rate;
-    if (serviceRateUsed === null) serviceRateUsed = serviceRate;
+    pb1Rates.add(pb1Rate);
+    serviceRates.add(serviceRate);
   }
-  const pb1Rate = pb1RateUsed === null ? fallbackPb1Rate : pb1RateUsed;
-  const serviceRate = serviceRateUsed === null ? fallbackServiceRate : serviceRateUsed;
-  const pb1 = { enabled: pb1Rate > 0, rate: pb1Rate, nilai: Math.round(pb1Nilai) };
-  const service = { enabled: serviceRate > 0, rate: serviceRate, nilai: Math.round(serviceNilai) };
+  // Tarif bisa berubah di antara transaksi (terutama laporan Semua Shift). Lebih
+  // dari satu tarif aktif = rate null: baris tetap tampil, tanpa angka persen.
+  const taxLine = (rates, fallbackRate, nilai) => {
+    const used = (rates.size ? [...rates] : [fallbackRate]).filter((rate) => rate > 0);
+    return { enabled: used.length > 0, rate: used.length > 1 ? null : used[0] || 0, nilai: Math.round(nilai) };
+  };
+  const pb1 = taxLine(pb1Rates, fallbackPb1Rate, pb1Nilai);
+  const service = taxLine(serviceRates, fallbackServiceRate, serviceNilai);
   const totalKotor = totalSales + pb1.nilai + service.nilai;
 
   // Pembayaran dikelompokkan per metode + batch.
@@ -229,27 +282,10 @@ function buildReportData(shiftData = {}, settings = {}) {
   };
 
   // Bahan baku: cost = modal * qty (modal sudah efektif HPP resep di transaksi).
-  let bahanSales = 0;
-  let bahanNonSales = 0;
-  const kategoriMap = { makanan: 0, minuman: 0, alkohol: 0 };
-  const itemMap = new Map();
-  const collect = (list, target) => {
-    for (const t of list) {
-      for (const it of Array.isArray(t.items) ? t.items : []) {
-        const cost = itemCost(it);
-        if (target === "sales") bahanSales += cost; else bahanNonSales += cost;
-        const cat = categoryOfItem(it, cats);
-        kategoriMap[cat] += cost;
-        const nama = clean(it?.nama) || "-";
-        const entry = itemMap.get(nama) || { nama, qty: 0, biaya: 0 };
-        entry.qty += num(it?.qty);
-        entry.biaya += cost;
-        itemMap.set(nama, entry);
-      }
-    }
-  };
-  collect(salesTrx, "sales");
-  collect(nonSalesTrx, "nonSales");
+  const costOf = (list) => list.reduce((sum, t) =>
+    sum + (Array.isArray(t.items) ? t.items : []).reduce((s, it) => s + itemCost(it), 0), 0);
+  const bahanSales = costOf(salesTrx);
+  const bahanNonSales = costOf(nonSalesTrx);
   const bahanTotal = bahanSales + bahanNonSales;
   const foodCostPct = totalSales > 0 ? Math.round((bahanSales / totalSales) * 1000) / 10 : 0;
   const bahan = {
@@ -257,32 +293,19 @@ function buildReportData(shiftData = {}, settings = {}) {
     nonSales: Math.round(bahanNonSales),
     total: Math.round(bahanTotal),
     foodCostPct,
-    lampiran: {
-      kategori: [
-        { nama: "Makanan", biaya: Math.round(kategoriMap.makanan) },
-        { nama: "Minuman", biaya: Math.round(kategoriMap.minuman) },
-        { nama: "Alkohol", biaya: Math.round(kategoriMap.alkohol) },
-      ],
-      item: [...itemMap.values()]
-        .map((it) => ({ ...it, biaya: Math.round(it.biaya) }))
-        .sort((a, b) => b.biaya - a.biaya || a.nama.localeCompare(b.nama, "id")),
-    },
   };
 
-  // Kas: tunai diterima - kas keluar (Petty Cash shift).
-  const tunaiDiterima = salesTrx.reduce((s, t) => {
-    if (!isCashMethod(t, safeSettings)) return s;
-    if (Array.isArray(t.payments) && t.payments.length) {
-      return s + t.payments.reduce((inner, p) => inner + (String(p?.metode || p?.label || "").toLowerCase().match(/cash|tunai/) ? num(p.nilai) : 0), 0);
-    }
-    return s + num(t.total);
-  }, 0);
-  const expenses = Array.isArray(shift.expenses) ? shift.expenses : [];
-  const kasKeluar = expenses.reduce((s, e) => s + num(e?.jumlah), 0);
-  const kas = {
-    tunaiDiterima: Math.round(tunaiDiterima),
-    kasKeluar: Math.round(kasKeluar),
-    kasSeharusnya: Math.round(tunaiDiterima - kasKeluar),
+  // Petty Cash shift: rumus sama dengan getPettyCashSummary()
+  // (src/utilities/pettyCash.js). Terpisah dari uang tunai penjualan.
+  const saldoBawaan = num(shift.pettyCashCarryIn);
+  const tambahanModal = num(shift.openingCash);
+  const pengeluaran = (Array.isArray(shift.expenses) ? shift.expenses : []).reduce((s, e) => s + num(e?.jumlah), 0);
+  const pettyCash = {
+    saldoBawaan,
+    tambahanModal,
+    totalModal: saldoBawaan + tambahanModal,
+    pengeluaran,
+    sisa: saldoBawaan + tambahanModal - pengeluaran,
   };
 
   const { tanggal } = datePartsOf(shift);
@@ -317,7 +340,7 @@ function buildReportData(shiftData = {}, settings = {}) {
     },
     nonSales,
     bahan,
-    kas,
+    pettyCash,
     footer: {
       printedAt: new Date().toISOString(),
       printNo: Number.isFinite(Number(shift.printCount)) ? Number(shift.printCount) : 0,
@@ -325,4 +348,4 @@ function buildReportData(shiftData = {}, settings = {}) {
   };
 }
 
-module.exports = { buildReportData, NON_SALES_CODES, DISCOUNT_LABELS };
+module.exports = { buildReportData, buildCombinedReportData, NON_SALES_CODES, DISCOUNT_LABELS };

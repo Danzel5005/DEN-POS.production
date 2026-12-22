@@ -1,5 +1,6 @@
 import PayModal from "../../components/modals/PayModal.jsx";
 import VoidModal from "../../components/modals/VoidModal.jsx";
+import KodeModal from "../../components/modals/KodeModal.jsx";
 import ReceiptModal from "../../components/modals/ReceiptModal.jsx";
 import ItemModal from "../../components/modals/ItemModal.jsx";
 import CatModal from "../../components/modals/CatModal.jsx";
@@ -14,6 +15,7 @@ export default function ModalStack({
   payModal,
   cartH,
   advancedData,
+  stokResep = {},
   customer,
   processPayment,
   setPayModal,
@@ -23,6 +25,8 @@ export default function ModalStack({
   receipt,
   printReceipt,
   setReceipt,
+  kodeTrx,
+  setKodeTrx,
   menuH,
   historyH,
   confirmCloseShift,
@@ -80,14 +84,19 @@ export default function ModalStack({
           />
         )}
 
+      {/* ══ MODAL: UBAH KODE & KATEGORI (Riwayat, admin) ═══════════════════ */}
+      {kodeTrx && (
+        <KodeModal key={kodeTrx.id} trx={kodeTrx} settings={settingsH.settings} users={authH.users || []} actor={authH.currentUser?.username} toast_={toastH.toast_} onClose={() => setKodeTrx(null)} onSaved={() => { setKodeTrx(null); historyH.refresh(); }} />
+      )}
+
       {/* ══ MODAL: RESI (klik transaksi atau setelah bayar) ════════════════ */}
       {receipt && (
-        <ReceiptModal receipt={receipt} logo={settingsH.logo} printReceipt={printReceipt} setReceipt={setReceipt} receiptAdditionals={settingsH.settings.receiptAdditionals} qrisImages={settingsH.settings.qrisImages} paymentMethods={settingsH.settings.paymentMethods} customerEnabled={settingsH.settings.customerEnabled !== false} paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true} cats={menuH.cats} categoryTags={settingsH.settings.categoryTags} />
+        <ReceiptModal receipt={receipt} logo={settingsH.logo} printReceipt={printReceipt} setReceipt={setReceipt} receiptAdditionals={settingsH.settings.receiptAdditionals} qrisImages={settingsH.settings.qrisImages} paymentMethods={settingsH.settings.paymentMethods} customerEnabled={settingsH.settings.customerEnabled !== false} paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true} cats={menuH.cats} categoryTags={settingsH.settings.categoryTags} receiptStyle={settingsH.settings.receiptStyle} />
       )}
 
       {/* ══ MODAL: TAMBAH/EDIT MENU ════════════════════════════════════════ */}
       {menuH.itemModal && (
-        <ItemModal menuH={menuH} settingsH={settingsH} advancedData={advancedData} />
+        <ItemModal menuH={menuH} settingsH={settingsH} advancedData={advancedData} stokResep={stokResep} />
       )}
 
       {/* ══ MODAL: KELOLA KATEGORI ════════════════════════════════════════ */}

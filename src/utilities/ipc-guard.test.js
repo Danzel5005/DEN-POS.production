@@ -133,6 +133,8 @@ describe("regresi: konstanta desain harus di-import", () => {
     "../components/modals/settings-tabs/QrisSettingsTab.jsx",
     "../components/modals/settings-tabs/ReceiptSettingsTab.jsx",
     "../components/modals/settings-tabs/PricingSettingsTab.jsx",
+    "../components/modals/settings-tabs/CartSettingsTab.jsx",
+    "../components/modals/settings-tabs/ReceiptPreview.jsx",
     "../components/modals/settings-tabs/BackupSettingsTab.jsx",
     "../components/modals/settings-tabs/UsersSettingsTab.jsx",
     "../components/modals/settings-tabs/shared.jsx",

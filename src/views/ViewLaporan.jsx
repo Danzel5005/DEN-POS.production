@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { csvByDay, trxRow, csvLaporan, csvPettyCashReport, csvSalesRate, csvPerMenu, csvMetodeBayar, csvStok, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt, fmtNum } from "../utilities/receipt.js";
@@ -7,16 +7,15 @@ import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js"
 import { isVoided, isNonSales, api } from "../utilities/utils.js";
 import { buildInsights, buildOmsetSummary } from "../utilities/insights.js";
 import { buildCashFlow } from "../utilities/cashflow.js";
-import { buildReportHTML } from "../utilities/reportHtml.js";
 import { buildTagSections } from "../utilities/reportSections.js";
 import { isAdmin } from "../utilities/permissions.js";
 import { logReportExport } from "../utilities/reportLog.js";
 import ReportExportLog from "../components/ReportExportLog.jsx";
 import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
-import { getPrinterSelectionStatus } from "../utilities/printer.js";
 import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilities/closeDayPrint.js";
-import { hasRecipeEffects, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
+import { hasCustomRecipe, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
+import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, stockPeriod, withLegacyOutflow } from "../utilities/stockReport.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 
 function AttendanceReportSection({ toast_, currentUser }) {
@@ -64,17 +63,21 @@ function ViewLaporan({
   expenseCategories = [],
   totalExpenses = 0,
   onOpenExpenseModal,
-  onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData,
+  onOpenCashModal, advancedFeatures, isAdvancedActive, receiptPaxEnabled = false, warungName, warungAddress, warungPhone, currentUser, toast_, advancedData, stokResep = {},
   printerName = "", receiptPaperWidthMm = 80, printHTML,
   categoryTags = null,
   receiptAdditionals = [],
 }) {
   const selShift = shifts.find(s=>s.id===selectedShiftId) || activeShift;
   const reportShiftId = selectedShiftId === "all" ? undefined : selectedShiftId || activeShift?.id;
-  const [shiftTrx, setShiftTrx] = useState([]);
+  // Semua transaksi non-void. Non-Sales tetap disimpan karena memotong stok.
+  const [activeTrx, setActiveTrx] = useState([]);
+  // Non-Sales bukan pendapatan: tidak ikut total Sales di laporan ini.
+  const shiftTrx = useMemo(() => activeTrx.filter((t) => !isNonSales(t)), [activeTrx]);
   const [isReportLoading, setIsReportLoading] = useState(true);
-  const [pettyCashFrom, setPettyCashFrom] = useState("");
-  const [pettyCashTo, setPettyCashTo] = useState("");
+  // Satu rentang tanggal untuk tabel Petty Cash dan semua tarikan CSV.
+  const [reportFrom, setReportFrom] = useState("");
+  const [reportTo, setReportTo] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -83,8 +86,7 @@ function ViewLaporan({
       if (cancelled) return;
       // Voids are excluded from every financial total below, but counted so the
       // report can disclose how many sales were cancelled in the period.
-      // Non-Sales bukan pendapatan: tidak ikut total Sales di laporan ini.
-      setShiftTrx((transactions || []).filter((t) => !isVoided(t) && !isNonSales(t)));
+      setActiveTrx((transactions || []).filter((t) => !isVoided(t)));
       setIsReportLoading(false);
     });
     return () => { cancelled = true; };
@@ -125,8 +127,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const chronologicalShifts = [...selectedShiftList].sort(comparePettyCashShifts);
   const pettyCashReportShifts = chronologicalShifts.filter((shift) => {
     const dateKey = getShiftDateKey(shift);
-    return (!pettyCashFrom || (dateKey && dateKey >= pettyCashFrom))
-      && (!pettyCashTo || (dateKey && dateKey <= pettyCashTo));
+    return (!reportFrom || (dateKey && dateKey >= reportFrom))
+      && (!reportTo || (dateKey && dateKey <= reportTo));
   });
   const cashSummaryShift = activeShift || (
     selectedShiftId === "all"
@@ -135,7 +137,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   );
   const pettyCashSummary = getPettyCashSummary(cashSummaryShift);
   const cashBalance = pettyCashSummary.remaining;
-  const invalidPettyCashRange = !!pettyCashFrom && !!pettyCashTo && pettyCashFrom > pettyCashTo;
+  const invalidReportRange = !!reportFrom && !!reportTo && reportFrom > reportTo;
+  const csvTrx = invalidReportRange ? [] : filterTrxByDate(shiftTrx, { from: reportFrom, to: reportTo });
+  const hasReportRange = !!(reportFrom || reportTo);
   const advFeatures = advancedFeatures || {};
   const advOn = (key) => (advFeatures.enabled === true) && (advFeatures[key] === true);
   const showPdfReport = advOn("pdfReport");
@@ -149,23 +153,16 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         (t.items||[]).forEach(it=>{
           const manual=Number(it.modal||0);
           if(manual>0)return;
-          const entry = hasRecipeEffects(it.modifierSnapshot) && advancedData.hppForItem
+          const entry = hasCustomRecipe(it) && advancedData.hppForItem
             ? advancedData.hppForItem(it)
             : { hpp: advancedData.hppFor(it.id) };
-          if(entry.hpp==null || (hasRecipeEffects(it.modifierSnapshot) && entry.missing?.length)){resepMissingCount.n++;return;}
+          if(entry.hpp==null || (hasCustomRecipe(it) && entry.missing?.length)){resepMissingCount.n++;return;}
           s+=Number(entry.hpp||0)*Number(it.qty||0);
         });
         return s;
       },0)
     : 0;
   const hasHppResep=showResepHpp&&hppResep>0;
-  // Bahan baku untuk CSV Laporan Stok: label menu (bukan id) + qty keluar.
-  const bahanResepRows = !showResepHpp ? null : bahanStockRows({
-    resep: advancedData?.resep || {},
-    bahanBaku: advancedData?.bahanBaku || [],
-    menu,
-    trxs: shiftTrx,
-  });
   // Modal efektif item katalog untuk kolom Modal & nilai di Laporan Stok:
   // HPP resep bila fitur aktif & resep valid; null = modal manual (lama).
   const modalOfMenu = !showResepHpp ? null : (m) => effectiveModal(m, {
@@ -200,48 +197,30 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     count: shiftTrx.length,
     ...extra,
   });
-  const getPrintedDateParts = () => {
-    const now = new Date();
-    return {
-      printedDay: new Intl.DateTimeFormat("id-ID", { weekday: "long" }).format(now),
-      printedDate: new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(now),
-    };
+  // Laporan Tutup Hari (POS): satu shift, atau gabungan "Semua Shift" (mengikuti
+  // filter Dari/Sampai) dengan format yang sama. null = belum ada yang bisa dicetak.
+  const allShifts = selectedShiftId === "all";
+  const reportName = allShifts ? "Laporan Tutup Hari Semua Shift" : "Laporan Tutup Hari";
+  const closeDayTarget = () => {
+    if (!allShifts) return selShift?.id || null;
+    const ids = invalidReportRange ? [] : pettyCashReportShifts.map((shift) => shift.id);
+    return ids.length ? ids : null;
   };
-  // Laporan Tutup Hari (POS) — hanya untuk satu shift terpilih. "Semua Shift"
-  // tetap memakai laporan omset lama.
-  const closeDayShift = selectedShiftId === "all" ? null : selShift;
+  const noTargetMessage = allShifts ? "Tidak ada shift pada rentang tanggal ini" : "Pilih shift terlebih dahulu";
   const handleExportPdf = async () => {
     if (isExportingPdf) return;
+    const target = closeDayTarget();
+    if (!target) { toast_?.(noTargetMessage, "err"); return; }
     setIsExportingPdf(true);
     try {
-      if (closeDayShift?.id) {
-        const data = await fetchCloseDayReport(closeDayShift.id, { bump: false });
-        const res = await exportCloseDayPdf(data, { shiftLabel, paperWidthMm: receiptPaperWidthMm });
-        if (res.ok) {
-          (toast_ || (() => {}))(res.message, "ok");
-          await logReportExport(currentUser, exportLog("Laporan Tutup Hari", { format: "pdf", filePath: res.filePath }));
-        } else if (!res.cancelled) (toast_ || (() => {}))(res.error, "err");
-        return;
-      }
-      const { printedDay, printedDate } = getPrintedDateParts();
-      const html = buildReportHTML({
-        shiftLabel,
-        cashier: currentUser?.username || "",
-        printedDay,
-        printedDate,
-        summary: omsetSummary,
-        paperWidthMm: receiptPaperWidthMm,
-      });
-      const safeShift = String(shiftLabel || "laporan").replace(/[^a-zA-Z0-9]+/g, "-");
-      const res = await api.exportReportPdf({ html, defaultName: `Laporan-${safeShift}.pdf`, paperWidthMm: receiptPaperWidthMm, paperFormat: "receipt" });
-      if (res && res.ok) {
-        (toast_ || (() => {}))("Laporan PDF disimpan", "ok");
-        await logReportExport(currentUser, exportLog("Laporan Omset", { format: "pdf", filePath: res.filePath }));
-      } else if (res && res.error && res.error !== "Dibatalkan") {
-        (toast_ || (() => {}))(res.error || "Gagal menyimpan PDF", "err");
-      }
+      const data = await fetchCloseDayReport(target, { bump: false });
+      const res = await exportCloseDayPdf(data, { shiftLabel, paperWidthMm: receiptPaperWidthMm });
+      if (res.ok) {
+        toast_?.(res.message, "ok");
+        await logReportExport(currentUser, exportLog(reportName, { format: "pdf", filePath: res.filePath }));
+      } else if (!res.cancelled) toast_?.(res.error, "err");
     } catch (err) {
-      (toast_ || (() => {}))(err.message || "Gagal menyimpan PDF", "err");
+      toast_?.(err.message || "Gagal menyimpan PDF", "err");
     } finally {
       setIsExportingPdf(false);
     }
@@ -252,55 +231,20 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       toast_?.("Pilih printer di Pengaturan Printer", "err");
       return;
     }
+    const target = closeDayTarget();
+    if (!target) { toast_?.(noTargetMessage, "err"); return; }
     setIsPrintingReport(true);
     try {
-      if (closeDayShift?.id) {
-        const res = await printCloseDay({
-          shiftId: closeDayShift.id,
-          shiftLabel,
-          printerName,
-          paperWidthMm: receiptPaperWidthMm,
-          printHTML,
-          toast_,
-        });
-        // Printer PDF virtual menyimpan file; jalur lain mencetak ke kertas.
-        if (res?.ok) await logReportExport(currentUser, exportLog("Laporan Tutup Hari", { format: res.filePath ? "pdf" : "print", filePath: res.filePath }));
-        return;
-      }
-      const selection = getPrinterSelectionStatus(printerName);
-      const { printedDay, printedDate } = getPrintedDateParts();
-      if (selection.isThermal) {
-        const result = await api.printReportEscPos({
-          summary: omsetSummary,
-          shiftLabel,
-          printedDay,
-          printedDate,
-          cashier: currentUser?.username || "",
-          printerName,
-          paperWidthMm: receiptPaperWidthMm,
-        });
-        if (result?.ok) {
-          toast_?.("Laporan berhasil dicetak", "ok");
-          await logReportExport(currentUser, exportLog("Laporan Omset", { format: "print" }));
-        } else toast_?.(result?.error || "Gagal mencetak laporan", "err");
-      } else if (selection.isPdf) {
-        await handleExportPdf();
-      } else {
-        const html = buildReportHTML({
-          shiftLabel,
-          cashier: currentUser?.username || "",
-          printedDay,
-          printedDate,
-          summary: omsetSummary,
-          paperWidthMm: receiptPaperWidthMm,
-        });
-        if (typeof printHTML === "function") {
-          const res = await printHTML(html, "Laporan berhasil dicetak");
-          if (res?.ok) await logReportExport(currentUser, exportLog("Laporan Omset", { format: "print" }));
-        } else {
-          toast_?.("Gagal mencetak laporan", "err");
-        }
-      }
+      const res = await printCloseDay({
+        shiftId: target,
+        shiftLabel,
+        printerName,
+        paperWidthMm: receiptPaperWidthMm,
+        printHTML,
+        toast_,
+      });
+      // Printer PDF virtual menyimpan file; jalur lain mencetak ke kertas.
+      if (res?.ok) await logReportExport(currentUser, exportLog(reportName, { format: res.filePath ? "pdf" : "print", filePath: res.filePath }));
     } catch (err) {
       toast_?.(err?.message || "Gagal mencetak laporan", "err");
     } finally {
@@ -336,7 +280,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         await api.settleTrx(t.id, currentUser?.username || null);
       }
       const reloaded = await loadAllForReport(reportShiftId);
-      setShiftTrx((reloaded || []).filter((t) => !isVoided(t) && !isNonSales(t)));
+      setActiveTrx((reloaded || []).filter((t) => !isVoided(t)));
       if (toast_) toast_(`Piutang "${name}" ditandai lunas.`, "success");
     } catch (e) {
       if (toast_) toast_(`Gagal melunasi: ${e?.message || e}`, "error");
@@ -422,18 +366,42 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     return acc;
   }, []).filter((item) => item.total > 0);
 
+  // Nama file, isi, dan log semua CSV mengikuti shift + rentang tanggal.
+  const csvName = (base) => `${base}_${selectedShiftId === "all" ? "Semua" : `Shift${selShift?.shiftNum || ""}`}${hasReportRange ? `_${reportFrom || "Awal"}_sd_${reportTo || "Akhir"}` : ""}`;
+  const csvLog = (report, extra) => exportLog(report, { from: reportFrom || null, to: reportTo || null, count: csvTrx.length, ...extra });
+
   const exportSalesReport = async () => {
-    const baseName = `Rangkuman_Per_Menu_${selectedShiftId === "all" ? "Semua" : `Shift${selShift?.shiftNum || ""}`}`;
     // Tetap memakai action lama sales_report_export (satu catatan per unduhan).
-    await doCSV(baseName, csvPerMenu(shiftTrx, menu, at(), menuH?.cats || [], categoryTags, advancedData?.hppForItem),
-      exportLog("Per Item", { action: "sales_report_export", selectedShiftId, transactionCount: shiftTrx.length }));
+    await doCSV(csvName("Rangkuman_Per_Menu"), csvPerMenu(csvTrx, menu, at(), menuH?.cats || [], categoryTags, advancedData?.hppForItem),
+      csvLog("Per Item", { action: "sales_report_export", selectedShiftId, transactionCount: csvTrx.length }));
   };
 
   const exportStok = async () => {
-    const [menuSummary, bahanSummary] = await Promise.all([api.stockSummary("menu"), bahanResepRows?.length ? api.stockSummary("bahan") : null]);
-    await doCSV(`Laporan_Stok_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-      csvStok(menu, menuH?.cats || [], at(), bahanResepRows, shiftTrx, categoryTags, modalOfMenu, { menu: menuSummary, bahan: bahanSummary }),
-      exportLog("Stok"));
+    try {
+      const resep = advancedData?.resep || {};
+      const stockTrx = filterTrxByDate(activeTrx, { from: reportFrom, to: reportTo });
+      // Bahan baku: label menu (bukan id) + qty keluar.
+      const bahanRows = !showResepHpp ? null : bahanStockRows({ resep, bahanBaku: advancedData?.bahanBaku || [], menu, trxs: stockTrx });
+      const period = stockPeriod({ from: reportFrom, to: reportTo, shift: selectedShiftId === "all" ? null : selShift });
+      let [menuSummary, bahanSummary] = await Promise.all([
+        api.stockSummary("menu", period),
+        bahanRows?.length ? api.stockSummary("bahan", period) : null,
+      ]);
+      if (hasLegacyStock(menuSummary) || hasLegacyStock(bahanSummary)) {
+        const allTrx = reportShiftId ? (await loadAllForReport(undefined, { throwOnError: true })).filter((t) => !isVoided(t)) : activeTrx;
+        menuSummary = withLegacyOutflow(menuSummary, allTrx, menuOutflow(menu));
+        bahanSummary = withLegacyOutflow(bahanSummary, allTrx, bahanOutflow(resep));
+      }
+      // Menu ber-resep: Stok Tersedia = angka otomatis dari bahan; stok awal &
+      // restok manualnya tidak berlaku ("-"), lihat bagian bahan baku.
+      if (menuSummary) menuSummary = Object.fromEntries(Object.entries(menuSummary).filter(([id]) => !stokResep[id]));
+      const menuStok = menu.map((m) => (stokResep[String(m.id)] ? { ...m, stok: stokResep[String(m.id)].stok } : m));
+      await doCSV(csvName("Laporan_Stok"),
+        csvStok(menuStok, menuH?.cats || [], at(), bahanRows, stockTrx, categoryTags, modalOfMenu, { menu: menuSummary, bahan: bahanSummary }),
+        csvLog("Stok", { count: stockTrx.length }));
+    } catch (err) {
+      toast_?.(err?.message || "Gagal menyiapkan Laporan Stok", "err");
+    }
   };
 
   if (canViewLog && showLog) return <ReportExportLog onBack={() => setShowLog(false)} />;
@@ -550,11 +518,11 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
           <div style={{fontSize:11,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
           <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:10,color:MT}}>
-            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={pettyCashFrom} onChange={(event) => setPettyCashFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
-            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={pettyCashTo} onChange={(event) => setPettyCashTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
           </div>
         </div>
-        {invalidPettyCashRange ? (
+        {invalidReportRange ? (
           <div role="alert" style={{fontSize:11,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
         ) : pettyCashReportShifts.length ? (
           <div style={{overflowX:"auto"}}>
@@ -805,44 +773,65 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </div>
       </div>
 
+      {/* Filter tanggal untuk semua CSV di bawah */}
+      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:12}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+          <div style={{fontSize:11,fontWeight:700,color:G}}>Filter Tanggal CSV</div>
+          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:10,color:MT}}>
+            <label>Dari <input aria-label="Dari tanggal CSV" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+            <label>Sampai <input aria-label="Sampai tanggal CSV" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+            {hasReportRange && <button type="button" onClick={() => { setReportFrom(""); setReportTo(""); }} style={{padding:"5px 10px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:5,cursor:"pointer",fontFamily:"inherit",fontSize:10,fontWeight:700}}>Hapus Filter</button>}
+          </div>
+        </div>
+        {invalidReportRange ? (
+          <div role="alert" style={{fontSize:11,color:"#b42318",marginTop:8}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
+        ) : (
+          <div style={{fontSize:10,color:MT,marginTop:8}}>
+            {isReportLoading ? "Memuat transaksi..." : `${shiftLabel}: ${csvTrx.length} transaksi akan diunduh.`}
+            {hasReportRange && selectedShiftId !== "all" && " Pilih Semua Shift agar semua shift dalam rentang ini ikut."}
+          </div>
+        )}
+      </section>
+
       {/* CSV cards */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
         {[
           {title:"Petty Cash Report",
             desc:"Rincian modal awal, waktu dan keterangan pengeluaran, serta sisa Petty Cash per shift. Gunakan rentang tanggal di atas.",
             btn:"Unduh Petty Cash Report CSV",
-            canExport:pettyCashReportShifts.length > 0 && !invalidPettyCashRange,
-            fn:()=>doCSV(`Petty_Cash_Report_${selectedShiftId==="all"?"Semua_Shift":`Shift${selShift?.shiftNum||""}`}_${pettyCashFrom||"Awal"}_${pettyCashTo||"Akhir"}`,
-              csvPettyCashReport(pettyCashReportShifts, { from:pettyCashFrom, to:pettyCashTo }),
-              exportLog("Petty Cash", { from:pettyCashFrom||null, to:pettyCashTo||null, count:pettyCashReportShifts.length }))},
+            canExport:pettyCashReportShifts.length > 0 && !invalidReportRange,
+            fn:()=>doCSV(csvName("Petty_Cash_Report"),
+              csvPettyCashReport(pettyCashReportShifts, { from:reportFrom, to:reportTo }),
+              csvLog("Petty Cash", { count:pettyCashReportShifts.length }))},
           {title:"Sales Rate",
             desc:"Top 10 terlaku, top 10 paling sedikit, dan menu belum terjual — dipisah per tag (Makanan, Minuman, dll).",
             btn:"Unduh CSV Sales Rate",
-              fn:()=>doCSV(`Sales_Rate_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvSalesRate(shiftTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags), exportLog("Sales Rate"))},
+              fn:()=>doCSV(csvName("Sales_Rate"),
+              csvSalesRate(csvTrx,menu,at(), advancedData?.hppForItem, menuH?.cats || [], categoryTags), csvLog("Sales Rate"))},
           {title:"Sales Report",
             desc:"Total qty, pendapatan, modal, laba, margin %, serta biaya service dan pajak transaksi.",
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Stok semua menu (dipisah per tag), stok awal dan total restok sejak item dibuat, plus qty terjual, qty gratis, dan total qty keluar beserta nilai rupiahnya (harga terjual, harga gratis, harga total). Termasuk stok bahan baku resep HPP.",
+            desc:"Stok awal, restok, akumulasi, qty keluar, dan stok tersedia (akumulasi - qty keluar) untuk menu dan bahan baku resep. Restok dan qty keluar mengikuti shift dan tanggal.",
             btn:"Unduh CSV Stok",
+            canExport:!isReportLoading && !invalidReportRange,
             fn:exportStok},
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",
             btn:"Unduh CSV Transaksi",
-              fn:()=>doCSV(`Transaksi_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-                csvByDay(shiftTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields), exportLog("Transaksi"))},
+              fn:()=>doCSV(csvName("Transaksi"),
+                csvByDay(csvTrx,trxHeaderWith(extraFields),(t, at) => trxRow(t, at, menuH?.cats || [], paymentMethods, advancedData?.hppForItem, extraFields), at(), extraFields), csvLog("Transaksi"))},
           {title:"Laporan Per Metode Bayar",
             desc:"Rincian jumlah transaksi dan total pendapatan per metode pembayaran",
             btn:"Unduh CSV Metode Bayar",
-              fn:()=>doCSV(`Metode_Bayar_${selectedShiftId==="all"?"Semua":`Shift${selShift?.shiftNum||""}`}`,
-              csvMetodeBayar(shiftTrx,at()), exportLog("Metode Bayar"))},
+              fn:()=>doCSV(csvName("Metode_Bayar"),
+              csvMetodeBayar(csvTrx,at()), csvLog("Metode Bayar"))},
         ].map((c,i)=>(
           <div key={i} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
             <div style={{fontSize:12,fontWeight:700,marginBottom:5}}>{c.title}</div>
             <div style={{fontSize:11,color:MT,marginBottom:12,lineHeight:1.6}}>{c.desc}</div>
-            <button onClick={c.fn} disabled={c.canExport === undefined ? !shiftTrx.length : !c.canExport} style={{width:"100%",padding:"9px 0",background:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?G:LT,color:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?W:MT,border:"none",borderRadius:7,cursor:(c.canExport === undefined ? !!shiftTrx.length : c.canExport)?"pointer":"not-allowed",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
+            <button onClick={c.fn} disabled={c.canExport === undefined ? !csvTrx.length : !c.canExport} style={{width:"100%",padding:"9px 0",background:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?G:LT,color:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?W:MT,border:"none",borderRadius:7,cursor:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?"pointer":"not-allowed",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
               {c.btn}
             </button>
           </div>

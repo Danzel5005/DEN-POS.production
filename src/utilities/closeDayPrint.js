@@ -9,6 +9,7 @@ async function fetchCloseDayReport(shiftId, { bump = true } = {}) {
   const res = await api.reportCloseDay(shiftId);
   if (!res?.ok || !res.data) throw new Error(res?.error || "Gagal memuat laporan tutup hari");
   const data = res.data;
+  if (Array.isArray(shiftId)) return data; // Semua Shift: tanpa nomor cetakan
   if (bump) {
     // Cetakan ke-N: naikkan counter atomik SEBELUM render. Cetak gagal setelah
     // ini tetap menaikkan nomor (counter sudah terpakai) — sesuai kontrak.

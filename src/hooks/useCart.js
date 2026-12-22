@@ -1,10 +1,12 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { calcPrice, isFreeTrx, discountBreakdown } from "../utilities/calculations.js";
 import { api } from "../utilities/utils.js";
 import { resolveLine, stockQty, cartKeyFor, unitOptions, stepQtyForUnit, computeStockErrors } from "../utilities/units.js";
 import { buildKdsTickets } from "../utilities/kds.js";
 import { mergeOpenBillItems } from "../utilities/openBills.js";
 import { normalizeConfig, resolveCategoryTag, visibleModifierGroups, buildSnapshot } from "../utilities/categoryTags.js";
+import { EMPTY_NON_SALES, isNonSalesCode } from "../constants/nonSales.js";
+import { applyBahanDelta, bahanDeltasFromItems, effectiveRecipeQuantities, stokMenuResep } from "../../electron/bahan-logic.js";
 import { baseLineForOpenBill, normalizeOpenBillItem, priceLineWithModifier } from "../utilities/modifierPricing.js";
 
 // snapshotKey — identitas pilihan dari snapshot yang dibekukan. cartKey
@@ -17,9 +19,24 @@ function snapshotKey(snapshot) {
 function cartLineKey(item, unitKey, additionals, modifierSnapshot) {
   const key = cartKeyFor(item.id, unitKey);
   const selectionKey = snapshotKey(modifierSnapshot);
-  return additionals || selectionKey
+  return (additionals || selectionKey
     ? `${key}_${additionals ? JSON.stringify(additionals) : ""}${selectionKey ? `#${selectionKey}` : ""}`
-    : key;
+    : key) + catatanKey(item);
+}
+
+// Catatan & bahan yang dilewati ikut identitas baris: porsi biasa dan porsi
+// "tanpa Telor" selalu dua baris terpisah. Item tanpa catatan: kunci lama.
+function catatanKey(item) {
+  return item?.catatan || item?.tanpaBahan?.length
+    ? `~${JSON.stringify([item.catatan || "", item.tanpaBahan || []])}`
+    : "";
+}
+
+function rapikanCatatan({ catatan = "", tanpaBahan = [] } = {}) {
+  return {
+    catatan: String(catatan).trim() || undefined,
+    tanpaBahan: tanpaBahan.length ? [...tanpaBahan].map(String).sort() : undefined,
+  };
 }
 
 // Harga modifier dihitung dari linePricing, bukan dari harga tampilan
@@ -87,7 +104,7 @@ export function withEffectiveModal(items, resolveModal) {
 // terlibat dalam race condition Tahap 2. Dependency array di bawah
 // diverifikasi dengan sangat hati-hati: salah satu deps hilang di sini
 // bisa MENCIPTAKAN stale closure baru, bukan cuma gagal mencegah yang lama.
-function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, setBahanBaku = null, categoryTags = null, resolveModal = null }) {
+function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals = [], menu = [], categories = [], applyBahanUsage = null, setBahanBaku = null, categoryTags = null, resolveModal = null, resep = null, bahanBaku = null }) {
   const [cart, setCart]         = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [receiptAdditionalValues, setReceiptAdditionalValues] = useState({}); // { "nomor_meja": "5", "jumlah_pax": "2" }
@@ -102,7 +119,11 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   const [manualDiscountJenis, setManualDiscountJenis] = useState("LAINNYA");
   const [paymentBatch, setPaymentBatch] = useState("");
   // Mode checkout Non-Sales: tanpa pembayaran; { active, kode, approvedBy, note }
-  const [nonSalesMode, setNonSalesMode] = useState({ active: false, kode: "OWN", approvedBy: "", note: "" });
+  // Kode dipilih di keranjang. Saat fitur dimatikan di Pengaturan, pilihan yang
+  // tersisa diabaikan sehingga transaksi selalu diproses sebagai Sales.
+  const [nonSalesState, setNonSalesMode] = useState(EMPTY_NON_SALES);
+  const [nonSalesEnabled, setNonSalesEnabled] = useState(true);
+  const nonSalesMode = nonSalesEnabled ? nonSalesState : EMPTY_NON_SALES;
   const [activeBill, setActiveBill] = useState(null);
   const [additionalsModal, setAdditionalsModal] = useState({ open: false, item: null });
   const [pendingItem, setPendingItem] = useState(null);
@@ -118,6 +139,36 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // async dari main process) tanpa mengubah pilihan yang sudah ada di cart,
   // karena snapshot sudah dibekukan saat item masuk.
   const [tagConfig, setTagConfig] = useState(categoryTags);
+
+  // Stok otomatis menu ber-resep. `blokir`: bahan habis = tidak bisa dipesan.
+  const [resepConfig, setResepConfig] = useState({ enabled: false, blokir: false });
+  // Form catatan item: { item, cartKey } (baris keranjang) atau
+  // { item, additionals, selection } (item yang baru ditekan, bahannya kurang).
+  const [catatanModal, setCatatanModal] = useState(null);
+
+  // Sisa bahan setelah isi keranjang. Bahan open bill yang sedang dibuka sudah
+  // terpotong saat bill disimpan, jadi dikembalikan dulu.
+  const { sisaBahan, stokResep } = useMemo(() => {
+    if (!resepConfig.enabled) return { sisaBahan: new Map(), stokResep: {} };
+    const tanpaBill = applyBahanDelta(bahanBaku, bahanDeltasFromItems(activeBill?.items, resep, 1)).list;
+    const sisa = applyBahanDelta(tanpaBill, bahanDeltasFromItems(Object.values(cart), resep, -1)).list;
+    return { sisaBahan: new Map(sisa.map((b) => [String(b.id), b])), stokResep: stokMenuResep(resep, sisa) };
+  }, [resepConfig.enabled, bahanBaku, resep, cart, activeBill]);
+
+  // Bahan resep satu item, yang kurang di atas. `butuh` = qty (satuan dasar)
+  // yang mau dibuat; `sudah` = bagian yang sudah dihitung di keranjang.
+  const bahanUntukItem = useCallback((item, butuh = 1, sudah = 0) => {
+    if (!stokResep[String(item?.id)]) return [];
+    return [...effectiveRecipeQuantities(resep[String(item.id)], item.modifierSnapshot)].map(([id, qty]) => {
+      const bahan = sisaBahan.get(id);
+      const dilewati = (item.tanpaBahan || []).includes(id);
+      const tersedia = (Number(bahan?.stok) || 0) + (dilewati ? 0 : qty * sudah);
+      return { id, nama: bahan?.nama || "bahan terhapus", dilewati, kurang: tersedia + 1e-6 < qty * butuh };
+    }).sort((a, b) => b.kurang - a.kurang);
+  }, [resep, sisaBahan, stokResep]);
+  // Dibaca addToCart lewat ref supaya callback-nya tetap stabil.
+  const resepRef = useRef(null);
+  resepRef.current = { stokResep, bahanUntukItem, blokir: resepConfig.blokir };
 
   const queueKdsTickets = useCallback(async ({ items: ticketItems, prevItems, meta }) => {
     if (!kdsSettings.enabled) return { ok: false, queued: 0 };
@@ -170,12 +221,27 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // berkurang — kalau tidak ditambahkan kembali, bill valid malah dianggap
   // kelebihan stok). `stok === null` berarti tak terbatas.
   // Logikanya murni di units.js (computeStockErrors) supaya bisa dites.
-  const stockErrors = computeStockErrors({
-    menu,
+  // Menu ber-resep dikeluarkan: yang membatasinya bahan, bukan stok manual.
+  const menuStokManual = menu.filter((m) => !stokResep[String(m.id)]);
+  // Mode Blokir: bahan yang dipakai keranjang melebihi sisa. Bahan yang sudah
+  // terpotong oleh open bill aktif tidak boleh menghalangi pembayarannya.
+  const bahanErrors = [];
+  if (resepConfig.enabled && resepConfig.blokir) {
+    const berResep = (list) => (list || []).filter((i) => stokResep[String(i.id)]);
+    const held = bahanDeltasFromItems(berResep(activeBill?.items), resep, 1);
+    for (const [id, needed] of Object.entries(bahanDeltasFromItems(berResep(items), resep, 1))) {
+      const sisa = Number(sisaBahan.get(id)?.stok) || 0;
+      if (sisa >= 0 || needed <= (held[id] || 0) + 1e-6) continue;
+      const round = (n) => Math.round(n * 1000) / 1000;
+      bahanErrors.push({ id: `bahan:${id}`, nama: sisaBahan.get(id).nama, needed: round(needed), available: round(Math.max(0, sisa + needed)) });
+    }
+  }
+  const stockErrors = [...computeStockErrors({
+    menu: menuStokManual,
     cartItems: items,
     heldItems: activeBill?.items || [],
     baseQtyOf: lineBaseQty,
-  });
+  }), ...bahanErrors];
 
   // Use checkRequiredAdditionals to validate all required receipt additionals (not just tableNum)
   const checkRequiredManualDiscount = useCallback(() => !manualDiscountConfig.enabled || !manualDiscountConfig.required || String(manualDiscountValue).trim() !== "", [manualDiscountConfig.enabled, manualDiscountConfig.required, manualDiscountValue]);
@@ -186,9 +252,13 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // PENTING: pakai functional update setCart(c=>...), TIDAK baca `cart`
   // langsung dari closure — pattern paling stabil. Tapi memanggil toast_,
   // jadi tetap perlu [toast_] di deps (toast_ sendiri stabil/[]).
-  const addToCart = useCallback((item, additionals = null, selection = null) => {
+  // Mengembalikan false kalau item belum masuk keranjang. `catatan` =
+  // { catatan, tanpaBahan } dari form; null = item baru ditekan.
+  const addToCart = useCallback((source, additionals = null, selection = null, catatan = null) => {
+  const item = catatan ? { ...source, ...rapikanCatatan(catatan) } : source;
+  const stokOtomatis = !!resepRef.current.stokResep[String(item.id)];
   // Check if stock is depleted
-  if (item.stok === 0) { toast_(`Stok "${item.nama}" habis`, "err"); return; }
+  if (!stokOtomatis && item.stok === 0) { toast_(`Stok "${item.nama}" habis`, "err"); return false; }
 
   // Langkah 3: satuan dasar → cartKey = id (kompatibel data lama);
   // satuan lain → id@unitKey. `additionals` digabung setelahnya supaya
@@ -216,6 +286,20 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
   // lain, 1 "klik" = factor satuan dasar.
   const perUnitBaseQty = stockQty({ ...item, units: item.units }, 1, unitKey);
 
+  if (stokOtomatis) {
+    const kurang = resepRef.current.bahanUntukItem({ ...item, modifierSnapshot }, perUnitBaseQty).filter((b) => b.kurang && !b.dilewati);
+    if (kurang.length && resepRef.current.blokir) {
+      toast_(`"${item.nama}" tidak bisa dipesan. Bahan habis: ${kurang.map((b) => b.nama).join(", ")}`, "err");
+      return false;
+    }
+    // Tombol "+" (baris sudah punya cartKey) tidak membuka form lagi;
+    // peringatannya sudah tampil di baris itu.
+    if (kurang.length && !catatan && !item.cartKey) {
+      setCatatanModal({ item: { ...item, modifierSnapshot: modifierSnapshot || undefined }, additionals, selection });
+      return false;
+    }
+  }
+
   // Calculate current total quantity of this item in cart (across all additionals variations)
   // We need to read current cart state, so we use a functional update with a check
   setCart(c => {
@@ -225,7 +309,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       .reduce((sum, cartItem) => sum + lineBaseQty(cartItem), 0);
 
     // Check if adding one more would exceed stock (stok selalu satuan dasar)
-    if (item.stok !== null && currentTotalQty + perUnitBaseQty > item.stok) {
+    if (!stokOtomatis && item.stok !== null && currentTotalQty + perUnitBaseQty > item.stok) {
       toast_(`Stok "${item.nama}" tidak mencukupi (tersisa ${item.stok - currentTotalQty})`, "err");
       return c; // Return unchanged cart
     }
@@ -237,6 +321,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       return String(current.id) === String(item.id)
         && String(current.unit || "") === String(unitKey)
         && snapshotKey(current.modifierSnapshot) === snapshotIdentity
+        && catatanKey(current) === catatanKey(item)
         && JSON.stringify(current.additionals || null) === additionalsIdentity;
     });
     const targetKey = existingKey || baseKey;
@@ -253,7 +338,38 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
       }
     };
   });
+  return true;
 }, [toast_, categories, tagConfig]);
+
+  const openCatatan = useCallback((cartKey) => {
+    const item = cart[cartKey];
+    if (item) setCatatanModal({ item, cartKey });
+  }, [cart]);
+  const closeCatatan = useCallback(() => setCatatanModal(null), []);
+
+  // Simpan form catatan. `porsi` = jumlah satuan tampilan yang diberi catatan;
+  // sisanya tetap di baris lama.
+  const simpanCatatan = useCallback((input, porsi = Infinity) => {
+    setCatatanModal(null);
+    if (!catatanModal) return;
+    const { item, additionals, selection, cartKey } = catatanModal;
+    if (!cartKey) { addToCart(item, additionals, selection, input); return; }
+    setCart((c) => {
+      const line = c[cartKey];
+      const next = { ...line, ...rapikanCatatan(input) };
+      if (!line || catatanKey(next) === catatanKey(line)) return c;
+      const qty = Math.min(line.qty, Math.max(1, porsi) * stepQtyForUnit(line));
+      const nextKey = cartLineKey(next, line.unit || "", line.additionals, line.modifierSnapshot);
+      const n = {};
+      for (const [key, value] of Object.entries(c)) {
+        if (key === nextKey) { n[key] = { ...value, qty: value.qty + qty }; continue; }
+        if (key !== cartKey) { n[key] = value; continue; }
+        if (line.qty > qty) n[key] = { ...line, qty: line.qty - qty };
+        if (!c[nextKey]) n[nextKey] = { ...next, cartKey: nextKey, qty };
+      }
+      return n;
+    });
+  }, [catatanModal, addToCart]);
 
   // Langkah 3: ganti satuan sebuah baris keranjang tanpa kehilangan qty.
   // Qty lama dikonversi ke satuan dasar lalu dibagi factor satuan baru.
@@ -306,7 +422,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
 
   // deps kosong aman: semua setter dengan nilai konstan, tidak baca state.
   const clearCart = useCallback(() => {
-    setCart({}); setPaid(""); setManualDiscountValue(""); setManualDiscountType(""); setManualDiscountJenis("LAINNYA"); setPaymentBatch(""); setNonSalesMode({ active: false, kode: "OWN", approvedBy: "", note: "" }); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setPax(""); setTableNumber(""); setAdditionalsModal({ open: false, item: null }); setDrawerOpen(false);
+    setCart({}); setPaid(""); setManualDiscountValue(""); setManualDiscountType(""); setManualDiscountJenis("LAINNYA"); setPaymentBatch(""); setNonSalesMode(EMPTY_NON_SALES); setMetode("cash"); setActiveBill(null); setReceiptAdditionalValues({}); setPax(""); setTableNumber(""); setAdditionalsModal({ open: false, item: null }); setCatatanModal(null); setDrawerOpen(false);
   }, []);
 
   // Update a single receipt additional field value
@@ -344,7 +460,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     const billBaseItems = Object.values(cart).map(baseLineForOpenBill);
     const itemsToSave = mergeTarget ? mergeOpenBillItems(mergeTarget.items || [], billBaseItems) : billBaseItems;
     const errors = mergeTarget
-      ? computeStockErrors({ menu, cartItems: itemsToSave, heldItems: [...(mergeTarget.items || []), ...(sourceBill?.items || [])], baseQtyOf: lineBaseQty })
+      ? [...computeStockErrors({ menu: menuStokManual, cartItems: itemsToSave, heldItems: [...(mergeTarget.items || []), ...(sourceBill?.items || [])], baseQtyOf: lineBaseQty }), ...bahanErrors]
       : stockErrors;
     if (errors.length > 0) {
       const e = errors[0];
@@ -364,6 +480,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     const partyData = {
       ...(paxEnabled ? { pax: Math.max(1, Math.floor(Number(pax) || 1)) } : {}),
       ...(tableEnabled ? { tableNumber: String(tableNumberOverride ?? tableNumber ?? "").trim() } : {}),
+      nonSalesKode: nonSalesMode.active ? nonSalesMode.kode : "",
     };
 
     // Build receipt additional values for the bill
@@ -483,7 +600,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     clearCart();
     setDrawerOpen(false);
     return true;
-  }, [cart, items, receiptAdditionalValues, receiptAdditionals, activeBill, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, queueKdsTickets, menu]);
+  }, [cart, items, receiptAdditionalValues, receiptAdditionals, activeBill, toast_, getNow, clearCart, stockErrors, applyBahanUsage, pax, tableNumber, manualDiscountValue, effectiveManualDiscountType, checkRequiredManualDiscount, queueKdsTickets, menu, nonSalesMode.active, nonSalesMode.kode]);
 
   // deps: needs receiptAdditionals to read current receipt additionals config
   const loadBillToCart = useCallback((bill) => {
@@ -500,6 +617,7 @@ function useCart({ toast_, getNow, receiptAdditionals: initialReceiptAdditionals
     setManualDiscountValue(bill.manualDiscountValue == null ? "" : String(bill.manualDiscountValue));
     setManualDiscountType(bill.manualDiscountType || "");
     setManualDiscountJenis(bill.manualDiscountJenis || "LAINNYA");
+    setNonSalesMode(isNonSalesCode(bill.nonSalesKode) ? { ...EMPTY_NON_SALES, active: true, kode: bill.nonSalesKode } : EMPTY_NON_SALES);
     // Load receipt additional values from bill
     if (receiptAdditionals) {
       receiptAdditionals
@@ -602,7 +720,7 @@ const processPayment = useCallback(async ({
     discounts: discountList,
     payments,
     ...(isNonSales ? { nonSales: {
-      kode: ["OWN", "KRY", "TST", "KMP", "PRM", "LNY"].includes(nonSalesMode.kode) ? nonSalesMode.kode : "LNY",
+      kode: isNonSalesCode(nonSalesMode.kode) ? nonSalesMode.kode : "LNY",
       approvedBy: String(nonSalesMode.approvedBy || "").trim(),
       note: String(nonSalesMode.note || "").trim(),
     } } : {}),
@@ -669,13 +787,15 @@ const processPayment = useCallback(async ({
 }, [items, subtotal, pricingConfig, manualDiscount, manualDiscountValue, effectiveManualDiscountType, manualDiscountJenis, checkRequiredManualDiscount, metode, paidNum, kembalian, paymentBatch, nonSalesMode, cart, toast_, getNow, clearCart, stockErrors, setBahanBaku, pax, tableNumber, receiptAdditionals, kdsSettings.enabled, queueKdsTickets, resolveModal]);
 
   return {
-    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, manualDiscountJenis, setManualDiscountJenis, paymentBatch, setPaymentBatch, nonSalesMode, setNonSalesMode, kdsSettings, setKdsSettings,
+    cart, drawerOpen, receiptAdditionalValues, receiptAdditionals, metode, paid, activeBill, pax, setPax, setPaxEnabled, setTableEnabled, tableNumber, setTableNumber, manualDiscountValue, setManualDiscountValue, manualDiscountJenis, setManualDiscountJenis, paymentBatch, setPaymentBatch, nonSalesMode, setNonSalesMode, setNonSalesEnabled, kdsSettings, setKdsSettings,
     items, subtotal, pajak, service, discount, total, pricingConfig, manualDiscount, paidNum, kembalian, canPay,
     stockErrors,
     setDrawerOpen, updateReceiptAdditionalValue, setMetode, setPaid,
     setActiveBill,
     addToCart, decCart, delCart, clearCart,
     setUnit, resolveLine,
+    stokResep, bahanUntukItem, setResepConfig,
+    catatanModal, openCatatan, closeCatatan, simpanCatatan,
     saveOpenBill, loadBillToCart, processPayment, checkRequiredAdditionals, checkRequiredManualDiscount, getCanPay,
     setReceiptAdditionals,
     setPricingConfig,

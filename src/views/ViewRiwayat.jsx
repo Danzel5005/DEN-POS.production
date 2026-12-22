@@ -1,7 +1,8 @@
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, useEffect } from "react";
 import { csvByDay, trxRow, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
+import { formatItemNote } from "../../electron/modifier-format.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS, inp, row } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
@@ -15,6 +16,7 @@ const VOID_REASON_LABELS = {
   promotion: "Promo gratis",
   other: "Lainnya",
 };
+const GROUP_PAGE = 30; // jumlah grup hari/shift per tampilan
 const voidReasonLabel = (key) => (key ? VOID_REASON_LABELS[key] || key : "");
 
 // ViewRiwayat — riwayat transaksi dengan filter tanggal, collapse-by-day,
@@ -28,6 +30,8 @@ function ViewRiwayat({
   canDelete = false,
   canVoid = false,                         // App.jsx - admin-only void permission
   setReceipt,                              // App.jsx local
+  onEditKode = null,                       // App.jsx - ubah Kode & Kategori (admin)
+  nonSalesEnabled = true,                  // settingsH - fitur Kode & Kategori
   // New: shift-based view
   viewMode, setViewMode,                   // historyH
   shiftIdFilter, setShiftIdFilter,         // historyH
@@ -36,14 +40,15 @@ function ViewRiwayat({
   paymentMethods = [],                     // settingsH - for custom payment method labels
   menuH = null,                            // menuH - for category labels
   // Pagination
-  totalCount, currentPage, pageSize, isLoading, hasMore, loadMore, refresh, loadAllForExport, sortOrder, toggleSort,
+  totalCount, isLoading, refresh, loadAllForExport, sortOrder, toggleSort,
   voidProps = {},                          // App.jsx - void transaction controls
   receiptAdditionals = [],                 // settingsH - kolom field resi di CSV
 }) {
   const { isVoiding = false, voidTrx = null, openVoidModal = null } = voidProps;
-  const [showAllShifts, setShowAllShifts] = useState(false);
+  const [groupLimit, setGroupLimit] = useState(GROUP_PAGE);
+  // Ganti filter/urutan/mode → mulai lagi dari 30 grup pertama.
+  useEffect(() => { setGroupLimit(GROUP_PAGE); }, [fFrom, fTo, sortOrder, viewMode, shiftIdFilter]);
   const [expandedShifts, setExpandedShifts] = useState(null);
-  const SHIFT_COLLAPSE_LIMIT = 5;
 
   // ── Build shift labels lookup from shifts array
   const shiftLabels = {};
@@ -52,7 +57,7 @@ function ViewRiwayat({
   });
   const shiftsById = new Map(shifts.map((shift) => [shift.id, shift]));
 
-  // ── Get sorted shift keys, with collapse for > 5
+  // ── Get sorted shift keys
   const shiftKeys = Object.keys(histByShift).sort((a, b) => {
     // "Tanpa Shift" always last
     if (a === "Tanpa Shift") return 1;
@@ -63,10 +68,10 @@ function ViewRiwayat({
     return compareShiftsActiveFirst(sa, sb);
   });
 
-  const displayedShiftKeys = showAllShifts
-    ? shiftKeys
-    : shiftKeys.slice(0, SHIFT_COLLAPSE_LIMIT);
-  const hiddenCount = shiftKeys.length - SHIFT_COLLAPSE_LIMIT;
+  const dayEntries = Object.entries(histByDay);
+  const displayedShiftKeys = shiftKeys.slice(0, groupLimit);
+  const groupTotal = viewMode === "day" ? dayEntries.length : shiftKeys.length;
+  const groupUnit = viewMode === "day" ? "hari" : "shift";
 
   // ── Check if a shift group is expanded
   const isShiftExpanded = (shiftKey, idx) => {
@@ -106,12 +111,19 @@ function ViewRiwayat({
               bg={(METODE_COLORS[t.metodeBayar] || {bg:"#f0f0f0"}).bg}
               tc={(METODE_COLORS[t.metodeBayar] || {tc:MT}).tc}/>
             {isVoid && <Tag label={`VOID${reasonLabel ? ` · ${reasonLabel}` : ""}`} bg="#fdecec" tc="#c02020"/>}
-            {isNonSales && <Tag label={`NON-SALES · ${t.nonSales?.kode || "-"}`} bg="#fff7e6" tc="#805b00"/>}
+            {isNonSales && <Tag label={`KODE · ${t.nonSales?.kode || "-"}`} bg="#fff7e6" tc="#805b00"/>}
             {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3"/>}
           </div>
           <div style={{ display:"flex", gap:7, alignItems:"center" }}>
             <span style={{ fontSize:9, color:MT }}>{t.jam}:{t.mnt}:{t.dtk}</span>
             {!isVoid && <span style={{ fontSize:9, color:MT, fontStyle:"italic" }}>klik untuk lihat resi</span>}
+            {!isVoid && onEditKode && (nonSalesEnabled || isNonSales) && (
+              <button title="Ubah Kode & Kategori transaksi ini"
+                onClick={e => { e.stopPropagation(); onEditKode(t); }}
+                style={{ background:"none", border:"none", cursor:"pointer", color:G, fontSize:10, fontWeight:700, padding:"0 2px" }}>
+                Ubah Kode
+              </button>
+            )}
             {!isVoid && canVoid && voidTrx && (
               <button title="Void transaksi ini"
                 onClick={e => { e.stopPropagation(); openVoidModal?.(t.id); }}
@@ -126,7 +138,7 @@ function ViewRiwayat({
           </div>
         </div>
         <div style={{ fontSize:10, color:MT, marginBottom:4 }}>
-          {t.items.length ? t.items.map(i => `${i.qty}x ${i.nama}`).join(" · ") : <span style={{ fontStyle:"italic" }}>Rincian item tidak tersedia</span>}
+          {t.items.length ? t.items.map(i => [`${i.qty}x ${i.nama}`, formatItemNote(i)].filter(Boolean).join(" ")).join(" · ") : <span style={{ fontStyle:"italic" }}>Rincian item tidak tersedia</span>}
         </div>
         <div style={{ display:"flex", gap:10, fontSize:10, flexWrap:"wrap" }}>
           <span>Sub: <b>{fmt(t.subtotal)}</b></span>
@@ -159,14 +171,6 @@ function ViewRiwayat({
       setFTo("");
     }
   }, [loadAllForExport, doCSV, menuH, paymentMethods, receiptAdditionals]);
-
-  // ── Infinite scroll handler
-  const handleScroll = useCallback((e) => {
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - scrollTop - clientHeight < 200 && hasMore && !isLoading) {
-      loadMore();
-    }
-  }, [hasMore, isLoading, loadMore]);
 
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden" }}>
@@ -221,8 +225,8 @@ function ViewRiwayat({
               fontFamily:"inherit", fontSize:10, fontWeight:600 }}>Hapus Semua</button>}
         </div>
         <div className="history-summary" style={{ width:"100%", fontSize:10, color:MT }}>
-          {totalCount} transaksi total · Menampilkan halaman {currentPage + 1} ({history.length} item) · Total: <b style={{ color:G }}>{fmt(history.reduce((s,t) => s + t.total, 0))}</b>
-          {' · '}{history.reduce((s,t) => s + (t.pax||0), 0)} pax halaman ini
+          {totalCount} transaksi total · Menampilkan {Math.min(groupLimit, groupTotal)} dari {groupTotal} {groupUnit} · Total: <b style={{ color:G }}>{fmt(history.reduce((s,t) => s + t.total, 0))}</b>
+          {' · '}{history.reduce((s,t) => s + (t.pax||0), 0)} pax
         </div>
       </div>
 
@@ -236,7 +240,7 @@ function ViewRiwayat({
               cursor:"pointer", fontFamily:"inherit", fontSize:10, fontWeight:600 }}>
             Semua
           </button>
-          {sortShiftsActiveFirst(shifts).slice(0, 20).map(s => (
+          {sortShiftsActiveFirst(shifts).map(s => (
             <button key={s.id} onClick={() => setShiftIdFilter(s.id)}
               style={{ padding:"3px 8px", border:`1px solid ${shiftIdFilter === s.id ? G : BD}`, borderRadius:5,
                 background:shiftIdFilter === s.id ? "#e8f5ee" : W, color:shiftIdFilter === s.id ? G : TX,
@@ -248,12 +252,12 @@ function ViewRiwayat({
       )}
 
       {/* ── Transaction list ── */}
-      <div style={{ flex:1, overflowY:"auto", padding:"10px 16px" }} onScroll={handleScroll}>
+      <div style={{ flex:1, overflowY:"auto", padding:"10px 16px" }}>
         {viewMode === "day" && (
           // ── VIEW BY DAY ──
           !Object.keys(histByDay).length && !isLoading
             ? <div style={{ textAlign:"center", color:MT, marginTop:70, fontSize:13 }}>Tidak ada transaksi</div>
-            : Object.entries(histByDay).map(([dayLabel, dayTrx], dayIdx) => {
+            : dayEntries.slice(0, groupLimit).map(([dayLabel, dayTrx], dayIdx) => {
                 const dayTotal = dayTrx.reduce((s,t) => s + t.total, 0);
                 const dayPax = dayTrx.reduce((s,t) => s + (t.pax||0), 0);
                 const isExpanded = expandedDays && Object.prototype.hasOwnProperty.call(expandedDays, dayLabel)
@@ -317,27 +321,13 @@ function ViewRiwayat({
           </div>
         )}
 
-        {/* Load more trigger (invisible div at bottom) */}
-        {hasMore && !isLoading && (
-          <div style={{ height: 1 }} />
-        )}
-
-        {/* ── "Lihat semua" collapsible for shifts > 5 ── */}
-        {viewMode === "shift" && !showAllShifts && hiddenCount > 0 && (
+        {/* Tombol muncul di akhir daftar; user harus scroll ke bawah untuk melihatnya */}
+        {groupTotal > groupLimit && (
           <div style={{ textAlign:"center", marginTop:4, marginBottom:8 }}>
-            <button onClick={() => setShowAllShifts(true)}
+            <button onClick={() => setGroupLimit(n => n + GROUP_PAGE)}
               style={{ padding:"6px 16px", background:W, border:`1px solid ${BD}`, borderRadius:6,
                 color:G, cursor:"pointer", fontFamily:"inherit", fontSize:11, fontWeight:600 }}>
-              &#9660; Lihat semua ({hiddenCount} shift lainnya)
-            </button>
-          </div>
-        )}
-        {viewMode === "shift" && showAllShifts && shiftKeys.length > SHIFT_COLLAPSE_LIMIT && (
-          <div style={{ textAlign:"center", marginTop:4, marginBottom:8 }}>
-            <button onClick={() => setShowAllShifts(false)}
-              style={{ padding:"6px 16px", background:W, border:`1px solid ${BD}`, borderRadius:6,
-                color:MT, cursor:"pointer", fontFamily:"inherit", fontSize:11, fontWeight:600 }}>
-              &#9650; Tampilkan lebih sedikit
+              &#9660; Tampilkan lebih ({groupTotal - groupLimit} {groupUnit} lainnya)
             </button>
           </div>
         )}

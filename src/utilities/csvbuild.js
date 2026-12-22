@@ -1,7 +1,7 @@
-import { calcPrice, isFreeTrx, trxNetRevenues } from "./calculations.js";
+import { calcPrice, isFreeTrx, isUnpaidTrx, trxNetRevenues } from "./calculations.js";
 import { buildTagSections, resolveItemTag } from "./reportSections.js";
 import { normalizeConfig } from "./categoryTags.js";
-import { hasRecipeEffects } from "./resepHpp.js";
+import { hasCustomRecipe } from "./resepHpp.js";
 import {
   formatPettyCashDate,
   comparePettyCashShifts,
@@ -118,7 +118,7 @@ const TRX_HEADER = "No.Trx,Hari,Tanggal,Jam,Metode,Nama Item,Kategori,Qty,Harga 
 const TRX_SUMMARY_HEADER = "No.Trx,Subtotal Trx,Hasil Bersih (Subtotal),Total Biaya Service,Total Biaya Pajak,Total Trx,Bayar,Kembalian,Status,Alasan Void,Waktu Unduh";
 function modalForItem(item, hppForItem = null) {
   const manual = Number(item.modal) || 0;
-  if (manual > 0 || !hasRecipeEffects(item.modifierSnapshot) || !hppForItem) return manual;
+  if (manual > 0 || !hasCustomRecipe(item) || !hppForItem) return manual;
   return Number(hppForItem(item)?.hpp) || 0;
 }
 
@@ -400,12 +400,20 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
 // transaksi; item bermodifier dengan recipeEffects bisa beda dari HPP aktual
 // per trx. Upgrade path: agregasi modalForItem per baris trx.
 // stockSummary: { menu, bahan } berisi { [id]: { stokAwal, totalRestok } } dari
-// IPC stock-summary — all-time sejak item dibuat, TIDAK ikut filter shift.
+// IPC stock-summary. Stok Awal = saat item dibuat; Total Restok & qty keluar
+// mengikuti periode laporan.
+//   Total Akumulasi Stok = Stok Awal + Total Restok
+//   Stok Tersedia        = Total Akumulasi Stok - Total Qty Keluar
+// Tanpa ringkasan (mode browser) Stok Tersedia memakai stok sistem.
 function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null, modalOf = null, stockSummary = null) {
-  const awalRestok = (item, map) => {
-    if (item.stok === null) return ["Tidak Dibatasi", "Tidak Dibatasi"];
+  const stokOf = (item, map, keluar) => {
+    const tanpaBatas = "Tidak Dibatasi";
     const s = map?.[item.id];
-    return s ? [s.stokAwal ?? "Tidak Dibatasi", s.totalRestok ?? "Tidak Dibatasi"] : ["-", "-"];
+    if (item.stok === null || (s && s.stokAwal === null)) return { tersedia: tanpaBatas, awal: tanpaBatas, restok: tanpaBatas, akumulasi: tanpaBatas };
+    if (!s) return { tersedia: Number(item.stok) || 0, awal: "-", restok: "-", akumulasi: "-" };
+    const round = (n) => Math.round(n * 1e6) / 1e6; // buang noise float (kg/liter)
+    const akumulasi = round(s.stokAwal + s.totalRestok);
+    return { tersedia: round(akumulasi - keluar), awal: s.stokAwal, restok: s.totalRestok, akumulasi };
   };
   const modalFor = typeof modalOf === "function" ? modalOf : (m) => Number(m?.modal) || 0;
   // Agregasi qty keluar per nama menu. Menu yang sudah dihapus tidak
@@ -415,7 +423,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
   // "item tak dikenal" kalau nanti perlu rekonsiliasi qty penuh.
   const sold = new Map();
   (Array.isArray(trxs) ? trxs : []).forEach((t) => {
-    const free = isFreeTrx(t);
+    const free = isUnpaidTrx(t);
     (t.items || []).forEach((i) => {
       const nama = String(i?.nama || "").trim();
       const qty = Number(i?.qty) || 0;
@@ -427,15 +435,15 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
     });
   });
 
-  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Stok Awal,Total Restok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh";
+  const h = "Nama Menu,Kategori,Harga Jual,Modal,Stok Tersedia,Stok Awal,Total Restok,Total Akumulasi Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Status,Waktu Unduh";
   const rowOf = (m) => {
     const d = sold.get(String(m.nama || "").trim()) || { qty: 0, qtyGratis: 0 };
     const catLabel = getCategoryLabel(m.kategori, categories);
-    const stok = m.stok === null ? "Tidak Dibatasi" : String(m.stok || 0);
-    const status = m.stok === null ? "Tidak Dibatasi" : (m.stok <= 0 ? "HABIS" : m.stok <= 5 ? "RENDAH" : "TERSEDIA");
+    const s = stokOf(m, stockSummary?.menu, d.qty);
+    const status = typeof s.tersedia !== "number" ? s.tersedia : (s.tersedia <= 0 ? "HABIS" : s.tersedia <= 5 ? "RENDAH" : "TERSEDIA");
     const terjual = d.qty - d.qtyGratis;
     const modal = modalFor(m);
-    return [`"${m.nama}"`, catLabel, m.harga, modal, stok, ...awalRestok(m, stockSummary?.menu), terjual, d.qtyGratis, d.qty,
+    return [`"${m.nama}"`, catLabel, m.harga, modal, s.tersedia, s.awal, s.restok, s.akumulasi, terjual, d.qtyGratis, d.qty,
       Math.round(terjual * modal), Math.round(d.qtyGratis * modal), Math.round(d.qty * modal), status, at].join(",");
   };
 
@@ -458,15 +466,16 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
   if (bahanRows && bahanRows.length) {
     if (out.length && out[out.length - 1] !== "") out.push("");
     out.push("STOK BAHAN BAKU (RESEP HPP)",
-      "Nama Bahan,Satuan,Stok Tersedia,Stok Awal,Total Restok,Stok Minimum,Harga Satuan,Nilai Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Dipakai di Menu,Status,Waktu Unduh");
+      "Nama Bahan,Satuan,Stok Awal,Stok Tersedia,Total Restok,Total Akumulasi Stok,Stok Minimum,Harga Satuan,Nilai Stok,Qty Terjual,Qty Gratis,Total Qty Keluar,Harga Terjual,Harga Gratis,Harga Total,Dipakai di Menu,Status,Waktu Unduh");
     bahanRows.forEach((b) => {
-      const status = b.stok <= 0 ? "HABIS" : (b.minStok > 0 && b.stok <= b.minStok) ? "RENDAH" : "TERSEDIA";
       const qty = Number(b.qty) || 0;
+      const s = stokOf(b, stockSummary?.bahan, qty);
+      const status = s.tersedia <= 0 ? "HABIS" : (b.minStok > 0 && s.tersedia <= b.minStok) ? "RENDAH" : "TERSEDIA";
       const gratis = Number(b.qtyGratis) || 0;
       const terjual = qty - gratis;
       const hargaSatuan = Number(b.hargaSatuan) || 0;
       // satuan bahan bisa pecahan (kg/liter) → rupiah dibulatkan.
-      out.push([`"${b.nama}"`, b.satuan, b.stok, ...awalRestok(b, stockSummary?.bahan), b.minStok, b.hargaSatuan, b.stok * b.hargaSatuan, terjual, gratis, qty,
+      out.push([`"${b.nama}"`, b.satuan, s.awal, s.tersedia, s.restok, s.akumulasi, b.minStok, b.hargaSatuan, Math.round(s.tersedia * hargaSatuan), terjual, gratis, qty,
         Math.round(terjual * hargaSatuan), Math.round(gratis * hargaSatuan), Math.round(qty * hargaSatuan),
         `"${(b.dipakai || []).join("|")}"`, status, at].join(","));
     });

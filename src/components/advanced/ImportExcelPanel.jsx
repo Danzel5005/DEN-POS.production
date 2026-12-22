@@ -111,6 +111,7 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 8 }}>
         Unggah file .xlsx dengan sheet <b>Menu</b>, <b>BahanBaku</b>, <b>Resep</b>, dan/atau <b>Restock</b>.
         Kategori baru otomatis dibuat. Stok menu yang sudah ada tidak ditimpa.
+        Kolom Stok di sheet BahanBaku adalah <b>stok awal</b>: restock dan pemakaian yang sudah tercatat tetap dihitung.
       </div>
 
       <input

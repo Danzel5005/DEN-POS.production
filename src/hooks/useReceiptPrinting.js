@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { buildReceiptHTML, buildPreviewHTML } from "../utilities/receipt.js";
+import { buildReceiptHTML, buildPreviewHTML, receiptTagTotals } from "../utilities/receipt.js";
 import { androidPrintReceipt, getPrinterSelectionStatus } from "../utilities/printer.js";
 
 // useReceiptPrinting — domain logic for printing receipts and bill previews.
@@ -46,6 +46,9 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
         receiptAdditionals: settingsH.settings.receiptAdditionals,
         receiptHeaderText: settingsH.settings.receiptHeaderText,
         receiptFooterText: settingsH.settings.receiptFooterText,
+        receiptStyle: settingsH.settings.receiptStyle,
+        // Dihitung di sini supaya thermal memakai sistem tag yang sama dengan HTML.
+        tagTotals: receiptTagTotals(trx.items, menuH.cats, settingsH.settings.categoryTags),
       };
       const res = window.kasirAndroid?.printReceiptEscPos
         ? await androidPrintReceipt(printData, () => buildReceiptHTML(
@@ -55,6 +58,7 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
           settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm,
           settingsH.settings.customerEnabled !== false,
           settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText,
+          { receiptStyle: settingsH.settings.receiptStyle, categoryTags: settingsH.settings.categoryTags },
         ))
         : window.kasirAPI?.printReceiptEscPos
           ? await window.kasirAPI.printReceiptEscPos(printData)
@@ -65,15 +69,15 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
     }
 
     if (selection.isPdf) {
-      const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
+      const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, { receiptStyle: settingsH.settings.receiptStyle, categoryTags: settingsH.settings.categoryTags });
       const res = await settingsH.printHTML(html, "Selesai Mencetak Resi");
       return res;
     }
 
-    const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
+    const html = buildReceiptHTML(trx, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled !== false, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, { receiptStyle: settingsH.settings.receiptStyle, categoryTags: settingsH.settings.categoryTags });
     const res = await settingsH.printHTML(html, "Selesai Mencetak Resi");
     return res;
-  }, [settingsH.logo, settingsH.printHTML, settingsH.settings.printerName, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, toast_]);
+  }, [settingsH.logo, settingsH.printHTML, settingsH.settings.printerName, settingsH.settings.receiptAdditionals, settingsH.settings.qrisImages, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.paymentMethods, settingsH.settings.receiptPaperWidthMm, settingsH.settings.customerEnabled, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, settingsH.settings.receiptStyle, settingsH.settings.categoryTags, toast_]);
 
   // printPreview — depend ke cart (items/receiptAdditionalValues), pakai
   // printHTML generic dari settings. PENTING: membaca cartH.items/
@@ -82,7 +86,7 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
     if (!cartH.items.length) { toast_("Isi pesanan dulu", "err"); return; }
     setPrintingPreview(true);
     try {
-      const html = buildPreviewHTML(cartH.receiptAdditionalValues, cartH.items, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.receiptPaperWidthMm, { ...cartH.pricingConfig, manualDiscount: cartH.manualDiscount }, cartH.paidNum, cartH.metode, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText);
+      const html = buildPreviewHTML(cartH.receiptAdditionalValues, cartH.items, settingsH.logo, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, menuH.cats, settingsH.settings.warungAddress, settingsH.settings.warungPhone, settingsH.settings.receiptPaperWidthMm, { ...cartH.pricingConfig, manualDiscount: cartH.manualDiscount }, cartH.paidNum, cartH.metode, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, { receiptStyle: settingsH.settings.receiptStyle, categoryTags: settingsH.settings.categoryTags });
       if (window.kasirAndroid?.printReceiptEscPos) {
         const now = new Date();
         const invoice = {
@@ -118,6 +122,8 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
           receiptAdditionals: settingsH.settings.receiptAdditionals,
           receiptHeaderText: settingsH.settings.receiptHeaderText,
           receiptFooterText: settingsH.settings.receiptFooterText,
+          receiptStyle: settingsH.settings.receiptStyle,
+          tagTotals: receiptTagTotals(cartH.items, menuH.cats, settingsH.settings.categoryTags),
         }, () => html);
         if (!result?.ok) {
           toast_(result?.error || "Gagal mencetak invoice", "err");
@@ -131,7 +137,7 @@ function useReceiptPrinting({ settingsH, menuH, cartH, toast_ }) {
     } finally {
       setPrintingPreview(false);
     }
-  }, [cartH.items, cartH.receiptAdditionalValues, cartH.pricingConfig, cartH.manualDiscount, cartH.paidNum, cartH.metode, toast_, settingsH.logo, settingsH.printHTML, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.receiptPaperWidthMm, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText]);
+  }, [cartH.items, cartH.receiptAdditionalValues, cartH.pricingConfig, cartH.manualDiscount, cartH.paidNum, cartH.metode, toast_, settingsH.logo, settingsH.printHTML, settingsH.settings.receiptAdditionals, settingsH.settings.warungName, settingsH.settings.warungAddress, settingsH.settings.warungPhone, menuH.cats, settingsH.settings.receiptPaperWidthMm, settingsH.settings.receiptHeaderText, settingsH.settings.receiptFooterText, settingsH.settings.receiptStyle, settingsH.settings.categoryTags]);
 
   return { printReceipt, printPreview, printingPreview };
 }

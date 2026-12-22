@@ -32,6 +32,8 @@ function createDeviceSyncService({
   claimIngredientRestockProvider = () => ({ ok: false, error: "Database belum siap" }),
   completeIngredientRestockProvider = () => ({ ok: false, error: "Database belum siap" }),
   authorizeAttendanceManagement = () => false,
+  // true selama shift PERBAIKAN-UJI COBA: data percobaan tidak boleh ke cloud.
+  isPaused = () => false,
   stockSyncIntervalMs = 60 * 1000,
 } = {}) {
   if (!identity) throw new Error("createDeviceSyncService: identity wajib diisi");
@@ -149,7 +151,10 @@ function createDeviceSyncService({
     return { ...res, identity: identity.getPublicIdentity() };
   }
 
+  const pausedResult = () => ({ ok: false, paused: true, error: "Sync Cloud dihentikan selama shift PERBAIKAN–UJI COBA" });
+
   async function push(batch = {}) {
+    if (isPaused()) return pausedResult();
     const c = ensureClient();
     if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
     if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
@@ -219,6 +224,7 @@ function createDeviceSyncService({
   }
 
   async function kdsSend(tickets) {
+    if (isPaused()) return { ...pausedResult(), ok: true, queued: 0 };
     const rows = Array.isArray(tickets) ? tickets.slice(0, 100) : [];
     if (!rows.length || rows.some((ticket) => !ticket?.client_ticket_id || JSON.stringify(ticket).length > 100000)) {
       return { ok: false, ...getKdsStatus(), error: "Ticket KDS tidak valid" };
@@ -241,6 +247,7 @@ function createDeviceSyncService({
   }
 
   async function kdsCancel(sourceRef) {
+    if (isPaused()) return { ...pausedResult(), ok: true, queued: 0 };
     const ref = String(sourceRef || "").trim();
     if (!ref || ref.length > 240) return { ok: false, ...getKdsStatus(), error: "Referensi pesanan tidak valid" };
     const config = readConfig();
@@ -301,6 +308,7 @@ function createDeviceSyncService({
   let stockExchangeInFlight = null;
 
   async function exchangeStock(options = {}) {
+    if (isPaused()) return pausedResult();
     if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
     if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
     if (stockExchangeInFlight) {
@@ -317,7 +325,7 @@ function createDeviceSyncService({
 
   async function performStockExchange({ claim = [] } = {}) {
     try {
-      const snapshot = typeof stockSnapshotProvider === "function" ? stockSnapshotProvider() || {} : {};
+      const snapshot = typeof stockSnapshotProvider === "function" ? await stockSnapshotProvider() || {} : {};
       const allRows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
       const previous = readStockState();
       const current = Object.fromEntries(allRows.map((row) => [`${row.type}:${row.id}`, row]));
@@ -350,6 +358,7 @@ function createDeviceSyncService({
   }
 
   async function attendanceExchange(payload = {}) {
+    if (isPaused()) return pausedResult();
     if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
     if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
     if (["members-list", "member-role", "member-revoke", "attendance-radius-set"].includes(payload.action) && !authorizeAttendanceManagement()) {
@@ -385,6 +394,7 @@ function createDeviceSyncService({
       // Re-cek kondisi tiap tick: pairing bisa dicabut kapan saja.
       if (!identity.isRegistered() || !getBaseUrl()) { stopAutoSync(); return; }
       await flushKdsOutbox();
+      if (isPaused()) return;
       if (getPendingCount() <= 0) return; // tidak ada yang perlu dikirim
 
       const res = await pushTransactions();
@@ -416,6 +426,7 @@ function createDeviceSyncService({
     if (!identity.isRegistered() || !getBaseUrl()) return false;
     stockTimer = setInterval(async () => {
       if (!identity.isRegistered() || !getBaseUrl()) { stopStockSync(); return; }
+      if (isPaused()) return;
       try {
         const result = await exchangeStock();
         if (!result.ok) notify({ kind: "stock-sync-failed", message: result.error || "Sinkronisasi stok gagal" });
@@ -425,7 +436,7 @@ function createDeviceSyncService({
     }, stockSyncIntervalMs);
     stockTimer.unref?.();
     exchangeStock().then((result) => {
-      if (!result.ok) notify({ kind: "stock-sync-failed", message: result.error || "Sinkronisasi stok gagal" });
+      if (!result.ok && !result.paused) notify({ kind: "stock-sync-failed", message: result.error || "Sinkronisasi stok gagal" });
     }).catch((err) => notify({ kind: "stock-sync-failed", message: err?.message || "Sinkronisasi stok gagal" }));
     return true;
   }

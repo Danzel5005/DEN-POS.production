@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
+import { fmt, getCashPaymentNote, itemPrefix } from "../../utilities/receipt.js";
 import { METODE_LABELS} from "../../constants/payments.js";
 import { METODE_COLORS, G, OR, W, BD, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
 import { isFreeTrx } from "../../utilities/calculations.js";
-import { formatItemModifiers } from "../../../electron/modifier-format.js";
+import { formatItemModifiers, formatItemNote } from "../../../electron/modifier-format.js";
 
-export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null }) {
+export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null, receiptStyle = "resto" }) {
   const [isPrinting, setIsPrinting] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -141,9 +141,10 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
             return (
               <div key={i} style={{ marginBottom:6 }}>
                 <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize }}>
-                  <span>{item.qty}x {item.nama}</span>
+                  <span>{itemPrefix(item, receiptStyle, cats)} {item.nama}</span>
                   <span>{fmt(item.harga * item.qty)}</span>
                 </div>
+                {formatItemNote(item) && <div style={{ marginLeft:8, fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600 }}>{formatItemNote(item)}</div>}
                 <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginTop:2, marginLeft:8, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}>
                   <span>Tag: {tagLabel}</span>
                   {modifierText && <span>Modifier: {modifierText}</span>}

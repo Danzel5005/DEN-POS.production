@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { G, OR, W, LT, BD, MT } from "../../constants/design.js";
 import { canAccessView, isAdmin } from "../../utilities/permissions.js";
 import { api } from "../../utilities/utils.js";
+import { shiftJenisLabel, isSandboxShift, isNoTrxShift } from "../../utilities/shiftState.js";
 import { ClockBadge } from "../../components/ClockBadge.jsx";
 
 function KdsPendingBadge() {
@@ -22,7 +23,7 @@ function KdsPendingBadge() {
   </span>;
 }
 
-export default function Header({ settingsH, authH, billsH, historyH, view, navigate, logoRef }) {
+export default function Header({ settingsH, authH, billsH, historyH, view, navigate, logoRef, changeShiftJenis }) {
   // Tombol "Fitur Lanjutan" hanya muncul saat saklar induk dinyalakan, supaya
   // halaman pengelolaan fitur lanjutan ikut hilang/muncul bersama tombolnya.
   const advOn = !!settingsH.settings?.advancedFeatures?.enabled;
@@ -34,6 +35,10 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
     { key:"kelola", label:"Menu", hotkey:"M" },
     ...(advOn ? [{ key:"fitur-lanjutan", label:"Fitur Lanjutan", hotkey:"F" }] : []),
   ];
+  const shift = authH.activeShift;
+  // Uji coba hanya bisa dipilih saat login (titik kembali dibuat di sana).
+  const canChangeJenis = isAdmin(authH.currentUser) && shift && !isSandboxShift(shift);
+  const jenisColor = isSandboxShift(shift) ? "#b45309" : isNoTrxShift(shift) ? "#1d4ed8" : G;
   return (
     <header style={{background:W,borderBottom:`1px solid ${BD}`,padding:"0 16px",height:56,display:"flex",alignItems:"center",gap:10,flexShrink:0,boxShadow:"0 1px 4px rgba(0,0,0,0.05)"}}>
       {/* Logo */}
@@ -65,8 +70,13 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
         </button>}
         {/* Shift badge */}
         {authH.activeShift&&(
-          <div className="workspace-shift" style={{fontSize:10,color:G,padding:"4px 9px",background:"#e8f5ee",borderRadius:5,border:"1px solid #a8d5b8",fontWeight:600}}>
-            Shift {authH.activeShift.shiftNum} · {authH.activeShift.startJam} · {authH.activeShift.operator}
+          <div className="workspace-shift" style={{display:"flex",alignItems:"center",gap:5,fontSize:10,color:G,padding:"4px 9px",background:"#e8f5ee",borderRadius:5,border:"1px solid #a8d5b8",fontWeight:600}}>
+            Shift {authH.activeShift.shiftNum} · {authH.activeShift.startJam} · {authH.activeShift.operator} ·
+            {canChangeJenis
+              ? <select id="shift-jenis" name="shiftJenis" aria-label="Jenis shift" value={shift.jenis || "NORMAL"} onChange={(e)=>changeShiftJenis(e.target.value)} style={{border:"none",background:"transparent",color:jenisColor,fontFamily:"inherit",fontSize:10,fontWeight:700,padding:0,cursor:"pointer"}}>
+                  {["NORMAL","TANPA_TRANSAKSI"].map((value)=><option key={value} value={value}>{shiftJenisLabel(value)}</option>)}
+                </select>
+              : <b style={{color:jenisColor}}>{shiftJenisLabel(shift.jenis)}</b>}
           </div>
         )}
         <ClockBadge/>

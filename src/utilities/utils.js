@@ -105,6 +105,14 @@ const api = {
   async saveTrx(t)        { if(window.kasirAPI) return window.kasirAPI.saveTrx(t); const a=LS("ykk_trx")||[]; a.push(t); LS("ykk_trx",a); LS(TRASH_KEY, (LS(TRASH_KEY)||[]).filter((row) => String(row.id) !== String(t.id))); },
   // Langkah 2b: opts.restoreStock meminta main menambah stok saat transaksi
   // dihapus. Di mode browser kita hitung sendiri delta positif dari item.
+  async setTrxKode(id, data) {
+    if (window.kasirAPI) return window.kasirAPI.setTrxKode ? window.kasirAPI.setTrxKode(id, data) : { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+    let trx = null;
+    LS("ykk_trx", (LS("ykk_trx") || []).map((t) => String(t.id) === String(id) ? (trx = { ...t, ...data.patch }) : t));
+    return trx ? { ok: true, trx } : { ok: false, error: "Transaksi tidak ditemukan" };
+  },
+  async sandboxBegin() { return window.kasirAPI?.sandboxBegin ? window.kasirAPI.sandboxBegin() : { ok: false, error: "Mode uji coba hanya tersedia di aplikasi desktop" }; },
+  async sandboxEnd() { return window.kasirAPI?.sandboxEnd ? window.kasirAPI.sandboxEnd() : { ok: true, restored: false }; },
   //Pelunasan (settlement): tandai piutang transaksi jadi lunas (bayar = total).
   //Tidak mengubah total pendapatan (penjualan sudah tercatat saat transaksi dibuat).
   async settleTrx(id, actor) {
@@ -414,10 +422,10 @@ async deleteTrx(id, opts) {
     return filtered.slice(0, Math.max(1, Number(limit) || 200));
   },
   // Agregat Stok Awal & Total Restok (Laporan Stok), dihitung di main process.
-  // itemType: "menu" | "bahan". null = tidak tersedia (kolom CSV diisi "-").
-  async stockSummary(itemType) {
+  // itemType: "menu" | "bahan"; range { from, to } membatasi restok. null = tidak tersedia (kolom CSV diisi "-").
+  async stockSummary(itemType, range) {
     if (!window.kasirAPI?.stockSummary) return null;
-    const res = await safeIpc("Muat ringkasan stok", () => window.kasirAPI.stockSummary(itemType));
+    const res = await safeIpc("Muat ringkasan stok", () => window.kasirAPI.stockSummary(itemType, range));
     if (!res?.ok) { console.error("[stockSummary]", res?.error); return null; }
     return res.items || null;
   },

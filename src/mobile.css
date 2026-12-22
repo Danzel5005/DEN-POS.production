@@ -390,3 +390,15 @@ textarea {
     padding: 8px !important;
   }
 }
+
+/* Preview Resi pindah ke atas form bila ruang samping tidak cukup. */
+@media (max-width: 860px) {
+  .cart-settings-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .cart-settings-grid .receipt-preview {
+    position: static !important;
+    order: -1;
+  }
+}

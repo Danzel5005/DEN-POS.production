@@ -56,6 +56,11 @@ function isFreeTrx(trx) {
   return asNumber(trx.total) === 0 && asNumber(trx.subtotal) > 0 && asNumber(trx.discount) > 0;
 }
 
+// Barang keluar tanpa pembayaran: transaksi gratis atau Non-Sales.
+function isUnpaidTrx(trx) {
+  return trx?.type === "NON_SALES" || isFreeTrx(trx);
+}
+
 // Pendapatan item ternet diskon transaksi. Diskon di calcPrice dibulatkan ke
 // atas, jadi nilai ini bisa pecahan; pembulatan akhir dilakukan oleh
 // trxNetRevenues() per transaksi. Tanpa diskon rasionya tepat 1.
@@ -154,4 +159,4 @@ function discountBreakdown(items, discounts = [], manualDiscount = null) {
   return [...grouped.entries()].map(([jenis, nilai]) => ({ jenis, nilai: Math.ceil(nilai) }));
 }
 
-export {calcPrice, isFreeTrx, itemNetRevenue, trxNetRevenues, discountBreakdown};
+export {calcPrice, isFreeTrx, isUnpaidTrx, itemNetRevenue, trxNetRevenues, discountBreakdown};

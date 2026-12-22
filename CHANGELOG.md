@@ -2,6 +2,103 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.4 — Stok menu otomatis dari resep, catatan item, dan perapian shift & laporan
+
+### Stok Menu Otomatis dari Resep
+
+- **Menu yang punya resep menghitung stoknya sendiri dari bahan baku.** Stok =
+  jumlah porsi yang masih bisa dibuat dari bahan yang paling sedikit. Berlaku
+  hanya jika fitur **Resep & Bahan Baku** menyala. Menu tanpa resep tetap
+  memakai stok manual.
+- **Bahan yang dipakai bersama langsung ikut berkurang.** Begitu satu menu masuk
+  keranjang, stok menu lain yang memakai bahan yang sama ikut turun. Efek resep
+  dari modifier ikut dihitung.
+- **Pilihan "Saat bahan habis"** di Settings → Fitur Lanjutan:
+  - `Peringatan` (default): menu tetap bisa dijual. Nama bahan yang habis tampil
+    di kartu menu, dan form catatan terbuka otomatis saat menu diklik.
+  - `Blokir`: menu tidak bisa dipesan sampai bahannya diisi lagi. Nama bahan yang
+    habis tetap tampil.
+- **Bahan yang dicentang "tidak dipakai" tidak dihitung sama sekali**, baik di
+  stok maupun HPP. Harga jual tetap.
+- **Stok bahan boleh minus.** Bahan yang habis tetapi tidak dicentang tetap
+  dihitung terpakai; restock berikutnya menutup kekurangannya.
+
+### Catatan per Item
+
+- Setiap baris keranjang punya **+ Catatan**, misalnya `(tanpa telur)`, yang
+  tampil di bawah nama item. Untuk menu ber-resep, catatan terisi otomatis dari
+  bahan yang dicentang dan masih bisa diubah.
+- Catatan tampil di keranjang, pembayaran, resi, Open Bill, Riwayat, dan layar
+  dapur (KDS).
+- Porsi biasa dan porsi dengan catatan menjadi dua baris terpisah.
+
+### Shift
+
+- **Jenis shift bisa dipilih saat login**, dan admin bisa menggantinya antara
+  `NORMAL` dan `TANPA TRANSAKSI` dari header selama shift berjalan.
+- **`PERBAIKAN–UJI COBA` tidak mengubah data penjualan.** Transaksi, stok, open
+  bill, dan Petty Cash kembali seperti sebelum shift dimulai saat shift ditutup.
+  Perubahan menu, harga, dan pengaturan tetap tersimpan. Sync Cloud berhenti
+  sementara selama shift ini.
+- **`TANPA TRANSAKSI`** menolak pembayaran selama shift berjalan.
+
+### Kode & Kategori
+
+- Kode & Kategori (`OWN`, `KRY`, `TST`, `KMP`, `PRM`, `LNY`) dipilih langsung di
+  keranjang untuk pesanan tanpa pembayaran.
+- Admin dapat mengubah Kode & Kategori transaksi dari Riwayat, dua arah. Angka
+  penjualan asli disimpan, sehingga bisa dikembalikan persis. Perubahan tercatat
+  di log aktivitas.
+- Fitur ini dapat dimatikan di Settings → Tampilan Keranjang.
+
+### Pengaturan dan Resi
+
+- Tab `Resi` dan `Harga` digabung menjadi **Tampilan Keranjang**, lengkap dengan
+  **Preview Resi**.
+- **Gaya Resi** dapat dipilih: `Warung` atau `Resto`. Header dan footer kustom
+  ikut tercetak di printer thermal.
+- Gambar QRIS menyesuaikan ukuran otomatis tanpa terpotong.
+
+### Laporan dan Riwayat
+
+- **Laporan Tutup Hari** menampilkan semua tag kategori, termasuk tag baru dan
+  yang nilainya 0. Header laporan kini tepat di tengah. Bagian Non-Sales kini
+  menjelaskan dua angkanya: harga menu | modal bahan.
+- **Laporan "Semua Shift"** menggabungkan beberapa shift menjadi satu laporan
+  dengan format yang sama, mengikuti filter tanggal.
+- **Filter tanggal** berlaku untuk semua ekspor CSV di halaman Laporan.
+- **Laporan Stok** memuat Stok Awal, Total Restok, dan Total Akumulasi Stok. Untuk
+  menu ber-resep, Stok Tersedia memakai angka otomatis, sedangkan Stok Awal dan
+  Total Restok berisi `-` karena dicatat di bahan bakunya.
+- Riwayat menampilkan 30 grup hari/shift per tampilan, dan totalnya dihitung dari
+  seluruh transaksi sesuai filter.
+
+### Perbaikan
+
+- **POS bisa dibuka lagi setelah ditutup.** Sebelumnya proses lama dapat tertinggal
+  di Task Manager dan menahan aplikasi. Sekarang aplikasi benar-benar keluar
+  (paling lama 3 detik), dan membuka ikon lagi memunculkan jendela kasir.
+- Pilihan jenis shift tidak lagi kembali ke `NORMAL` saat login.
+- Teks badge stok tidak lagi patah menjadi dua baris.
+
+### Perubahan Perilaku yang Disengaja
+
+- **Resep dan Bahan Baku menjadi satu fitur** dengan satu saklar. Jika salah satu
+  sudah menyala di versi lama, keduanya menyala setelah update.
+- **Angka stok menu ber-resep dapat berubah setelah update**, karena stok manualnya
+  tidak dipakai lagi. Angka manual tetap disimpan dan dipakai kembali jika fitur
+  dimatikan.
+- Stok manual menu ber-resep terkunci di form Edit Menu, dan menu tersebut tidak
+  muncul di Stok Masuk maupun Opname. Restock dilakukan pada bahan bakunya.
+
+### Batasan
+
+- Web-app menampilkan stok bahan yang minus sebagai 0.
+- Transaksi yang Kode & Kategori-nya diubah setelah tersinkron tidak dikirim ulang
+  ke cloud.
+- Struk Bluetooth Android belum mengikuti Gaya Resi dan belum menampilkan catatan
+  item.
+
 ## v1.5.3 — Store sebagai cabang, akses perangkat lewat admin cabang, Restock UI dipermudah
 
 ## Belum dirilis — Restock massal aman saat transaksi berjalan

@@ -1,4 +1,7 @@
 import { G, W, LT, BD, MT } from "../constants/design.js";
+import { useState } from "react";
+import { LOGIN_NOTICE_KEY } from "../hooks/useAuth.js";
+import { SHIFT_JENIS_OPTIONS } from "../utilities/shiftState.js";
 import { SnakeLoader } from "../components/SnakeLoader.jsx";
 
 export default function LoginScreen({
@@ -10,6 +13,12 @@ export default function LoginScreen({
   showSnakeLoader,
   snakeLoaderTrigger,
 }) {
+  const [notice] = useState(() => {
+    const text = sessionStorage.getItem(LOGIN_NOTICE_KEY);
+    sessionStorage.removeItem(LOGIN_NOTICE_KEY);
+    return text;
+  });
+  const jenis = authH.loginForm.jenisShift || "NORMAL";
   return (
     <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${G} 0%,#0f3d24 100%)`,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',sans-serif"}}>
       <div style={{background:W,borderRadius:18,padding:"36px 32px",width:360,maxWidth:"95vw",boxShadow:"0 24px 80px rgba(0,0,0,0.4)"}}>
@@ -19,6 +28,7 @@ export default function LoginScreen({
           <div style={{fontSize:12,color:MT,marginTop:2}}>Powered by DEN POS</div>
         </div>
 
+        {notice&&<div role="status" style={{background:"#fff7e6",border:"1px solid #f0c36d",borderRadius:8,padding:"9px 12px",marginBottom:12,fontSize:11,color:"#805b00",fontWeight:600}}>{notice}</div>}
         {authH.shifts.filter(s=>s.status==="closed").slice(-1).map(s=>(
           <div key={s.id} style={{background:"#e8f5ee",border:"1px solid #a8d5b8",borderRadius:8,padding:"9px 12px",marginBottom:16,fontSize:10,color:"#1a5c38"}}>
             <b>Shift terakhir:</b> Shift {s.shiftNum} · {s.hari} {s.tgl} {s.bln} {s.thn} · {s.startJam}–{s.endJam||"?"} · {s.operator}
@@ -76,14 +86,15 @@ export default function LoginScreen({
           <select
             id="login-jenis-shift"
             name="jenisShift"
-            value={authH.loginForm.jenisShift || "NORMAL"}
+            value={jenis}
+            disabled={showSnakeLoader}
             onChange={e=>authH.setLoginForm(f=>({...f,jenisShift:e.target.value}))}
             style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",outline:"none",background:W}}
           >
-            <option value="NORMAL">NORMAL</option>
-            <option value="TANPA_TRANSAKSI">TANPA TRANSAKSI</option>
-            <option value="PERBAIKAN_UJI_COBA">PERBAIKAN–UJI COBA</option>
+            {SHIFT_JENIS_OPTIONS.map(({value,label})=><option key={value} value={value}>{label}</option>)}
           </select>
+          {jenis==="PERBAIKAN_UJI_COBA"&&<div style={{fontSize:10,color:"#805b00",marginTop:5,lineHeight:1.5}}>Transaksi, stok, dan Petty Cash dikembalikan seperti semula saat shift ditutup. Perubahan menu, harga, dan pengaturan tetap tersimpan.</div>}
+          {jenis==="TANPA_TRANSAKSI"&&<div style={{fontSize:10,color:MT,marginTop:5,lineHeight:1.5}}>Pembayaran tidak bisa diproses selama shift ini.</div>}
         </div>
         <div style={{ position: "relative", width: "100%" }}>
           <button

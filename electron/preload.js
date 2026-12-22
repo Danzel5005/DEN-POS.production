@@ -16,6 +16,7 @@ const kasirAPI = {
   restoreTrash:(id)    => ipcRenderer.invoke("trash-restore", id),
   deleteTrash: (id)    => ipcRenderer.invoke("trash-delete", id),
   voidTrx:     (id, data) => ipcRenderer.invoke("trx-void", id, data),
+  setTrxKode: (id, data) => ipcRenderer.invoke("trx-set-kode", id, data),
 settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   // New: Filtered & paginated transactions
   loadTrxFiltered: (filters) => ipcRenderer.invoke("trx-load-filtered", filters),
@@ -37,9 +38,9 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   stockInBatch: (payload) => ipcRenderer.invoke("stock-in-batch", payload),
   stockOpname: (rows, meta) => ipcRenderer.invoke("stock-opname", rows, meta),
   stockMovements: (q) => ipcRenderer.invoke("stock-movements", q),
-  stockSummary: (itemType) => {
+  stockSummary: (itemType, range) => {
     if (itemType !== "menu" && itemType !== "bahan") return Promise.resolve({ ok: false, error: "Jenis item tidak valid" });
-    return ipcRenderer.invoke("stock-summary", itemType);
+    return ipcRenderer.invoke("stock-summary", itemType, range);
   },
   stockSet:    (payload) => ipcRenderer.invoke("stock-set", payload),
   // Logo
@@ -104,7 +105,12 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   activityLogList: (query) => ipcRenderer.invoke("activity-log-list", query),
   printReceiptEscPos: (data) => ipcRenderer.invoke("print-receipt-escpos", data),
   printReportEscPos: (data) => ipcRenderer.invoke("print-report-escpos", data),
+  // shiftId: satu id, atau array id (urut terlama) untuk laporan Semua Shift.
   reportCloseDay: (shiftId) => {
+    if (Array.isArray(shiftId)) {
+      const valid = shiftId.length > 0 && shiftId.every((id) => typeof id === "string" && id.trim() && id.length <= 128);
+      return valid ? ipcRenderer.invoke("report-close-day:get", shiftId) : Promise.resolve({ ok: false, error: "shiftId tidak valid" });
+    }
     if (typeof shiftId !== "string" || !shiftId.trim() || shiftId.length > 128) {
       return Promise.resolve({ ok: false, error: "shiftId tidak valid" });
     }
@@ -133,6 +139,9 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
   // Shifts
   loadShifts:  ()      => ipcRenderer.invoke("shifts-load"),
   saveShifts:  (list)  => ipcRenderer.invoke("shifts-save", list),
+  // Shift PERBAIKAN-UJI COBA: titik kembali transaksi & stok
+  sandboxBegin: ()     => ipcRenderer.invoke("sandbox-begin"),
+  sandboxEnd:   ()     => ipcRenderer.invoke("sandbox-end"),
   // License
   checkLicense:    ()      => ipcRenderer.invoke("license-check"),
   licenseState:    ()      => ipcRenderer.invoke("license-state"),

@@ -107,3 +107,15 @@ describe("ReceiptModal gratis badge", () => {
     expect(markup).not.toContain("GRATIS");
   });
 });
+
+describe("ReceiptModal Gaya Resi", () => {
+  const render = (receiptStyle) => renderToStaticMarkup(createElement(ReceiptModal, {
+    receipt: { id: "T", metodeBayar: "cash", subtotal: 1, total: 1, bayar: 1, items: [{ qty: 2, nama: "Teh", harga: 1, kategori: "es" }] },
+    cats: [{ key: "es", label: "Es" }], printReceipt: vi.fn(), setReceipt: vi.fn(), ...(receiptStyle ? { receiptStyle } : {}),
+  }));
+  it("awalan kategori hanya di gaya warung", () => {
+    expect(render("warung")).toContain("<span>2 Es Teh</span>");
+    expect(render("resto")).toContain("<span>2x Teh</span>");
+    expect(render()).toBe(render("resto"));
+  });
+});

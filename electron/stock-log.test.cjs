@@ -35,7 +35,7 @@ const { createBackupRestoreService } = require("./backup-restore.cjs");
 let dir, files, svc, registry, admin;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf-8")); } catch { return null; } };
 const call = (name, ...args) => registry[name](null, ...args);
-const summary = (type) => call("stock-summary", type).items;
+const summary = (type, range) => call("stock-summary", type, range).items;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "kasir-stocklog-"));
@@ -65,19 +65,23 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     expect(call("stock-movements", { productId: "m1" }).filter((m) => m.type === "initial")).toHaveLength(1);
   });
 
-  it("web-restock dihitung; opname & adjust tidak; import massal ikut dicatat", () => {
+  it("web-restock & edit menu (naik/turun) dihitung; opname tidak; import massal ikut dicatat", () => {
     call("menu-bulk-upsert", [{ id: "m1", nama: "Kopi", stok: 4 }, { id: "m2", nama: "Teh", stok: 0 }]);
     svc.applyRemoteMenuRestock({ id: "e1", item_id: "m1", qty: 6 });
     call("stock-opname", [{ id: "m1", counted: 50 }]);
     call("apply-stock", { m1: 7 }, { type: "adjust" });
-    expect(summary("menu")).toEqual({ m1: { stokAwal: 4, totalRestok: 6 }, m2: { stokAwal: 0, totalRestok: 0 } });
+    call("apply-stock", { m1: -3 }, { type: "adjust" });
+    expect(summary("menu")).toEqual({ m1: { stokAwal: 4, totalRestok: 10 }, m2: { stokAwal: 0, totalRestok: 0 } });
   });
 
   it("item lama tanpa initial: diturunkan dari movement pertama, atau stok saat ini", () => {
     call("menu-replace", [{ id: "lama", nama: "A", stok: 8 }, { id: "diam", nama: "B", stok: 3 }]);
     call("apply-stock", { lama: -2 }, { type: "sale" });
     call("stock-in", { id: "lama", qty: 4 });
-    expect(summary("menu")).toEqual({ lama: { stokAwal: 8, totalRestok: 4 }, diam: { stokAwal: 3, totalRestok: 0 } });
+    expect(summary("menu")).toEqual({
+      lama: { stokAwal: 8, totalRestok: 4, legacy: { sejak: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/), ref: null } },
+      diam: { stokAwal: 3, totalRestok: 0, legacy: { sejak: null, ref: null } },
+    });
   });
 
   it("stok null -> null dan tidak dicatat; id yang dibuat ulang memakai initial terbaru", () => {
@@ -104,11 +108,35 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     await call("bahan-apply-usage", { deltas: { b1: 0.5 } });
     call("bahan-stock-set", { id: "b1", stok: 20 });
     await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 1 }], deltas: { b1: 2 } });
-    expect(call("bahan-baku-load")[0].stok).toBe(3);
-    expect(summary("bahan")).toEqual({ b1: { stokAwal: 10, totalRestok: 7.5 } });
+    expect(call("bahan-baku-load")[0].stok).toBe(13); // awal 1 + restok 15 - terpakai 3
+    expect(summary("bahan")).toEqual({ b1: { stokAwal: 1, totalRestok: 15 } });
     const rows = svc.getDB().prepare("SELECT type, delta, stok_after FROM stock_movements WHERE item_type = 'bahan' ORDER BY id").all();
-    expect(rows.map((r) => r.type)).toEqual(["initial", "in", "sale", "web-restock", "adjust", "adjust", "in"]);
-    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(3);
+    expect(rows.map((r) => r.type)).toEqual(["initial", "in", "sale", "web-restock", "edit", "set-awal", "in"]);
+    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(13);
+  });
+
+  it("edit bahan = restok (naik maupun turun); Excel = stok awal baru; stok awal 0 ikut tercatat", async () => {
+    fs.writeFileSync(files.resep, JSON.stringify({ kopi: [{ bahanId: "b1", qty: 1 }] }));
+    call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula", stok: 10 }, { id: "b0", nama: "Garam", stok: 0 }] });
+    await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 4 }], sign: -1 });
+    call("bahan-stock-set", { id: "b1", stok: 20 });
+    expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 14 });
+    call("bahan-stock-set", { id: "b1", stok: 11 });
+    expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 5 });
+    await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 20 }] });
+    expect(call("bahan-baku-load")[0].stok).toBe(21); // 20 + 5 - 4
+    expect(summary("bahan").b1).toEqual({ stokAwal: 20, totalRestok: 5 });
+    expect(summary("bahan").b0).toEqual({ stokAwal: 0, totalRestok: 0 });
+  });
+
+  it("rentang tanggal hanya membatasi restok (batas akhir eksklusif), bukan stok awal", () => {
+    call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
+    const add = svc.getDB().prepare("INSERT INTO stock_movements (product_id, type, delta, stok_after, created_at) VALUES ('m1', 'in', ?, 0, ?)");
+    add.run(1, "2026-12-09 16:59:59"); add.run(2, "2026-12-09 17:00:00"); add.run(4, "2026-12-15 17:00:00");
+    const range = { from: "2026-12-09T17:00:00.000Z", to: "2026-12-15T17:00:00.000Z" };
+    expect(summary("menu", range)).toEqual({ m1: { stokAwal: 10, totalRestok: 2 } });
+    expect(summary("menu").m1.totalRestok).toBe(7);
+    expect(call("stock-summary", "menu", { from: "kapan" }).ok).toBe(false);
   });
 
   it("penjualan tetap memotong stok bahan walau log bahan gagal ditulis", async () => {
@@ -128,7 +156,7 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
       expect(Object.keys(rows[0])).toEqual(["id", "product_id", "nama", "type", "delta", "stok_after", "ref", "actor", "note", "created_at"]);
       expect(rows[0]).toMatchObject({ nama: "Kopi", type: "in", delta: 1, stok_after: 6 });
     }
-    expect(summary("menu").x).toEqual({ stokAwal: 5, totalRestok: 1 });
+    expect(summary("menu").x).toMatchObject({ stokAwal: 5, totalRestok: 1 });
     expect(summary("bahan").x).toEqual({ stokAwal: 9, totalRestok: 0 });
   });
 
@@ -148,7 +176,7 @@ describe("DB & backup lama tanpa kolom item_type", () => {
     INSERT INTO stock_movements (product_id, nama, type, delta, stok_after) VALUES ('m1', 'Kopi', 'in', 2, 9), ('m1', 'Kopi', 'sale', -2, 7);`;
   const makeOld = (file, extra = "") => { const raw = new DatabaseSync(file); raw.exec(OLD + extra); raw.close(); };
   const check = () => {
-    expect(summary("menu")).toEqual({ m1: { stokAwal: 7, totalRestok: 2 } });
+    expect(summary("menu")).toMatchObject({ m1: { stokAwal: 7, totalRestok: 2 } });
     expect(call("stock-movements", { productId: "m1" })).toHaveLength(2);
   };
 

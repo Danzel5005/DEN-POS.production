@@ -28,6 +28,8 @@ if (!NodePrinterDriver) {
 // on userData. Without this, a second launch crashes at the C++ level with
 // exit code 1 and prints NOTHING (no [Main] logs), which looks like a broken
 // app. With the lock, the second instance exits cleanly and focuses the first.
+let mainWindow = null;
+let quitting = false;
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   console.log("[Main] Another instance is already running — focusing it and exiting.");
@@ -38,10 +40,15 @@ if (!gotTheLock) {
   process.exit(0);
 } else {
   app.on("second-instance", () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    // Fokus ke jendela KASIR, bukan jendela cetak tersembunyi. Kalau jendela
+    // kasir tidak ada, buka lagi supaya klik ikon tidak pernah "diam saja".
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      if (app.isReady() && !quitting) createWindow();
+      return;
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
 }
 
@@ -107,18 +114,19 @@ const deviceSync = createDeviceSyncService({
   pendingCountProvider: () => database.countUnsyncedTransactions(),
   pendingListProvider: () => database.listUnsyncedTransactions(),
   markSynced: (ids, at) => database.markTransactionsSynced(ids, at),
-  stockSnapshotProvider: () => {
-    const settings = backup.rJSON(FILES.settings) || {};
-    const ingredientsEnabled = settings.advancedFeatures?.enabled === true && settings.advancedFeatures?.bahanBaku === true;
+  stockSnapshotProvider: async () => {
+    const ingredientsEnabled = database.ingredientsEnabled();
+    const stokResep = await database.recipeMenuStock();
     const menuRows = database.loadMenuList().map((item) => ({
       id: String(item.id), type: "menu", name: String(item.nama || item.name || item.id), unit: "pcs",
-      stock: item.stok === null || item.stok === undefined ? null : Number(item.stok),
+      stock: stokResep[item.id] ? stokResep[item.id].stok : item.stok === null || item.stok === undefined ? null : Number(item.stok),
       minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
     }));
     const ingredientRows = ingredientsEnabled
       ? database.loadBahanList().map((item) => ({
         id: String(item.id), type: "ingredient", name: String(item.nama || item.id), unit: item.satuan || null,
-        stock: Number(item.stok || 0), minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
+        // Server menolak stok minus; di web tampil 0.
+        stock: Math.max(0, Number(item.stok || 0)), minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
       }))
       : [];
     return { rows: [...menuRows, ...ingredientRows], features: { ingredientsEnabled } };
@@ -126,6 +134,7 @@ const deviceSync = createDeviceSyncService({
   applyMenuRestockProvider: (event) => database.applyRemoteMenuRestock(event),
   claimIngredientRestockProvider: (event) => database.claimIngredientRestock(event),
   completeIngredientRestockProvider: (eventId) => database.completeIngredientRestock(eventId),
+  isPaused: () => database.sandboxActive(),
     authorizeAttendanceManagement: () => currentSoftwareUser?.role === "admin" || currentSoftwareUser?.username === "admin",
   // Peringatan/sukses sync diteruskan ke renderer (toast "gagal kirim" dsb.).
   notify: (payload) => {
@@ -222,10 +231,55 @@ createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, 
 createReportCloseDayService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, files: FILES });
 createPrintCounterService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, files: FILES });
 
+// Di tingkat modul: dipakai juga oleh window-all-closed dan before-quit. Saat
+// masih di dalam whenReady, kedua event itu gagal sebelum app.quit() dan proses
+// tertinggal di Task Manager.
+let backupTimer = null;
+// Restoran sering membiarkan PC menyala berhari-hari, jadi backup harian
+// tidak cukup hanya saat startup: cek tiap jam apakah backup hari ini sudah
+// ada (dailyBackup sendiri idempoten — tidak membuat file kedua).
+function startDailyBackupTimer() {
+  if (backupTimer) return;
+  backupTimer = setInterval(() => {
+    backup.dailyBackup().catch((err) => console.error("[Backup] Cek backup harian gagal:", err.message));
+  }, 60 * 60 * 1000);
+  backupTimer.unref();
+}
+function stopDailyBackupTimer() {
+  if (backupTimer) { clearInterval(backupTimer); backupTimer = null; }
+}
+
+// shutdown — tutup semua jendela sisa lalu keluar; paksa bila modul native
+// (scanner HID, printer) menahan proses lebih dari 3 detik.
+function shutdown() {
+  if (quitting || process.platform === "darwin") return;
+  quitting = true;
+  try { rawScanner?.close(); } catch { /* scanner sudah lepas */ }
+  rawScanner = null;
+  setTimeout(() => {
+    try { database.closeDB(); } catch { /* sudah tertutup */ }
+    app.exit(0);
+  }, 3000);
+  for (const w of BrowserWindow.getAllWindows()) w.destroy();
+  app.quit();
+}
+
 function createWindow() {
   console.log("[Main] Creating BrowserWindow...");
   const mainWin = new BrowserWindow({ width: 1400, height: 860, minWidth: 1020, minHeight: 680, title: "Kasir — Warung", webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegration: false, contextIsolation: true, devTools: isDev } });
+  mainWindow = mainWin;
   mainWin.setMenuBarVisibility(false);
+  // Jendela kasir ditutup = aplikasi selesai. Jendela cetak tersembunyi yang
+  // macet (printer tidak menjawab) dulu menahan proses tetap hidup memegang
+  // kunci single-instance, sehingga POS tidak bisa dibuka lagi.
+  mainWin.on("closed", () => {
+    if (mainWindow === mainWin) mainWindow = null;
+    shutdown();
+  });
+  mainWin.webContents.on("render-process-gone", (_event, details) => {
+    console.error("[Main] Renderer berhenti:", details?.reason);
+    if (!quitting && details?.reason !== "clean-exit" && !mainWin.isDestroyed()) mainWin.reload();
+  });
   if (isDev) mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
   else {
     // Produksi: satu-satunya jendela tidak boleh membuka DevTools / di-inspect.
@@ -252,20 +306,6 @@ app.whenReady().then(() => {
   process.on("unhandledRejection", (reason) => console.error("[Main] Unhandled rejection:", reason));
 
   let businessReady = false;
-  let backupTimer = null;
-  // Restoran sering membiarkan PC menyala berhari-hari, jadi backup harian
-  // tidak cukup hanya saat startup: cek tiap jam apakah backup hari ini sudah
-  // ada (dailyBackup sendiri idempoten — tidak membuat file kedua).
-  function startDailyBackupTimer() {
-    if (backupTimer) return;
-    backupTimer = setInterval(() => {
-      backup.dailyBackup().catch((err) => console.error("[Backup] Cek backup harian gagal:", err.message));
-    }, 60 * 60 * 1000);
-    backupTimer.unref();
-  }
-  function stopDailyBackupTimer() {
-    if (backupTimer) { clearInterval(backupTimer); backupTimer = null; }
-  }
   // Lisensi diperiksa sebelum data bisnis disentuh. Saat terkunci cukup buka
   // layar aktivasi; aktivasi yang berhasil memanggil init ini sekali.
   function initializeBusinessData() {
@@ -275,7 +315,9 @@ app.whenReady().then(() => {
     database.migrateJSONToSQLite();
     database.migrateMenuToProducts();
     database.migrateBahanToIngredients();
-    const openShift = database.loadShifts().find((shift) => shift.status === "open");
+    database.sandboxRecover();
+    // loadShifts() null bila database gagal dibuka; jangan sampai startup gagal.
+    const openShift = (database.loadShifts() || []).find((shift) => shift.status === "open");
     currentSoftwareUser = (backup.rJSON(FILES.users) || []).find((user) => user.username === openShift?.username) || null;
     backup.walRecover();
     backup.dailyBackup().catch((err) => console.error("[Backup] Backup harian gagal:", err.message));
@@ -284,11 +326,12 @@ app.whenReady().then(() => {
     deviceSync.syncAutoSyncState();
   }
 
-  const startupLicense = license.checkLicense();
+  // Jendela HARUS tetap terbuka walau init gagal. Dulu error di sini melewati
+  // createWindow(), menyisakan proses tanpa jendela yang mengunci aplikasi.
   try {
-    if (startupLicense.valid) initializeBusinessData();
-    createWindow();
+    if (license.checkLicense().valid) initializeBusinessData();
   } catch (err) { console.error("[Main] Error during startup:", err); }
+  createWindow();
   // Cek ulang berkala; callback mengirim status ke renderer agar layar terkunci
   // tanpa menunggu restart.
   const licenseTimer = setInterval(() => license.checkLicense(), 60 * 1000);

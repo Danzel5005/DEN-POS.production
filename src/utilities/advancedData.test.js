@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows, modalInfo, effectiveModal } from "./resepHpp.js";
+import { stokMenuResep } from "../../electron/bahan-logic.js";
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
@@ -28,6 +29,8 @@ import {
   LOYALTY_TIER_BASIS,
   DEFAULT_LOYALTY_TIER_BASIS,
   normalizeLoyaltyTierBasis,
+  normalizeAdvancedFeatures,
+  setAdvancedFeature,
 } from "../constants/advancedFeatures.js";
 
 const bahan = [
@@ -379,6 +382,30 @@ describe("resepHpp.js", () => {
   });
 });
 
+describe("bahan-logic.js: resep, bahan dilewati, stok otomatis", () => {
+  const resep = { m1: [{ bahanId: "telor", qty: 1 }, { bahanId: "beras", qty: 0.1 }], kosong: [] };
+  const bahan = [{ id: "telor", nama: "Telor", stok: 5, hargaSatuan: 2000 }, { id: "beras", nama: "Beras", stok: 0.3, hargaSatuan: 10000 }];
+
+  it("stokMenuResep: porsi dari bahan paling sedikit, tahan noise pecahan", () => {
+    expect(stokMenuResep(resep, bahan)).toEqual({ m1: { stok: 3, kurang: [] } });
+    expect(stokMenuResep(resep, [{ ...bahan[0], stok: -2 }])).toEqual({ m1: { stok: 0, kurang: ["Telor", "bahan terhapus"] } });
+  });
+
+  it("bahan yang dilewati tidak dihitung di stok maupun HPP", () => {
+    const item = { id: "m1", qty: 2, tanpaBahan: ["telor"] };
+    expect(bahanDeltasFromItems([item], resep, -1)).toEqual({ beras: -0.2 });
+    expect(hppForItem(item, resep, bahan).hpp).toBe(1000);
+    expect(hppForItem({ id: "m1" }, resep, bahan).hpp).toBe(3000);
+  });
+
+  it("Resep & Bahan Baku satu fitur: nyala dan mati bersama", () => {
+    expect(normalizeAdvancedFeatures({ enabled: true, resepHpp: true })).toMatchObject({ resepHpp: true, bahanBaku: true });
+    expect(normalizeAdvancedFeatures({ enabled: true, bahanBaku: true })).toMatchObject({ resepHpp: true, bahanBaku: true });
+    expect(setAdvancedFeature({ resepHpp: true, bahanBaku: true }, "resepHpp", false)).toEqual({ resepHpp: false, bahanBaku: false });
+    expect(setAdvancedFeature({ resepHpp: false, bahanBaku: false }, "loyalty", true)).toEqual({ resepHpp: false, bahanBaku: false, loyalty: true });
+  });
+});
+
 describe("bahanBaku.js", () => {
   it("normalizes entries with defaults", () => {
     const b = normalizeBahan({ id: "x", nama: "  Tepung  ", stok: "3" });
@@ -426,14 +453,14 @@ describe("bahanBaku.js", () => {
       expect(out.find((b) => b.id === "b2").stok).toBe(15);
     });
 
-    it("clamps stock at zero", () => {
+    it("stok boleh minus, lalu tertutup restock", () => {
       const { list: out } = applyBahanDelta(list, { b2: -50 });
-      expect(out.find((b) => b.id === "b2").stok).toBe(0);
+      expect(out.find((b) => b.id === "b2").stok).toBe(-45);
+      expect(applyBahanDelta(out, { b2: 50 }).list.find((b) => b.id === "b2").stok).toBe(5);
     });
 
     it("reports changed=false when nothing actually changes", () => {
-      const zero = [{ id: "b1", nama: "K", stok: 0 }];
-      const { changed } = applyBahanDelta(zero, { b1: -10 }); // already 0
+      const { changed } = applyBahanDelta(list, { b1: 0 });
       expect(changed).toBe(false);
       const { changed: c2 } = applyBahanDelta(list, { ghost: -5 });
       expect(c2).toBe(false);

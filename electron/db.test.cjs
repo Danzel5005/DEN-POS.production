@@ -562,14 +562,14 @@ describe("db.cjs: initDB & registerHandlers", () => {
       "activity-log-append", "activity-log-list", "apply-stock", "bahan-apply-usage",
       "bahan-baku-load", "bahan-baku-save", "bahan-stock-batch", "bahan-stock-set", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
-      "process-payment", "shifts-load", "shifts-save",
+      "process-payment", "sandbox-begin", "sandbox-end", "shifts-load", "shifts-save",
       "stock-in", "stock-in-batch", "stock-movements", "stock-opname", "stock-set", "stock-summary",
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",
       "trx-list-unsynced",
       "trx-load", "trx-load-filtered", "trx-mark-synced", "trx-restore", "trx-restore-cleared",
       "trx-restore-preview",
-      "trx-save", "trx-settle", "trx-void",
+      "trx-save", "trx-set-kode", "trx-settle", "trx-void",
     ]);
   });
 
@@ -1220,16 +1220,36 @@ describe("db.cjs: bahan baku di tabel ingredients (Fase 7a/7b)", () => {
     expect(call("bahan-stock-set", { id: "b1", stok: "x" })).toMatchObject({ ok: false });
   });
 
-  it("bahan-apply-usage negatif memotong, positif mengembalikan (clamp 0)", async () => {
+  it("bahan-apply-usage negatif memotong, positif mengembalikan, stok boleh minus", async () => {
     seed();
     const cut = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 2 }], sign: -1 });
     expect(cut.ingredients.find((b) => b.id === "b1").stok).toBe(6);
     const back = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 2 }], sign: 1 });
     expect(back.ingredients.find((b) => b.id === "b1").stok).toBe(10);
-    // Kembalikan lebih banyak dari stok -> clamp 0, bukan negatif.
+    // Terpakai lebih banyak dari stok -> minus, lalu tertutup restock/void.
     await call("bahan-stock-set", { id: "b1", stok: 1 });
-    const clamped = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 5 }], sign: -1 });
-    expect(clamped.ingredients.find((b) => b.id === "b1").stok).toBe(0);
+    const minus = await call("bahan-apply-usage", { items: [{ id: "m1", qty: 5 }], sign: -1 });
+    expect(minus.ingredients.find((b) => b.id === "b1").stok).toBe(-9);
+    await call("bahan-stock-batch", { deltas: { b1: 20 } });
+    expect(stokOf("b1")).toBe(11);
+  });
+
+  it("menu ber-resep: stok manual utuh, restock menu ditolak, cloud dapat angka otomatis", async () => {
+    seed();
+    call("menu-replace", [{ id: "m1", nama: "Kopi", stok: 32 }, { id: "m2", nama: "Air", stok: 7 }]);
+    const stokMenu = () => Object.fromEntries(services.svc.loadMenuList().map((m) => [m.id, m.stok]));
+    const items = [{ id: "m1", qty: 1 }, { id: "m1", qty: 1, tanpaBahan: ["b1"] }, { id: "m2", qty: 1 }];
+    const res = await call("process-payment", { trx: { id: "auto-1", items } });
+    expect(res.stock).toEqual({ m2: 6 });
+    expect(stokMenu()).toEqual({ m1: 32, m2: 6 });
+    expect(stokOf("b1")).toBe(8); // porsi "tanpa" tidak memotong bahan
+    expect(services.svc.applyRemoteMenuRestock({ id: "ev-r", item_id: "m1", qty: 5 })).toMatchObject({ ok: false, rejected: true });
+    expect(await services.svc.recipeMenuStock()).toEqual({ m1: { stok: 4, kurang: [] } });
+    // Fitur dimatikan: angka manual dipakai dan terpotong lagi.
+    fs.writeFileSync(files.settings, JSON.stringify({ advancedFeatures: { enabled: true } }), "utf-8");
+    expect(await services.svc.recipeMenuStock()).toEqual({});
+    await call("process-payment", { trx: { id: "auto-2", items: [{ id: "m1", qty: 1 }] } });
+    expect(stokMenu().m1).toBe(31);
   });
 
   it("bahan-apply-usage dengan { deltas } menambah stok bahan (restock)", async () => {

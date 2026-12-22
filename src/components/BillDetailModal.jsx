@@ -3,6 +3,7 @@ import { calcPrice, isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, BD, TX, MT, LT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
 import { Tag } from "./Tag.jsx";
+import { formatItemNote } from "../../electron/modifier-format.js";
 import { priceOpenBillItem } from "../utilities/modifierPricing.js";
 
 // BillDetailModal — detail tagihan dengan aksi lengkap.
@@ -139,7 +140,7 @@ export default function BillDetailModal({
                 </div>
                 {item.catatan && (
                   <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, fontStyle: "italic" }}>
-                    {item.catatan}
+                    {formatItemNote(item)}
                   </div>
                 )}
               </div>

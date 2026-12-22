@@ -309,6 +309,37 @@ function create(ctx) {
         return { ok: false, error: err.message };
       }
     });
+    // Ubah Kode & Kategori (Normal <-> kode). Angka dihitung renderer
+    // (src/utilities/trxKode.js); di sini hanya field yang dikenal yang ditulis.
+    // Stok tidak berubah: barangnya tetap keluar, hanya statusnya yang pindah.
+    const KODE_FIELDS = ["type", "nonSales", "salesSnapshot", "pajak", "service", "discount", "total", "taxSnapshot", "discounts", "payments", "metodeBayar", "metodeBayarLabel", "bayar", "kembalian", "isFree"];
+    ipcMain.handle("trx-set-kode", (_e, id, { patch, actor } = {}) => {
+      if (!ctx.isAdminSession()) return { ok: false, error: "Hanya admin yang dapat mengubah Kode & Kategori" };
+      if (!ctx.db) return { ok: false, error: "Database tidak tersedia" };
+      if (!patch || !["SALES", "NON_SALES"].includes(patch.type)) return { ok: false, error: "Data Kode & Kategori tidak valid" };
+      try {
+        const row = ctx.db.prepare("SELECT data FROM transactions WHERE id = ?").get(id);
+        if (!row) return { ok: false, error: "Transaksi tidak ditemukan" };
+        const current = JSON.parse(row.data);
+        if (isTrxVoided(current)) return { ok: false, error: "Transaksi sudah void" };
+        const merged = { ...current };
+        for (const key of KODE_FIELDS) {
+          if (!(key in patch)) continue;
+          if (patch[key] === null) delete merged[key]; else merged[key] = patch[key];
+        }
+        const kodeOf = (t) => (t.type === "NON_SALES" ? t.nonSales?.kode || "LNY" : "NORMAL");
+        ctx.db.transaction(() => {
+          ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(merged), id);
+          ctx.db.prepare("INSERT INTO activity_log (ts, actor, action, detail) VALUES (?, ?, ?, ?)")
+            .run(new Date().toISOString(), String(actor || "admin").slice(0, 100), "trx_kode_edit",
+              JSON.stringify({ trxId: String(id), shiftId: current.shiftId || null, shiftNum: current.shiftNum || null, from: kodeOf(current), to: kodeOf(merged), totalFrom: Number(current.total) || 0, totalTo: Number(merged.total) || 0 }));
+        })();
+        return { ok: true, trx: merged };
+      } catch (err) {
+        console.error("[trx-set-kode] Error:", err.message);
+        return { ok: false, error: err.message };
+      }
+    });
     ipcMain.handle("trx-settle", (_e, id, actor) => {
   const patch = { settled: true, settledAt: new Date().toISOString(), settledBy: actor != null ? actor : null };
   if (!ctx.db) {
@@ -468,6 +499,10 @@ ipcMain.handle("trx-restore", (_e, list) => {
         // dynamic import dan di-cache. Di-await SEBELUM transaksi supaya badan
         // ctx.db.transaction tetap sinkron (syarat better-sqlite3).
         const logic = await ctx.bahanLogic();
+        // Jenis shift TANPA TRANSAKSI: satu pintu penolakan untuk semua jalur bayar.
+        if (trx?.shiftId && (ctx.loadShifts?.() || []).find((s) => s?.id === trx.shiftId)?.jenis === "TANPA_TRANSAKSI") {
+          return { ok: false, error: "Jenis shift TANPA TRANSAKSI tidak menerima pembayaran" };
+        }
         if (!ctx.db) {
           const allTrx = ctx.rJSON(ctx.files.trx) || [];
           const savedTrx = allocateTrxId(trx, allTrx.map((item) => item?.id));

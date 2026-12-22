@@ -41,4 +41,8 @@ const SHIFT_JENIS_OPTIONS = [
   { value: "PERBAIKAN_UJI_COBA", label: "PERBAIKAN–UJI COBA" },
 ];
 
-export { resolveShiftTarget, nextShiftNum, compareShiftsActiveFirst, sortShiftsActiveFirst, normalizeShiftJenis, SHIFT_JENIS_OPTIONS };
+const shiftJenisLabel = (value) => SHIFT_JENIS_OPTIONS.find((option) => option.value === normalizeShiftJenis(value)).label;
+const isSandboxShift = (shift) => shift?.jenis === "PERBAIKAN_UJI_COBA";
+const isNoTrxShift = (shift) => shift?.jenis === "TANPA_TRANSAKSI";
+
+export { shiftJenisLabel, isSandboxShift, isNoTrxShift, resolveShiftTarget, nextShiftNum, compareShiftsActiveFirst, sortShiftsActiveFirst, normalizeShiftJenis, SHIFT_JENIS_OPTIONS };

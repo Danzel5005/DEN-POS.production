@@ -8,6 +8,7 @@ const { renderEscPos, renderHtml } = require("./close-day-renderer.cjs");
 // require()d from this CJS main process. Loaded on first print; a failure throws
 // into the handler's catch instead of silently printing receipts without modifiers.
 let formatSnapshotLine = null;
+let formatItemNote = null;
 let receiptBasePrice = null;
 
 function createCashDrawerCommand(pin = 0, command = "escp") {
@@ -199,9 +200,12 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     printWrapped(`Kasir mencetak : ${cashier}`);
     printer.cut();
   };
-  const buildEscPosReceipt = (printer, trx, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = []) => {
+  const buildEscPosReceipt = (printer, trx, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = [], { headerText = "", footerText = "", receiptStyle = "resto", tagTotals = [], cols = 42 } = {}) => {
+    // Teks Header/Footer kustom: baris kosong dibuang, baris panjang dibungkus.
+    const printNote = (text) => String(text || "").split("\n").filter((line) => line.trim()).forEach((line) => wrapText(line, cols).forEach((part) => printer.println(part)));
     const storeName = warungName || trx.warungName || "Warung";
     printer.alignCenter(); printer.bold(true); printer.setTextDoubleHeight(); printer.println(storeName); printer.setTextNormal(); printer.resetLineSpacing(); printer.bold(false);
+    printNote(headerText);
     if (warungAddress || trx.warungAddress) printer.println(warungAddress || trx.warungAddress);
     if (warungPhone || trx.warungPhone) printer.println(`Telp: ${warungPhone || trx.warungPhone}`);
     printer.println(`${trx.hari}, ${trx.tgl} ${trx.bln} ${trx.thn} - ${trx.jam}:${trx.mnt}:${trx.dtk}`); printer.alignLeft(); printer.drawLine();
@@ -225,10 +229,22 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
       // jalur ESC/POS memang belum pernah mencetak additionals.
       const modifierLine = item.modifierSnapshot ? formatSnapshotLine(item.modifierSnapshot) : "";
       if (modifierLine) printer.println(`   ${modifierLine}`);
+      const note = formatItemNote(item);
+      if (note) printer.println(`   ${note}`);
     });
     printer.drawLine(); kvLine(printer, "SubTotal", fmtRp(trx.subtotal)); printer.bold(true); kvLine(printer, "TOTAL", fmtRp(trx.total ?? trx.subtotal)); printer.bold(false);
-    if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
-    printer.drawLine(); printer.alignCenter(); printer.println("Barang yang sudah dibeli tidak bisa"); printer.println("dikembalikan"); printer.println("Terimakasih"); printer.cut();
+    if (trx.metodeBayar === "cash") { kvLine(printer, "Bayar", fmtRp(trx.bayar)); printer.println(trx.type === "NON_SALES" ? "TANPA PEMBAYARAN" : cashPaymentNote(trx.bayar, trx.total) || "LUNAS"); }
+    printer.drawLine();
+    // Gaya Warung: padanan teks dari footer TAGGED di resi HTML.
+    if (receiptStyle === "warung" && tagTotals.length) {
+      printer.println("TAGGED");
+      tagTotals.forEach(({ label, qty }) => kvLine(printer, `TOTAL (${label}) :`, String(qty)));
+      printer.drawLine();
+    }
+    printer.alignCenter();
+    if (String(footerText || "").trim()) printNote(footerText);
+    else { printer.println("Barang yang sudah dibeli tidak bisa"); printer.println("dikembalikan"); printer.println("Terimakasih"); }
+    printer.cut();
   };
   
 ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm, paperFormat }) => {
@@ -279,15 +295,15 @@ ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm
       });
     });
   });
-ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidthMm, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = [] }) => {
+ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidthMm, warungName, warungAddress, warungPhone, operatorName, cats = [], customerEnabled = true, receiptAdditionals = [], receiptHeaderText = "", receiptFooterText = "", receiptStyle = "resto", tagTotals = [] }) => {
     const selectedName = printerName || "auto";
     try {
       const paperW = normalizePaperWidthMm(paperWidthMm);
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
-      if (!formatSnapshotLine) ({ formatSnapshotLine, receiptBasePrice } = await import("./modifier-format.js"));
-      buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals);
+      if (!formatSnapshotLine) ({ formatSnapshotLine, formatItemNote, receiptBasePrice } = await import("./modifier-format.js"));
+      buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals, { headerText: receiptHeaderText, footerText: receiptFooterText, receiptStyle, tagTotals, cols: charsPerLineForWidth(paperW) });
       await printer.execute();
       console.log("[ESC/POS] Print successful to:", selectedName);
       return { ok: true };

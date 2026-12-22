@@ -5,18 +5,19 @@
 // (map menuId -> [{ bahanId, qty }]), bahan baku dari utilities/bahanBaku.js.
 // Flag: advancedFeatures.resepHpp.
 
-import { isFreeTrx } from "./calculations.js";
+import { isUnpaidTrx } from "./calculations.js";
 // Logika pemakaian bahan (efek modifier + delta dari item) tinggal di
 // electron/bahan-logic.js supaya main process memakai implementasi yang sama
 // saat memotong stok. Re-export menjaga import lama tetap jalan.
 import {
   recipeEffectsFromSnapshot,
   hasRecipeEffects,
+  hasCustomRecipe,
   effectiveRecipeQuantities,
   bahanDeltasFromItems,
 } from "../../electron/bahan-logic.js";
 
-export { recipeEffectsFromSnapshot, hasRecipeEffects, effectiveRecipeQuantities, bahanDeltasFromItems };
+export { recipeEffectsFromSnapshot, hasRecipeEffects, hasCustomRecipe, effectiveRecipeQuantities, bahanDeltasFromItems };
 
 // Hitung HPP satu resep. resep: [{ bahanId, qty }]. bahanList: array bahan baku.
 export function hppFromResep(resep = [], bahanList = []) {
@@ -56,11 +57,12 @@ export function marginFromResep(hargaJual = 0, resep = [], bahanList = []) {
   return { hpp, profit, marginPct: jual > 0 ? profit / jual : 0 };
 }
 
-// HPP per sale unit, using the immutable recipe effects stored in the item.
+// HPP per sale unit, using the immutable recipe effects and skipped ingredients
+// (tanpaBahan) stored in the item.
 export function hppForItem(item = {}, resep = {}, bahanList = []) {
   const menuId = String(item?.id ?? "").trim();
   const lines = Array.isArray(resep?.[menuId]) ? resep[menuId] : [];
-  const quantities = effectiveRecipeQuantities(lines, item?.modifierSnapshot);
+  const quantities = effectiveRecipeQuantities(lines, item?.modifierSnapshot, item?.tanpaBahan);
   const bahanMap = new Map((Array.isArray(bahanList) ? bahanList : [])
     .map((bahan) => [String(bahan?.id ?? "").trim(), bahan]));
   let hpp = 0;
@@ -134,7 +136,7 @@ export function bahanStockRows({ resep = {}, bahanBaku = [], menu = [], trxs = [
   const list = Array.isArray(trxs) ? trxs : [];
   const consumed = new Map(); // bahanId -> { qty, qtyGratis }
   for (const trx of list) {
-    const gratis = isFreeTrx(trx);
+    const gratis = isUnpaidTrx(trx);
     for (const item of Array.isArray(trx?.items) ? trx.items : []) {
       const deltas = bahanDeltasFromItems([item], resep, 1);
       const entries = Object.entries(deltas);

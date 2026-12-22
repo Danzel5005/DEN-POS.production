@@ -23,8 +23,26 @@ function create(ctx) {
   function ingredientsEnabled() {
     try {
       const settings = ctx.rJSON(ctx.files.settings) || {};
-      return settings.advancedFeatures?.enabled === true && settings.advancedFeatures?.bahanBaku === true;
+      const adv = settings.advancedFeatures || {};
+      // Resep & Bahan Baku satu fitur; "atau" untuk settings.json lama yang
+      // baru menyalakan salah satunya.
+      return adv.enabled === true && (adv.bahanBaku === true || adv.resepHpp === true);
     } catch { return false; }
+  }
+
+  // Id menu yang stoknya otomatis dari resep (stok manualnya terkunci).
+  // Cermin sinkron dari punyaResep() di bahan-logic.js.
+  function recipeMenuIds() {
+    if (!ingredientsEnabled()) return new Set();
+    return new Set(Object.entries(resepStore())
+      .filter(([, lines]) => Array.isArray(lines) && lines.some((l) => String(l?.bahanId || "").trim() && Number(l?.qty) > 0))
+      .map(([menuId]) => String(menuId)));
+  }
+
+  // { [menuId]: { stok, kurang } } untuk snapshot cloud; {} bila fitur mati.
+  async function recipeMenuStock() {
+    if (!ingredientsEnabled()) return {};
+    return (await bahanLogic()).stokMenuResep(resepStore(), loadBahanList());
   }
 
   // Delta bahan untuk satu transaksi penjualan, atau {} bila fitur mati.
@@ -54,7 +72,7 @@ function create(ctx) {
   // dalam transaksi perubahan stok. Kegagalan mencatat TIDAK boleh membatalkan
   // stok/pembayaran, jadi hanya di-log.
   function logBahanMovement(id, data, type, delta, stokAfter, ref = null) {
-    if (!delta) return;
+    if (!delta && type !== "initial") return;
     try {
       let nama = id;
       try { nama = JSON.parse(data || "{}").nama || id; } catch { /* pakai id */ }
@@ -77,7 +95,7 @@ function create(ctx) {
     if (!existing) {
       ctx.db.prepare("INSERT INTO ingredients (id, stok, data, updated_at) VALUES (?, ?, ?, ?)")
         .run(id, value, data, item.updatedAt || null);
-      if (value > 0) logBahanMovement(id, data, "initial", value, value);
+      logBahanMovement(id, data, "initial", value, value);
       return true;
     }
     // Stok existing dipertahankan kecuali overwriteStock diminta.
@@ -149,8 +167,8 @@ function create(ctx) {
         if (delta === 0) continue;
         const row = getRow.get(String(id));
         if (!row) continue; // bahan sudah dihapus
-        // Clamp >= 0 sama seperti applyBahanDelta di bahan-logic.js.
-        const next = Math.max(0, (Number(row.stok) || 0) + delta);
+        // Boleh minus, sama seperti applyBahanDelta di bahan-logic.js.
+        const next = Math.round(((Number(row.stok) || 0) + delta) * 1e6) / 1e6;
         if (next === Number(row.stok)) continue;
         setRow.run(next, now, String(id));
         logBahanMovement(id, row.data, meta.type || "adjust", next - (Number(row.stok) || 0), next, meta.ref ?? null);
@@ -173,7 +191,9 @@ function create(ctx) {
   //   deltas: { [bahanId]: qty }   qty = TAMBAHAN (dijumlahkan dengan stok saat
   //                                ini di dalam transaksi, jadi penjualan yang
   //                                terjadi selama daftar disiapkan tidak hilang)
-  //   sets:   [{ id, stok }]       stok akhir eksplisit (sheet BahanBaku)
+  //   sets:   [{ id, stok }]       STOK AWAL baru (sheet BahanBaku). Restock &
+  //                                pemakaian yang sudah tercatat tetap berlaku,
+  //                                jadi stok bergeser sebesar selisih stok awal.
   //   harga:  [{ id, hargaSatuan }] perbarui harga beli/satuan
   // Hanya baris yang disebut di payload yang disentuh — pengganti
   // `overwriteStock` yang dulu menimpa stok SELURUH daftar.
@@ -206,16 +226,18 @@ function create(ctx) {
     const setFull = ctx.db.prepare("UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?");
     const skipped = [];
     ctx.db.transaction(() => {
+      const awal = [...ops.values()].some((o) => o.set !== null) ? ctx.stockSummary("bahan") : {};
       for (const [id, o] of ops) {
         const row = getRow.get(id);
         if (!row) { skipped.push(id); continue; }
         const base = Number(row.stok) || 0;
-        // `set` = stok akhir eksplisit, `add` = restock delta. Bila keduanya
-        // ada untuk bahan yang sama, delta ditambahkan DI ATAS nilai set
-        // supaya restock tidak hilang diam-diam.
-        const start = o.set !== null ? o.set : base;
-        const next = Math.max(0, start + o.add);
-        logBahanMovement(id, row.data, "adjust", start - base, start);
+        // `set` = stok awal baru, `add` = restock delta di atasnya.
+        const geser = o.set !== null ? o.set - (awal[id]?.stokAwal ?? base) : 0;
+        // Tidak di-clamp: stok minus ditutup oleh restock, dan Stok Awal yang
+        // tercatat tetap = angka di Excel.
+        const start = base + geser;
+        const next = Math.round((start + o.add) * 1e6) / 1e6;
+        logBahanMovement(id, row.data, "set-awal", geser, start);
         logBahanMovement(id, row.data, o.add > 0 ? "in" : "adjust", next - start, next);
         if (o.harga === undefined) {
           if (next !== base) setStok.run(next, now, id);
@@ -324,7 +346,8 @@ function create(ctx) {
         if (!row) return { ok: false, error: "bahan tak ada" };
         ctx.db.transaction(() => {
           ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?").run(value, now, String(id));
-          logBahanMovement(id, row.data, "adjust", value - (Number(row.stok) || 0), value);
+          // "edit" dihitung sebagai restok di Laporan Stok; Stok Awal tidak berubah.
+          logBahanMovement(id, row.data, "edit", value - (Number(row.stok) || 0), value);
         })();
         return { ok: true, ingredients: loadBahanList() };
       } catch (err) { console.error("[bahan-stock-set] Error:", err.message); return { ok: false, error: err.message }; }
@@ -373,7 +396,7 @@ function create(ctx) {
 
   }
 
-  return { bahanLogic, resepStore, ingredientsEnabled, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
 }
 
 module.exports = { create };

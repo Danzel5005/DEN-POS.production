@@ -31,6 +31,7 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
   const { create: createTransactions } = require("./transactions.cjs");
   const { create: createTrash } = require("./trash.cjs");
   const { create: createActivityLog } = require("./activity-log.cjs");
+  const { create: createSandbox } = require("./sandbox.cjs");
 
   // Urutan pembuatan tidak penting (ctx bersifat mutable), tapi register()
   // baru dipanggil setelah semua modul mengisi ctx.
@@ -41,10 +42,11 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
   const transactions = createTransactions(ctx);
   const trash = createTrash(ctx);
   const activityLog = createActivityLog(ctx);
+  const sandbox = createSandbox(ctx);
 
-  Object.assign(ctx, replaceAllModule, products, ingredients, shifts, transactions, trash, activityLog);
+  Object.assign(ctx, replaceAllModule, products, ingredients, shifts, transactions, trash, activityLog, sandbox);
 
-  const modules = [activityLog, products, ingredients, shifts, trash, transactions];
+  const modules = [activityLog, sandbox, products, ingredients, shifts, trash, transactions];
 
   function registerHandlers() {
     for (const mod of modules) mod.register(ipcMain);
@@ -161,6 +163,8 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
     applyStockDelta: products.applyStockDelta,
     applyIngredientDelta: ingredients.applyIngredientDelta,
     loadBahanList: ingredients.loadBahanList,
+    ingredientsEnabled: ingredients.ingredientsEnabled,
+    recipeMenuStock: ingredients.recipeMenuStock,
     replaceBahanList: ingredients.replaceBahanList,
     saveBahanList: ingredients.saveBahanList,
     applyRemoteMenuRestock: products.applyRemoteMenuRestock,
@@ -176,6 +180,8 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
     countUnsyncedTransactions: transactions.countUnsyncedTransactions,
     listUnsyncedTransactions: transactions.listUnsyncedTransactions,
     markTransactionsSynced: transactions.markTransactionsSynced,
+    sandboxActive: sandbox.sandboxActive,
+    sandboxRecover: sandbox.sandboxRecover,
   };
 }
 

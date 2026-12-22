@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.3` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.4` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -14,13 +14,19 @@ Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan
 
 - Login pengguna dan pemilihan operator aktif.
 - Shift kerja dengan nomor shift, Petty Cash awal dan pengeluaran, status aktif/tertutup, serta ringkasan saldo saat shift ditutup.
+- Jenis shift dipilih saat login:
+	- `NORMAL`: transaksi biasa.
+	- `TANPA TRANSAKSI`: pembayaran ditolak selama shift berjalan. Admin dapat berganti antara `NORMAL` dan `TANPA TRANSAKSI` dari header.
+	- `PERBAIKAN–UJI COBA`: transaksi, stok, open bill, dan Petty Cash dikembalikan seperti semula saat shift ditutup. Perubahan menu, harga, dan pengaturan tetap tersimpan. Sync Cloud dijeda selama shift ini.
 - Pencarian menu, filter kategori, keranjang, ubah kuantitas, hapus item, dan drawer keranjang.
 - Dukungan barcode melalui keyboard wedge. Pada Windows, aplikasi juga mencoba membaca scanner USB HID secara langsung melalui `node-hid`.
-- Harga menu, harga modal, stok terbatas atau stok tanpa batas.
+- Harga menu, harga modal, stok terbatas atau stok tanpa batas. Menu yang memiliki resep memakai stok otomatis dari bahan baku.
+- Catatan per item, misalnya `(tanpa telur)`, melalui **+ Catatan** pada setiap baris keranjang. Catatan tampil di keranjang, pembayaran, resi, Open Bill, Riwayat, dan KDS. Porsi biasa dan porsi dengan catatan menjadi baris terpisah.
+- Kode & Kategori untuk pesanan tanpa pembayaran: `OWN` pemilik, `KRY` karyawan, `TST` testing, `KMP` komplain, `PRM` promo, dan `LNY` lainnya. Stok tetap terpotong, tetapi pesanan tidak dihitung sebagai pendapatan.
 - Diskon bertingkat berdasarkan kuantitas item.
 - Diskon loyalty tier yang dapat ditumpuk dengan diskon bertingkat ketika fitur pelanggan tambahan aktif.
 - Pajak dan service yang dapat diaktifkan serta dikonfigurasi dari Settings.
-- Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Resi.
+- Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Tampilan Keranjang.
 - Field tambahan checkout dan struk yang dapat dibuat, diubah, diwajibkan, disembunyikan, atau dihapus.
 - Data pelanggan atau member yang dipilih dari pemilih pelanggan, lalu disimpan pada transaksi dan ditampilkan di struk.
 - Modal pembayaran menampilkan ringkasan subtotal, diskon, pajak, service, total, serta informasi pelanggan/Table/Pax sesuai pengaturan.
@@ -60,15 +66,19 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 
 - Riwayat transaksi dengan filter tanggal, filter shift, pengurutan, pagination, dan tampilan per hari atau per shift.
 - Tampilan per shift dapat dipilih melalui pemilih shift dan dikelompokkan per shift. Shift aktif diberi penanda hijau serta ditampilkan di atas shift terbaru hingga terlama. Ketika terdapat lebih dari lima shift, daftar ditampilkan secara ringkas dengan opsi menampilkan semua shift.
+- Riwayat menampilkan 30 grup hari atau shift per tampilan, dengan tombol untuk memuat berikutnya.
+- Admin dapat mengubah Kode & Kategori transaksi dari Riwayat. Angka penjualan asli disimpan sehingga transaksi dapat dikembalikan ke Normal.
 - Detail transaksi dan penghapusan transaksi individual.
 - Penghapusan seluruh transaksi dengan buffer undo selama 9 detik.
 - Tempat sampah transaksi di Settings → Tempat Sampah: transaksi yang dihapus (satu per satu atau seluruhnya) disimpan 30 hari, dapat dipulihkan bersama stoknya, atau dihapus permanen lebih awal. Bila nomor transaksinya sudah dipakai transaksi baru, nomor yang dipulihkan digeser otomatis (+100, lalu +1000, dan seterusnya) sampai tidak bentrok.
 - Laporan keuangan per shift atau seluruh shift: pendapatan, modal, laba/rugi, dan margin.
-- Total Pax dan rata-rata belanja per Pax hanya ditampilkan jika fitur Pax pada Settings → Resi aktif.
+- Total Pax dan rata-rata belanja per Pax hanya ditampilkan jika fitur Pax pada Settings → Tampilan Keranjang aktif.
 - Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
-- Laporan stok lengkap: stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP.
+- Laporan Tutup Hari per shift, atau gabungan **Semua Shift** sesuai filter tanggal, dengan format yang sama. Semua tag kategori ditampilkan walaupun nilainya 0.
+- Filter tanggal berlaku untuk semua ekspor CSV di halaman Laporan.
+- Laporan stok lengkap: stok awal, total restok, total akumulasi, dan stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP. Pada menu ber-resep, stok awal dan restok berisi `-` karena dicatat pada bahan bakunya.
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.
@@ -109,7 +119,7 @@ Fitur loyalty aktif ketika grup "Fitur Pelanggan Tambahan" dinyalakan dari tab F
 
 - Tingkat loyalty (tier) didefinisikan sebagai daftar tingkatan dengan ambang total belanja dan persentase diskon.
 - Tier pelanggan ditentukan otomatis dari total belanja pelanggan tersebut dan diskon tier otomatis diterapkan pada keranjang.
-- Dasar perhitungan tier dapat dipilih dari Settings pada tab Harga:
+- Dasar perhitungan tier dapat dipilih dari Settings pada tab Fitur Lanjutan:
 	- `Transaksi` (default): tier dihitung dari subtotal transaksi yang sedang berjalan.
 	- `Lifetime`: tier dihitung dari akumulasi seluruh belanja pelanggan, diambil dari agregasi `customer-totals` pada database.
 - Badge tier pelanggan ditampilkan pada keranjang dan pada layar kasir.
@@ -117,17 +127,24 @@ Fitur loyalty aktif ketika grup "Fitur Pelanggan Tambahan" dinyalakan dari tab F
 
 ### Bahan baku, supplier, dan resep (HPP)
 
-Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan" dinyalakan dari tab Fitur Lanjutan di Settings.
+Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku**, pada Settings → Fitur Lanjutan. Database Supplier memiliki saklar terpisah.
 
 - Bahan baku: daftar bahan dengan satuan, harga beli, dan stok, beserta operasi tambah, ubah, dan hapus.
 - Supplier: daftar pemasok dengan kontak dan catatan, beserta operasi tambah, ubah, dan hapus.
 - Resep dan HPP: setiap menu dapat memiliki resep berisi bahan baku beserta jumlah pemakaian. Harga modal (HPP) menu dihitung dari resep, sehingga biaya modal tidak lagi diisi manual.
-- Pemakaian bahan baku dari resep ikut dipotong ketika transaksi berhasil dibayar.
+- Pemakaian bahan baku dari resep ikut dipotong ketika transaksi dibayar atau disimpan sebagai open bill.
+- **Stok menu otomatis:** stok menu ber-resep adalah jumlah porsi yang masih bisa dibuat dari bahan yang paling sedikit. Isi keranjang dan efek resep modifier ikut dihitung, sehingga menu lain yang memakai bahan yang sama langsung ikut berkurang.
+- Stok manual menu ber-resep dikunci di form Edit Menu, dan menu tersebut tidak muncul di Stok Masuk maupun Opname. Angka manualnya tetap disimpan dan dipakai kembali jika fitur dimatikan.
+- **Saat bahan habis** (Settings → Fitur Lanjutan):
+	- `Peringatan` (default): menu tetap bisa dijual. Form catatan terbuka otomatis dengan daftar bahan resep; bahan yang dicentang tidak dipakai, tidak memotong stok, dan tidak masuk HPP. Bahan habis yang tidak dicentang tetap dihitung, sehingga stoknya menjadi minus sampai direstock.
+	- `Blokir`: menu tidak bisa dipesan sampai bahannya diisi lagi.
+- Harga jual tidak berubah ketika ada bahan yang tidak dipakai.
+- **Restock Banyak** pada panel Bahan Baku mencatat tambahan stok banyak bahan sekaligus.
 - Opsi `canViewCost` mengatur apakah harga modal dan laba ditampilkan pada antarmuka.
 
 ### Impor menu dan HPP dari Excel
 
-- Impor membaca satu file `.xlsx` dengan tiga sheet yang dikenali: `Menu`, `BahanBaku`, dan `Resep`.
+- Impor membaca satu file `.xlsx` dengan empat sheet yang dikenali: `Menu`, `BahanBaku`, `Resep`, dan `Restock` (tambahan stok bahan, bukan stok akhir).
 - Setiap baris divalidasi dan diklasifikasikan sebagai baris baru, baris yang bertentangan dengan data yang ada, atau baris error, lalu ditampilkan sebagai rencana impor sebelum diterapkan.
 - Kategori baru dibuat otomatis ketika belum tersedia.
 - Stok yang sudah ada tidak pernah ditimpa oleh nilai dari file impor.
@@ -143,8 +160,9 @@ Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan
 ### Peringatan stok menipis
 
 - Panel peringatan stok pada halaman Kelola Menu yang memisahkan item habis (`stok` sama dengan 0) dan item menipis.
-- Ambang batas stok menipis diatur dari Settings pada tab Harga dan dibatasi ke rentang 1 sampai 999, dengan default 5.
+- Ambang batas stok menipis diatur dari Settings pada tab Tampilan Keranjang dan dibatasi ke rentang 1 sampai 999, dengan default 5.
 - Item dengan stok tanpa batas (`stok` bernilai `null`) tidak pernah memicu peringatan. Nilai `NaN` dan `Infinity` tidak diperlakukan sebagai stok yang valid.
+- Menu ber-resep tidak masuk panel ini karena restocknya dilakukan pada bahan baku.
 - Saran jumlah pembelian ulang untuk tiap item yang perlu diisi kembali.
 - Ekspor daftar pengisian ulang ke CSV.
 - Kecepatan penjualan per item dihitung dari transaksi, dengan transaksi void dikecualikan agar saran pengisian mencerminkan permintaan nyata.
@@ -157,7 +175,9 @@ Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan
 
 ### Struk dan printer
 
-- Preview struk sebelum transaksi dicetak.
+- Preview struk sebelum transaksi dicetak, dan Preview Resi pada Settings → Tampilan Keranjang.
+- Dua Gaya Resi: `Warung` dan `Resto`. Header dan footer kustom ikut tercetak pada printer thermal.
+- Catatan item tampil di bawah nama item. Struk Bluetooth Android belum mendukung Gaya Resi dan catatan item.
 - Printer thermal melalui ESC/POS dan `node-thermal-printer`.
 - Baris item menampilkan total di sisi kanan, harga dasar di bawah nama, lalu rincian modifier. Total baris tetap mencakup penyesuaian modifier.
 - Printer sistem atau printer PDF melalui API print Electron.
@@ -166,7 +186,7 @@ Fitur ini aktif ketika grup "Pengaturan Bahan Baku, Supplier, dan Harga tambahan
 - Isi struk dapat mencakup logo, nama warung, alamat, telepon, waktu, nomor transaksi, kasir, pelanggan, metode pembayaran, item, tambahan minuman, subtotal, pajak, service, diskon, total, pembayaran, kembalian, gambar QRIS, dan catatan footer.
 - Nama warung pada struk mengikuti nilai yang diisi pengguna di Settings, bukan label umum.
 - Baris pelanggan hanya muncul ketika nama pelanggan tersedia, dan menampilkan nama beserta telepon jika nomor telepon ada.
-- Gambar QRIS yang diunggah pengguna pada pengaturan QRIS tampil pada struk ketika pembayaran memakai metode QRIS.
+- Gambar QRIS yang diunggah pengguna pada pengaturan QRIS tampil pada struk ketika pembayaran memakai metode QRIS. Ukurannya menyesuaikan otomatis tanpa terpotong.
 - Pajak dan service hanya muncul pada struk ketika diaktifkan di Settings.
 - Printer dipilih dari Settings. Printer PDF tidak diproses sebagai printer thermal ESC/POS.
 - **Cash Drawer (desktop):** perintah RAW ESC/POS dikirim ke nama printer Windows yang dipilih; tidak bergantung pada fitur drawer dari driver vendor. Pembukaan otomatis hanya terjadi setelah pembayaran berhasil jika label metode pembayaran adalah tepat `Cash` atau `Tunai` (tanpa membedakan kapitalisasi). Admin juga dapat membuka laci secara manual dari layar Kasir.
@@ -184,11 +204,14 @@ Settings ditampilkan sebagai modal dengan tab berikut:
 | `Nama Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
 | `Metode Bayar` | Metode pembayaran beserta kategori cash, QRIS, atau custom. |
 | `QRIS` | Gambar QRIS per metode pembayaran yang sesuai. |
-| `Resi` | Field struk dan tambahan checkout, status wajib isi, serta pajak dan service. |
-| `Harga` | Diskon bertingkat, pajak dan service, serta ambang batas stok menipis. |
+| `Tampilan Keranjang` | Preview Resi, Gaya Resi, header/footer, field checkout dan struk, diskon bertingkat, diskon manual, pajak dan service, Kode & Kategori, serta batas stok menipis. |
 | `Backup` | Backup, restore, dan pemeriksaan data. |
 | `Kelola Pengguna` | Menambah dan menghapus pengguna, serta mengubah password. |
-| `Fitur Lanjutan` | Master switch dan saklar tiap fitur: laporan tambahan (Insight, PDF, Cash Flow, Presensi), Loyalty Tier, serta fitur bahan baku, supplier, resep, dan HPP. |
+| `Fitur Lanjutan` | Master switch dan saklar tiap fitur: laporan tambahan (Insight, PDF, Cash Flow, Presensi), Loyalty Tier beserta basisnya, Resep & Bahan Baku, Database Supplier, dan pilihan **Saat bahan habis**. |
+| `Sync Cloud` | URL backend, pairing perangkat, dan status sinkronisasi. |
+| `KDS` | Pengaturan layar dapur. |
+| `Tempat Sampah` | Transaksi yang dihapus, dapat dipulihkan selama 30 hari. |
+| `Status Lisensi` | Status dan sisa waktu lisensi perangkat. |
 
 Catatan:
 
@@ -197,7 +220,7 @@ Catatan:
 - Field struk dapat ditambah, diubah, diwajibkan, atau dihapus, termasuk field bawaan seperti nomor meja dan jumlah pax.
 - Fitur Table, Pax, dan nama pelanggan mengatur informasi yang ditampilkan pada checkout dan modal resi; metrik Pax pada Laporan hanya muncul saat fitur Pax aktif.
 - Diskon bertingkat dan kategori pengeluaran shift tetap dikelola dari Settings.
-- Basis tier loyalty (`Transaksi` atau `Lifetime`) diatur dari tab Harga.
+- Basis tier loyalty (`Transaksi` atau `Lifetime`) diatur dari tab Fitur Lanjutan.
 - Tab Fitur Lanjutan mengatur master switch dan tiap fitur lanjutan; halaman Fitur Lanjutan dan pengaturan Presensi hanya dapat diakses oleh admin.
 - Cash Drawer desktop dikonfigurasi pada tab Printer; konfirmasi port RJ11/RJ12 wajib sebelum tes, pembukaan otomatis, atau tombol manual tersedia.
 
@@ -614,6 +637,11 @@ Deploy: `npx wrangler deploy` dari `monitoring-frontend/`. Tidak ada binding R2,
 4. Jalankan aplikasi kembali. Recovery WAL dilakukan saat startup.
 5. Jangan mengedit SQLite atau JSON secara manual sebelum membuat salinan.
 
+### Stok menu berbeda dari angka yang pernah diisi
+
+- Menu yang memiliki resep memakai stok otomatis dari bahan baku selama Resep & Bahan Baku menyala. Ubah stok bahannya, bukan stok menunya.
+- Stok bahan minus berarti bahan dijual saat stoknya sudah habis. Lakukan restock atau perbarui sisa stok bahan tersebut.
+
 ### Printer thermal gagal
 
 - Pastikan printer terlihat di Windows dan dipilih dari Settings.
@@ -660,7 +688,7 @@ Lisensi memang terikat hardware ID dan epoch. Catat Hardware ID yang tampil pada
 
 ### Impor Excel gagal atau sebagian baris ditolak
 
-- Pastikan file berekstensi `.xlsx` dan memiliki sheet bernama `Menu`, `BahanBaku`, atau `Resep`.
+- Pastikan file berekstensi `.xlsx` dan memiliki sheet bernama `Menu`, `BahanBaku`, `Resep`, atau `Restock`.
 - Baris yang bertentangan dengan data yang ada ditandai sebagai konflik dan baris tidak valid ditandai sebagai error pada rencana impor, bukan langsung diterapkan.
 - Stok yang sudah ada tidak ditimpa oleh file impor; perbarui stok melalui pengelolaan menu atau bahan baku.
 - Ketika sheet `Resep` terisi, nilai HPP mengikuti resep dan mengabaikan kolom `modal` manual pada sheet menu.

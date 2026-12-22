@@ -23,9 +23,13 @@ function normalizeBahan(item = {}) {
   };
 }
 
+// Buang noise pecahan (0.1 + 0.2) supaya stok & porsi tidak meleset.
+const roundStok = (n) => Math.round(n * 1e6) / 1e6;
+
 // applyBahanDelta — terapkan delta pemakaian ke daftar bahan baku.
-// deltas: { [bahanId]: delta }. Stok di-clamp ke >= 0 (mirror applyStockDelta
-// di main process untuk stok menu). Fungsi murni: mengembalikan list BARU.
+// deltas: { [bahanId]: delta }. Stok BOLEH minus: bahan yang kurang tetap
+// tercatat terpakai, lalu tertutup oleh restock berikutnya. Mirror
+// applyIngredientDelta di main process. Fungsi murni: mengembalikan list BARU.
 //   { list, changed } — changed: true bila ada nilai yang benar-benar berubah.
 function applyBahanDelta(list = [], deltas = {}, now = "") {
   const src = Array.isArray(list) ? list : [];
@@ -37,8 +41,8 @@ function applyBahanDelta(list = [], deltas = {}, now = "") {
     if (d === undefined || d === null) return b;
     const delta = Number(d) || 0;
     if (delta === 0) return b;
-    const after = Math.max(0, b.stok + delta);
-    if (after === b.stok) return b; // sudah 0 & makin dipotong → tak berubah
+    const after = roundStok(b.stok + delta);
+    if (after === b.stok) return b;
     changed = true;
     return { ...b, stok: after, updatedAt: now || b.updatedAt };
   });
@@ -64,8 +68,9 @@ function hasRecipeEffects(snapshot) {
 
 // effectiveRecipeQuantities — qty bahan per SATU porsi setelah efek modifier.
 // Map bahanId -> qty (hanya qty > 0). Dipakai HPP dan pemotongan stok supaya
-// keduanya selalu sepakat.
-function effectiveRecipeQuantities(lines, snapshot) {
+// keduanya selalu sepakat. `tanpaBahan` = id bahan yang dicentang kasir
+// sebagai tidak dipakai; bahan itu tidak dihitung sama sekali.
+function effectiveRecipeQuantities(lines, snapshot, tanpaBahan = []) {
   const base = new Map();
   for (const line of Array.isArray(lines) ? lines : []) {
     const bahanId = String(line?.bahanId || "").trim();
@@ -106,12 +111,46 @@ function effectiveRecipeQuantities(lines, snapshot) {
       }, 0);
     if (qty > 0) result.set(bahanId, qty);
   }
+  for (const id of Array.isArray(tanpaBahan) ? tanpaBahan : []) result.delete(String(id));
   return result;
+}
+
+// true bila pemakaian bahan item ini berbeda dari resep katalognya.
+function hasCustomRecipe(item) {
+  return hasRecipeEffects(item?.modifierSnapshot) || item?.tanpaBahan?.length > 0;
+}
+
+// Menu dianggap ber-resep bila punya minimal satu baris { bahanId, qty > 0 }.
+function punyaResep(lines) {
+  return effectiveRecipeQuantities(lines).size > 0;
+}
+
+// stokMenuResep — stok otomatis menu ber-resep: jumlah porsi yang bisa dibuat
+// dari bahan yang paling sedikit. Return { [menuId]: { stok, kurang } };
+// `kurang` = nama bahan yang tidak cukup untuk satu porsi. Menu tanpa resep
+// tidak muncul di hasil (stoknya tetap manual).
+function stokMenuResep(resep = {}, bahanList = []) {
+  const bahanMap = new Map((Array.isArray(bahanList) ? bahanList : []).map((b) => [String(b?.id ?? "").trim(), b]));
+  const out = {};
+  for (const [menuId, lines] of Object.entries(resep || {})) {
+    const quantities = effectiveRecipeQuantities(lines);
+    if (!quantities.size) continue;
+    let stok = Infinity;
+    const kurang = [];
+    for (const [bahanId, qty] of quantities) {
+      const bahan = bahanMap.get(bahanId);
+      const porsi = bahan ? Math.max(0, Math.floor((Number(bahan.stok) || 0) / qty + 1e-9)) : 0;
+      if (porsi < 1) kurang.push(bahan?.nama || "bahan terhapus");
+      stok = Math.min(stok, porsi);
+    }
+    out[menuId] = { stok, kurang };
+  }
+  return out;
 }
 
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep.
-// items   : [{ id, qty, baseQty? }] (qty selalu satuan dasar; baseQty dipakai
+// items   : [{ id, qty, baseQty?, tanpaBahan? }] (qty selalu satuan dasar; baseQty dipakai
 //           kalau ada, mengikuti logika stockDeltasFromTrx).
 // resep   : map menuId -> [{ bahanId, qty }].
 // sign    : -1 = potong stok (penjualan), +1 = kembalikan stok (void/hapus).
@@ -126,7 +165,7 @@ function bahanDeltasFromItems(items = [], resep = {}, sign = -1) {
     const lines = Array.isArray(resepMap[menuId]) ? resepMap[menuId] : null;
     const soldQty = Math.abs(Number(it?.baseQty ?? it?.qty) || 0);
     if (soldQty === 0) continue;
-    for (const [bahanId, perUnit] of effectiveRecipeQuantities(lines, it?.modifierSnapshot)) {
+    for (const [bahanId, perUnit] of effectiveRecipeQuantities(lines, it?.modifierSnapshot, it?.tanpaBahan)) {
       deltas[bahanId] = (deltas[bahanId] || 0) + sign * soldQty * perUnit;
     }
   }
@@ -138,6 +177,9 @@ export {
   applyBahanDelta,
   recipeEffectsFromSnapshot,
   hasRecipeEffects,
+  hasCustomRecipe,
   effectiveRecipeQuantities,
+  punyaResep,
+  stokMenuResep,
   bahanDeltasFromItems,
 };

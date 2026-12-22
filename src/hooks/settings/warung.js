@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { api } from "../../utilities/utils.js";
-import { normalizeLoyaltyTierBasis, LOYALTY_TIER_BASIS } from "../../constants/advancedFeatures.js";
+import { normalizeLoyaltyTierBasis, LOYALTY_TIER_BASIS, normalizeBahanHabisMode } from "../../constants/advancedFeatures.js";
 
 // Factory for warung identity handlers (name/address/phone). NOT a hook.
 export function createWarungHandlers({ settings, setSettings, toast_, onChange }) {
@@ -65,6 +65,14 @@ export function createWarungHandlers({ settings, setSettings, toast_, onChange }
     );
   }, [settings, toast_, onChange]);
 
+  const setBahanHabisMode = useCallback(async (mode) => {
+    const s = { ...settings, bahanHabisMode: normalizeBahanHabisMode(mode) };
+    await api.saveSettings(s);
+    setSettings(s);
+    onChange?.(s);
+    toast_(s.bahanHabisMode === "blokir" ? "Bahan habis: menu diblokir" : "Bahan habis: beri peringatan", "ok");
+  }, [settings, toast_, onChange]);
+
   // Custom header note on the receipt — rendered centered beneath the logo
   // and store name. Multi-line text is supported (newlines preserved).
   const setReceiptHeaderText = useCallback(async (text) => {
@@ -86,8 +94,26 @@ export function createWarungHandlers({ settings, setSettings, toast_, onChange }
     toast_(next.trim() ? "Footer resi disimpan" : "Footer resi dikosongkan", "ok");
   }, [settings, toast_, onChange]);
 
+  // Gaya Resi: "resto" (bawaan) atau "warung". Dibaca saat cetak, tidak disimpan
+  // di transaksi, jadi cetak ulang resi lama ikut gaya yang sedang dipilih.
+  const setReceiptStyle = useCallback(async (style) => {
+    const next = style === "warung" ? "warung" : "resto";
+    const s = { ...settings, receiptStyle: next };
+    try {
+      const res = await api.saveSettings(s);
+      if (res?.ok === false) throw new Error(res.error);
+    } catch (err) {
+      toast_(err?.message || "Gagal menyimpan Gaya Resi", "err");
+      return;
+    }
+    setSettings(s);
+    onChange?.(s);
+    toast_(`Gaya Resi: ${next === "warung" ? "Warung" : "Resto"}`, "ok");
+  }, [settings, toast_, onChange]);
+
   return {
-    setWarungName, setWarungAddress, setWarungPhone, setCustomerEnabled, setReceiptPartyField, setLoyaltyTierBasis,
+    setReceiptStyle,
+    setWarungName, setWarungAddress, setWarungPhone, setCustomerEnabled, setReceiptPartyField, setBahanHabisMode, setLoyaltyTierBasis,
     setReceiptHeaderText, setReceiptFooterText,
   };
 }

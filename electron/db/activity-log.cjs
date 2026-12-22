@@ -2,7 +2,7 @@
 // Dependensi bersama masuk lewat `ctx` yang dirakit ./index.cjs.
 
 // Satu-satunya whitelist action; dipakai append, restore backup, dan filter list.
-const ACTIONS = new Set(["sales_report_export", "cash_drawer_manual_open", "report_export"]);
+const ACTIONS = new Set(["sales_report_export", "cash_drawer_manual_open", "report_export", "trx_kode_edit"]);
 
 function create(ctx) {
   function loadActivityLog() {

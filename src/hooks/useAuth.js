@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { DEFAULT_USERS, isAdminUser } from "../utilities/users.js";
 import { LS, api } from "../utilities/utils.js";
-import { nextShiftNum, normalizeShiftJenis } from "../utilities/shiftState.js";
+import { nextShiftNum, normalizeShiftJenis, isSandboxShift } from "../utilities/shiftState.js";
 import { getPettyCashCarryIn } from "../utilities/pettyCash.js";
 
 // SESSION_KEY — menyimpan identitas user yang sedang login (hanya username).
@@ -17,6 +17,8 @@ import { getPettyCashCarryIn } from "../utilities/pettyCash.js";
 // users terbaru saat restore — jadi akun yang dihapus/diturunkan haknya tidak
 // bisa "hidup kembali" sebagai admin dari sesi lama.
 const SESSION_KEY = "ykk_session_user";
+// Pesan sekali tampil di layar login setelah renderer dimuat ulang.
+const LOGIN_NOTICE_KEY = "ykk_login_notice";
 
 // resolveSessionUser — keputusan murni: user mana (kalau ada) yang boleh
 // dipulihkan sebagai sesi login.
@@ -130,8 +132,22 @@ function useAuth({ getNow, toast_ }) {
     };
     const preparedShift = typeof beforeOpenShift === "function" ? await beforeOpenShift(shift) : shift;
     if (!preparedShift) return false;
+    // Uji coba: titik kembali dibuat SEBELUM shift disimpan, supaya shift ini
+    // ikut hilang saat data dikembalikan.
+    if (isSandboxShift(preparedShift)) {
+      const begin = await api.sandboxBegin();
+      if (!begin?.ok) {
+        setLoginForm(f => ({ ...f, error: begin?.error || "Mode uji coba gagal dimulai" }));
+        return false;
+      }
+    }
     const next = [...shifts, preparedShift];
-    await api.saveShifts(next);
+    const saved = await api.saveShifts(next);
+    if (saved?.ok === false) {
+      if (isSandboxShift(preparedShift)) await api.sandboxEnd();
+      setLoginForm(f => ({ ...f, error: "Shift gagal disimpan. Coba lagi." }));
+      return false;
+    }
     setShifts(next);
     setActiveShift(preparedShift);
     setSelectedShiftId(preparedShift.id);
@@ -139,7 +155,9 @@ function useAuth({ getNow, toast_ }) {
     setCurrentUser(u);
     // Persist identitas sesi supaya hak admin tetap ada setelah reload/restart.
     LS(SESSION_KEY, u.username);
-    setLoginForm({ username: "", password: "", jenisShift: "NORMAL", error: "" });
+    // jenisShift sengaja tidak direset di sini: layar login masih tampil selama
+    // animasi, dan pilihan yang kembali ke NORMAL terlihat seperti tidak tersimpan.
+    setLoginForm(f => ({ username: "", password: "", jenisShift: f.jenisShift, error: "" }));
     return true;
   }, [loginForm, shifts, getNow]);
 
@@ -171,7 +189,7 @@ function useAuth({ getNow, toast_ }) {
   // [activeShift, shifts, getNow, toast_] di deps.
   // CATATAN: clearBills DIHAPUS — open bill TIDAK PERNAH dihapus otomatis saat tutup shift.
   // Open bill hanya dihapus jika user sudah membayar/bayar (proses payment).
-  const confirmCloseShift = useCallback(async ({ clearCart }) => {
+  const confirmCloseShift = useCallback(async ({ clearCart, beforeRestore = null }) => {
     const t = getNow();
     // Baca shift terbaru dari storage supaya printCount (diubah main saat
     // cetak laporan) dan field lain tidak tertimpa snapshot state renderer.
@@ -183,6 +201,25 @@ function useAuth({ getNow, toast_ }) {
     const closed = { ...(latestShifts.find(s => s.id === activeShift.id) || activeShift), endTime: t.timestamp, endJam: `${t.jam}:${t.mnt}`, status: "closed" };
     const next = latestShifts.map(s => s.id === closed.id ? closed : s);
     await api.saveShifts(next);
+    if (isSandboxShift(closed)) {
+      // Laporan (bila diminta) dicetak dulu, baru data dikembalikan.
+      try { await beforeRestore?.(); } catch (err) { console.error("[uji coba] cetak laporan gagal:", err); }
+      const ended = await api.sandboxEnd();
+      if (!ended?.ok) {
+        await api.saveShifts(latestShifts); // shift tetap terbuka supaya bisa dicoba lagi
+        toast_(`Data gagal dikembalikan: ${ended?.error || "tidak diketahui"}. Shift belum ditutup.`, "err");
+        return false;
+      }
+      if (ended.restored) {
+        LS(SESSION_KEY, null);
+        await api.authSessionClear?.();
+        clearCart();
+        sessionStorage.setItem(LOGIN_NOTICE_KEY, "Uji coba selesai. Transaksi dan stok kembali seperti sebelum shift uji coba.");
+        window.location.reload(); // semua state renderer dibaca ulang dari data asli
+        return true;
+      }
+    }
+    setLoginForm(f => ({ ...f, jenisShift: "NORMAL" }));
     setShifts(next);
     setActiveShift(null);
     setClosingShift(false);
@@ -196,6 +233,7 @@ function useAuth({ getNow, toast_ }) {
     // Open bill hanya dihapus melalui proses bayar (processPayment) yang memanggil removeBillLocal
     clearCart();
     toast_(`Shift ${closed.shiftNum} ditutup — ${closed.startJam} s/d ${closed.endJam}`, "ok");
+    return true;
   }, [activeShift, shifts, getNow, toast_]);
 
   // ── User management (admin only) ──
@@ -318,4 +356,4 @@ function useAuth({ getNow, toast_ }) {
   };
 }
 
-export { useAuth };
+export { useAuth, LOGIN_NOTICE_KEY };
