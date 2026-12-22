@@ -14,6 +14,16 @@ Status dan tombol **Cek Pembaruan** ada di **Pengaturan → Pembaruan Aplikasi**
 
 ## Merilis versi baru
 
+### Cara cepat: `rilis.bat`
+
+1. Tambahkan bagian `## v1.5.6 — ...` di paling atas `CHANGELOG.md`.
+2. Klik dua kali `rilis.bat`, lalu isi nomor versinya. Bila versi di `package.json` sudah dinaikkan, nomor itu langsung dipakai.
+3. Periksa daftar berkas yang tampil, lalu ketik nomor versi sekali lagi untuk merilis.
+
+Skrip menjalankan test dan build, meng-commit **semua** perubahan di folder ini, lalu mengirim `master` dan tag ke GitHub. Installer untuk kasir dibuat oleh GitHub Actions, bukan diambil dari folder `release/`. Jangan membuat rilisnya manual di GitHub, karena workflow menolak versi yang sudah terbit.
+
+### Cara manual
+
 Contoh untuk `1.5.6`:
 
 1. Tambahkan bagian `## v1.5.6 — ...` di paling atas `CHANGELOG.md`. Isinya menjadi catatan rilis.

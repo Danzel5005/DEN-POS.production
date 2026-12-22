@@ -617,7 +617,7 @@ Worker memanggil `https://api.github.com/repos/<RELEASE_REPO>/releases/latest`, 
 
 Alur rilis:
 
-1. Naikkan versi, lalu push tag `v<versi>`.
+1. Jalankan `rilis.bat` untuk menaikkan versi dan mengirim tag `v<versi>`.
 2. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkan rilis.
 3. Aplikasi pengguna mengunduh versi baru di latar belakang dan memasangnya saat ditutup.
 
