@@ -3,7 +3,6 @@ node_modules/
 jspm_packages/
 .pnp
 .pnp.js
-.github/
 
 # Production / Build outputs
 dist/

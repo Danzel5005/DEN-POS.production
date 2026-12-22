@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { KDS_STATUS_LABEL } from "../../monitoring-frontend/src/utils/kds-contract.js";
+import { existsSync } from "node:fs";
+import * as contract from "../constants/kdsContract.js";
+
+const { KDS_STATUS_LABEL } = contract;
+const webContract = new URL("../../monitoring-frontend/src/utils/kds-contract.js", import.meta.url);
 import { buildKdsTickets } from "./kds.js";
 
 const categories = [{ key: "cat_coffee", label: "Minuman" }];
@@ -68,4 +72,9 @@ describe("buildKdsTickets", () => {
     expect(KDS_STATUS_LABEL).toEqual({ new: "Baru", preparing: "Diproses", ready: "Siap", served: "Diantar", cancelled: "Batal" });
     expect(Object.values(KDS_STATUS_LABEL)).not.toContain("new");
   });
+});
+// Dilewati di CI: monitoring-frontend adalah repo terpisah.
+it.skipIf(!existsSync(webContract))("label KDS desktop sama dengan web", async () => {
+  const web = await import(/* @vite-ignore */ webContract.href);
+  expect({ ...contract }).toEqual({ ...web });
 });

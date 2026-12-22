@@ -1,0 +1,72 @@
+name: Release
+
+# Push tag v* (mis. v1.5.5) → test, build, unggah ke draft, lalu terbitkan.
+# Draft tidak terlihat oleh aplikasi kasir, jadi rilis yang gagal di tengah
+# jalan tidak pernah sampai ke pengguna. Panduan: UPDATER.md
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Tag harus sama dengan versi package.json
+        run: node scripts/release-notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
+
+      # package-lock.json dibuat npm 11; npm 10 bawaan Node 22 menolaknya.
+      - run: npm install -g npm@11.20.0
+
+      - run: npm ci
+
+      # Test kecocokan token lisensi memakai dependensi generator.
+      - run: npm ci --prefix license-generator-android --ignore-scripts
+
+      - name: Modul native harus cocok dengan Electron
+        run: ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron.exe scripts/check-native.cjs
+
+      - run: npm test
+
+      - run: npm run build
+
+      - name: Siapkan draft rilis
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "::error::Rilis $TAG sudah terbit. Naikkan versi, jangan menimpa rilis lama."
+            exit 1
+          fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Package dan unggah installer
+        run: npx electron-builder --win --publish always
+
+      - name: Terbitkan setelah semua berkas lengkap
+        run: |
+          VERSION="${TAG#v}"
+          ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          echo "$ASSETS"
+          for FILE in "DEN-POS-Setup-$VERSION.exe" "DEN-POS-Setup-$VERSION.exe.blockmap" latest.yml; do
+            grep -Fxq "$FILE" <<< "$ASSETS" || { echo "::error::Berkas $FILE tidak ada di rilis."; exit 1; }
+          done
+          gh release edit "$TAG" --draft=false --latest

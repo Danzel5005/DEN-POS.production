@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.5 — Pembaruan aplikasi otomatis
+
+- **Aplikasi memperbarui diri dari GitHub Releases.** Versi baru diunduh di latar
+  belakang dan dipasang saat aplikasi ditutup. Aplikasi tidak pernah restart
+  sendiri.
+- **Tab baru Pengaturan → Pembaruan Aplikasi** menampilkan versi, status, progres
+  unduhan, tombol **Cek Pembaruan**, dan tombol **Restart & Pasang Pembaruan**.
+- Strip kecil di bawah header muncul saat pembaruan siap dipasang. Tombol pasang
+  nonaktif selama keranjang berisi atau pembayaran berlangsung.
+- **Versi ini perlu dipasang manual sekali**, karena versi 1.5.4 ke bawah belum
+  memiliki pembaruan otomatis.
+- Rilis dibuat otomatis oleh GitHub Actions saat tag `v*` di-push. Panduan ada di
+  `UPDATER.md`.
+
+---
+
 ## v1.5.4 — Stok menu otomatis dari resep, catatan item, dan perapian shift & laporan
 
 ### Stok Menu Otomatis dari Resep

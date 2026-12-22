@@ -55,7 +55,7 @@ describe("AdditionalsModal", () => {
       categoryTags,
     }));
 
-    expect(markup).toContain("bisa pilih beberapa");
+    expect(markup).toContain("pilih minimal satu opsi");
     expect(markup.match(/role="checkbox"/g)).toHaveLength(2);
     expect(markup).not.toContain('role="radio"');
   });

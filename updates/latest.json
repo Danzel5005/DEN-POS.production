@@ -1,5 +1,5 @@
 {
-  "version": "1.5.3",
-  "notes": "Cabang (branch) untuk store: pairing perangkat wajib lewat admin cabang, isolasi data per cabang, audit akses perangkat, CORS dibatasi, rate limit endpoint perangkat.",
+  "version": "1.5.5",
+  "notes": "Pembaruan otomatis. Pasang versi ini sekali secara manual; versi berikutnya diunduh sendiri di latar belakang.",
   "url": "https://github.com/Danzel5005/DEN-POS.production/releases/latest"
 }

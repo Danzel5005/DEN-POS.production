@@ -13,3 +13,4 @@ export * from "./KdsSettingsTab.jsx";
 export * from "./RecycleBinSettingsTab.jsx";
 export * from "./ModifierSettingsTab.jsx";
 export * from "./LicenseSettingsTab.jsx";
+export * from "./UpdateSettingsTab.jsx";

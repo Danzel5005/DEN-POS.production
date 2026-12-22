@@ -9,8 +9,11 @@ import Header from "./screens/Workspace/Header.jsx";
 import ModalStack from "./screens/Workspace/ModalStack.jsx";
 import RestockInbox from "./components/RestockInbox.jsx";
 import ConfirmationModal from "./components/modals/ConfirmationModal.jsx";
+import UpdateBanner from "./components/UpdateBanner.jsx";
+import { version as APP_VERSION } from "../package.json";
 
 import { useToast } from "./hooks/useToast.js";
+import { useAppUpdate, updateBlockReason } from "./hooks/useAppUpdate.js";
 import { syncShiftAttendance } from "./utilities/shiftAttendance.js";
 import { normalizeConfig } from "./utilities/categoryTags.js";
 import { useSettings } from "./hooks/useSettings.js";
@@ -174,9 +177,7 @@ function KasirWorkspace() {
 
   // ── Navigasi (UI-level, tidak dimiliki domain manapun)
   const [view, setView] = useState("menu");
-  // Info versi baru dari main process (lihat electron/update-check.cjs).
-  // null = tidak ada update / belum dicek.
-  const [updateInfo, setUpdateInfo] = useState(null);
+  const appUpdate = useAppUpdate(licenseH.licenseStatus?.valid);
 
   const navigate = useCallback((nextView) => {
     if (canAccessView(authH.currentUser, nextView)) setView(nextView);
@@ -352,13 +353,17 @@ function KasirWorkspace() {
   // ── Cek license dulu sebelum load data
   useEffect(() => { licenseH.checkLicenseOnLoad(); }, []);
 
-  // ── Info update: main process mengecek versi sekali saat app ready dan
-  // mengirim event bila ada versi lebih baru. Gagal/kosong = tidak ada banner.
-  useEffect(() => {
-    window.kasirAPI?.checkUpdate?.()
-      .then((info) => { if (info?.hasUpdate) setUpdateInfo(info); })
-      .catch(() => {});
-  }, []);
+  // ── Pasang update hanya atas permintaan pengguna. Ref dibaca ulang setelah
+  // konfirmasi karena scanner barcode bisa mengisi keranjang saat dialog terbuka.
+  const updateBlocked = updateBlockReason({ cartItems: cartH.items.length, paying: !!payModal });
+  const updateBlockedRef = useRef(updateBlocked);
+  updateBlockedRef.current = updateBlocked;
+  const installUpdate = useCallback(async () => {
+    if (!updateBlockedRef.current && !await askConfirm("Aplikasi akan ditutup, diperbarui, lalu dibuka lagi. Shift yang sedang berjalan tetap tersimpan.\n\nPasang pembaruan sekarang?")) return;
+    if (updateBlockedRef.current) { toastH.toast_(updateBlockedRef.current, "err"); return; }
+    const result = await window.kasirAPI?.installUpdateNow?.();
+    if (!result?.ok) toastH.toast_(result?.error || "Pembaruan gagal dipasang", "err");
+  }, [askConfirm, toastH.toast_]);
 
   // ── Load data (sekali, hanya setelah lisensi valid). Saat terkunci, IPC data
   // diblokir main process; memanggilnya hanya akan merusak state renderer.
@@ -614,6 +619,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         logoRef={logoRef}
         changeShiftJenis={changeShiftJenis}
       />
+      <UpdateBanner state={appUpdate.state} blockReason={updateBlocked} onInstall={installUpdate} />
       {isSandboxShift(authH.activeShift) && (
         <div role="status" style={{background:"#fff3d6",borderBottom:"1px solid #f0c36d",color:"#805b00",padding:"5px 16px",fontSize:11,fontWeight:700,textAlign:"center",flexShrink:0}}>
           SHIFT UJI COBA · Transaksi dan stok kembali seperti semula saat shift ditutup · Sync Cloud dihentikan
@@ -767,7 +773,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
         <span style={{fontSize:9,color:MT}}>Terima kasih berkunjung ke <span style={{color:OR,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
         {dataPath&&<span style={{fontSize:8,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
-        <span style={{fontSize:9,color:MT}}>v1.5.4</span>
+        <span style={{fontSize:9,color:MT}}>v{APP_VERSION}</span>
       </footer>
 
       <ModalStack
@@ -809,8 +815,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         setConfirmDel={setConfirmDel}
         executeConfirmDel={executeConfirmDel}
         toastH={toastH}
-        updateInfo={updateInfo}
-        setUpdateInfo={setUpdateInfo}
+        updateProps={{ update: appUpdate, blockReason: updateBlocked, onInstall: installUpdate }}
       />
       <ConfirmationModal
         isOpen={!!confirmState}

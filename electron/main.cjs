@@ -10,7 +10,7 @@ const { createPrintingService } = require("./printing.cjs");
 const { createReportCloseDayService } = require("./report-close-day.cjs");
 const { createPrintCounterService } = require("./report-print-counter.cjs");
 const { registerAuthHandlers } = require("./auth-ipc.cjs");
-const { checkForUpdate } = require("./update-check.cjs");
+const { createUpdaterService } = require("./updater.cjs");
 const { createDeviceIdentity } = require("./device-identity.cjs");
 const { createDeviceSyncService } = require("./device-sync-service.cjs");
 
@@ -230,6 +230,14 @@ deviceSync.registerHandlers(ipcMain);
 createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, ensureDir: backup.ensureDir, rJSON: backup.rJSON, files: FILES, nodePrinterDriver: NodePrinterDriver });
 createReportCloseDayService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, files: FILES });
 createPrintCounterService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, files: FILES });
+const updater = createUpdaterService({
+  app,
+  ipcMain,
+  notify: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update-status", state);
+  },
+});
+updater.registerHandlers();
 
 // Di tingkat modul: dipakai juga oleh window-all-closed dan before-quit. Saat
 // masih di dalam whenReady, kedua event itu gagal sebelum app.quit() dan proses
@@ -276,6 +284,7 @@ function createWindow() {
     if (mainWindow === mainWin) mainWindow = null;
     shutdown();
   });
+  mainWin.on("session-end", () => updater.skipInstallOnQuit());
   mainWin.webContents.on("render-process-gone", (_event, details) => {
     console.error("[Main] Renderer berhenti:", details?.reason);
     if (!quitting && details?.reason !== "clean-exit" && !mainWin.isDestroyed()) mainWin.reload();
@@ -291,7 +300,7 @@ function createWindow() {
     mainWin.loadFile(path.join(__dirname, "../dist/index.html"));
   }
   mainWin.webContents.on("did-finish-load", () => startRawScannerFallback(mainWin));
-  // Link luar (mis. halaman rilis di banner update) dibuka di browser sistem,
+  // Link luar dibuka di browser sistem,
   // bukan sebagai jendela Electron kedua tanpa kontrol.
   mainWin.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
@@ -346,8 +355,7 @@ app.whenReady().then(() => {
       if (!w.isDestroyed()) w.webContents.send("license-status", status);
     }
   });
-  const updateCheck = checkForUpdate().catch(() => null);
-  ipcMain.handle("update-check", () => updateCheck);
+  updater.start();
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 
@@ -358,4 +366,4 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => { stopDailyBackupTimer(); });
+app.on("before-quit", () => { stopDailyBackupTimer(); updater.stop(); });

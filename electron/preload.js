@@ -189,12 +189,16 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     ipcRenderer.on("barcode-scanned", listener);
     return () => ipcRenderer.removeListener("barcode-scanned", listener);
   },
-  onUpdateAvailable: (callback) => {
-    const listener = (_event, info) => callback(info);
-    ipcRenderer.on("update-available", listener);
-    return () => ipcRenderer.removeListener("update-available", listener);
-  },
-  checkUpdate: () => ipcRenderer.invoke("update-check")
+  // Auto-update (electron/updater.cjs). Status: idle, disabled, checking,
+  // available, not-available, downloading (+percent), downloaded, error.
+  getUpdateState:   () => ipcRenderer.invoke("update-state"),
+  checkForUpdates:  () => ipcRenderer.invoke("update-check"),
+  installUpdateNow: () => ipcRenderer.invoke("update-install"),
+  onUpdateStatus: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on("update-status", listener);
+    return () => ipcRenderer.removeListener("update-status", listener);
+  }
 };
 
 contextBridge.exposeInMainWorld("kasirAPI", kasirAPI);

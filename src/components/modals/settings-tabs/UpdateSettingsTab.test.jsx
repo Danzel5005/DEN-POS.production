@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+import { UpdateSettingsTab } from "./UpdateSettingsTab.jsx";
+import UpdateBanner from "../../UpdateBanner.jsx";
+import { updateBlockReason } from "../../../hooks/useAppUpdate.js";
+
+globalThis.React = React;
+const base = { status: "idle", currentVersion: "1.5.5", version: null, percent: 0, error: null };
+const tab = (patch, blockReason = null) => renderToStaticMarkup(
+  <UpdateSettingsTab update={{ state: { ...base, ...patch }, check() {} }} blockReason={blockReason} onInstall={() => {}} />);
+
+describe("Pembaruan Aplikasi", () => {
+  it("menampilkan versi dan tombol cek", () => {
+    expect(tab({})).toContain("1.5.5");
+    expect(tab({})).toContain("Cek Pembaruan");
+  });
+
+  it("menampilkan progress saat mengunduh", () => {
+    const html = tab({ status: "downloading", version: "1.5.6", percent: 40 });
+    expect(html).toContain("40%");
+    expect(html).toContain("<progress");
+  });
+
+  it("menahan pemasangan selama keranjang berisi", () => {
+    const reason = updateBlockReason({ cartItems: 2 });
+    const html = tab({ status: "downloaded", version: "1.5.6" }, reason);
+    expect(html).toContain("Restart &amp; Pasang Pembaruan");
+    expect(html).toContain("disabled");
+    expect(html).toContain(reason);
+    expect(tab({ status: "downloaded", version: "1.5.6" })).not.toContain("disabled");
+  });
+
+  it("hanya menahan saat ada pesanan atau pembayaran", () => {
+    expect(updateBlockReason({})).toBeNull();
+    expect(updateBlockReason({ paying: true })).toMatch(/pembayaran/);
+  });
+
+  it("banner hanya muncul setelah unduhan selesai", () => {
+    const banner = (status) => renderToStaticMarkup(<UpdateBanner state={{ ...base, status, version: "1.5.6" }} onInstall={() => {}} />);
+    expect(banner("downloading")).toBe("");
+    expect(banner("error")).toBe("");
+    expect(banner("downloaded")).toContain("1.5.6");
+  });
+});

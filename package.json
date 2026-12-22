@@ -1,6 +1,6 @@
 {
   "name": "kasir-warung",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Aplikasi POS",
   "author": {
     "name": "Danzel Tampilang",
@@ -24,6 +24,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "better-sqlite3": "^11.8.1",
+    "electron-updater": "^6.8.11",
     "node-hid": "^2.0.0",
     "node-machine-id": "^1.1.12",
     "node-thermal-printer": "^4.6.1",
@@ -75,7 +76,16 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "DEN POS"
+      "shortcutName": "DEN POS",
+      "artifactName": "DEN-POS-Setup-${version}.${ext}",
+      "differentialPackage": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Danzel5005",
+      "repo": "DEN-POS.production",
+      "releaseType": "draft"
     }
   },
   "allowScripts": {

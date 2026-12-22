@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.4` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.5` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -380,7 +380,7 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `auth.cjs` | Hashing password scrypt, verifikasi panjang-tetap, migrasi lazy dari plaintext, dan penyimpanan sesi pengguna. |
 | `auth-ipc.cjs` | Registrasi handler IPC untuk autentikasi dan pengelolaan sesi login. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
-| `update-check.cjs` | Pemeriksaan versi terbaru dari manifest `updates/latest.json` di repo production dan perbandingan versi semantik. |
+| `updater.cjs` | Auto-update dari GitHub Releases: cek berkala, unduhan latar belakang, dan pemasangan saat aplikasi ditutup atau atas permintaan pengguna. Lihat `UPDATER.md`. |
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
 | `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
@@ -542,7 +542,7 @@ Test unit main process berada di `electron/` dan ikut dijalankan oleh `npm test`
 | `electron/db.test.cjs` | CRUD transaksi, void, filter/paginasi, agregasi harian, shifts, `process-payment`, migrasi JSON ke SQLite. |
 | `electron/backup-restore.test.cjs` | `stats`, `createBackup`, `previewBackup`, `restoreBackup` (termasuk safety snapshot), `listInternalBackups`, registrasi handler. |
 | `electron/license.test.cjs` | `generateKey`, aktivasi, penolakan key perangkat lain, lisensi rusak, hardware ID tidak terbaca. |
-| `electron/update-check.test.cjs` | `compareVersions`, deteksi versi baru, feed default repo production, dan jaminan tidak melempar saat offline. |
+| `electron/updater.test.cjs` | Jadwal cek, progres unduhan, pemasangan hanya atas permintaan pengguna, offline tanpa error, dan identitas aplikasi yang tidak boleh berubah. |
 | `electron/device-identity.test.cjs` | Pembuatan/pembacaan identity perangkat, penyimpanan secret dengan permission ketat, dan `rotate()` yang mengganti `deviceId` + secret. |
 | `electron/device-sync-client.test.cjs` | Penandatanganan request HMAC (header `ts`/`nonce`/`sign`), pemanggilan Edge Function, dan penanganan respons gagal. |
 | `electron/device-sync-service.test.cjs` | Orkestrasi pairing, heartbeat, dan push transaksi bertanda `synced_at`, termasuk retry saat offline. |
@@ -551,7 +551,7 @@ Catatan penting saat menambah test baru di `electron/`:
 
 - Modul main process memakai pola factory dengan dependency injection, jadi cukup menyuntik stub `ipcMain`/`app`/`dialog` — Electron asli tidak perlu dijalankan.
 - `better-sqlite3` di-rebuild untuk ABI Electron oleh script `postinstall`, sehingga binary-nya **tidak bisa** di-require dari Node yang dipakai Vitest. `electron/db.test.cjs` mengganti modul itu dengan implementasi in-memory lewat `require.cache` agar tes tetap deterministik.
-- Modul `electron` tidak bisa di-`vi.mock` dari test CJS karena `require` bawaan Node melewati mock registry Vitest. Untuk nilai yang bergantung runtime Electron, gunakan opsi injeksi seperti `getCurrentVersion` pada `update-check.cjs`.
+- Modul `electron` tidak bisa di-`vi.mock` dari test CJS karena `require` bawaan Node melewati mock registry Vitest. Untuk nilai yang bergantung runtime Electron, gunakan opsi injeksi seperti `loadAutoUpdater` pada `updater.cjs`.
 
 Skrip `test-db.js`, `test-printer.js`, dan `test-app-printer.js` adalah pemeriksaan manual/integrasi terpisah dari `npm test`. `electron/main.cjs` dan `electron/printing.cjs` belum punya test otomatis — keduanya butuh `BrowserWindow` asli, jadi tetap diverifikasi dengan `node --check` dan pengujian manual melalui `npm run electron:dev`.
 
@@ -611,17 +611,19 @@ Frontend monitoring berjalan sebagai Cloudflare Worker (`monitoring-frontend/wra
 
 | Endpoint | Akses | Fungsi |
 | --- | --- | --- |
-| `GET /api/releases/latest.json` | publik | Menerjemahkan rilis terbaru GitHub menjadi manifest yang dibaca `electron/update-check.cjs`. |
+| `GET /api/releases/latest.json` | publik | Menerjemahkan rilis terbaru GitHub menjadi manifest untuk halaman rilis web. |
 
 Worker memanggil `https://api.github.com/repos/<RELEASE_REPO>/releases/latest`, memilih aset `.exe`, lalu mengembalikan `version`, `notes`, `url` (halaman rilis GitHub), dan `asset` (nama, ukuran, URL unduh). Hasilnya di-cache 5 menit. Rilis berstatus draft atau prerelease tidak diumumkan.
 
 Alur rilis:
 
-1. Build installer dengan `npm run electron:build`.
-2. Buat rilis baru di GitHub repo `DEN-POS.production` dengan tag `v<versi>` dan lampirkan file `.exe` dari `release/`.
-3. Aplikasi pengguna melihat banner "Versi baru x.y.z tersedia" pada pemeriksaan berikutnya; tombol **Unduh** membuka halaman rilis GitHub.
+1. Naikkan versi, lalu push tag `v<versi>`.
+2. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkan rilis.
+3. Aplikasi pengguna mengunduh versi baru di latar belakang dan memasangnya saat ditutup.
 
-`electron/update-check.cjs` memakai `https://raw.githubusercontent.com/Danzel5005/DEN-POS.production/master/updates/latest.json` sebagai feed default (dapat ditimpa lewat `KASIR_UPDATE_MANIFEST_URL`). Naikkan `version` dan `url` di `updates/latest.json` setiap rilis; tanpa itu pengguna tidak diberi tahu.
+Langkah lengkap ada di [`UPDATER.md`](UPDATER.md).
+
+`updates/latest.json` hanya dibaca aplikasi versi 1.5.4 ke bawah untuk menampilkan tautan unduh. Berkas ini tidak perlu dinaikkan pada rilis berikutnya.
 
 Halaman `/{domain}/rilis` **tidak ada di navigasi** dan hanya bisa dibuka akun dengan `web_role = admin`. Halaman itu hanya menampilkan info rilis dan tautan unduhan; tidak ada unggahan atau penyimpanan file di Cloudflare.
 

@@ -51,8 +51,7 @@ export default function ModalStack({
   setConfirmDel,
   executeConfirmDel,
   toastH,
-  updateInfo,
-  setUpdateInfo,
+  updateProps,
 }) {
   const expenseAmount = Number(expenseForm.jumlah) || 0;
   const cannotSaveExpense = isSavingExpense
@@ -106,7 +105,7 @@ export default function ModalStack({
 
       {/* ══ MODAL: SETTINGS (PRINTER & PAYMENT) ════════════════════════════ */}
       {settingsH.settingsModal && (
-        <SettingsModal settingsH={settingsH} authH={authH} menu={menuH.menu} cats={menuH.cats} historyH={historyH} applyStockView={menuH.applyStockView} advancedData={advancedData} />
+        <SettingsModal settingsH={settingsH} authH={authH} menu={menuH.menu} cats={menuH.cats} historyH={historyH} applyStockView={menuH.applyStockView} advancedData={advancedData} updateProps={updateProps} />
       )}
 
       {/* ══ MODAL: PRINTER (Legacy, kept for backward compatibility) ════════ */}
@@ -208,20 +207,6 @@ export default function ModalStack({
       {toastH.toast&&(
         <div style={{position:"fixed",bottom:toastH.undoBuf?95:50,left:"50%",transform:"translateX(-50%)",background:toastH.toast.type==="ok"?"#e8f5ee":"#fef0f0",border:`1px solid ${toastH.toast.type==="ok"?"#a8d5b8":"#f5a8a8"}`,color:toastH.toast.type==="ok"?G:"#e84040",padding:"8px 16px",borderRadius:8,fontSize:11,fontWeight:600,zIndex:400,boxShadow:"0 4px 14px rgba(0,0,0,0.1)",maxWidth:"min(90vw, 640px)",whiteSpace:"normal",overflowWrap:"anywhere",textAlign:"center"}}>
           {toastH.toast.msg}
-        </div>
-      )}
-
-      {/* ── BANNER: VERSI BARU TERSEDIA (info saja, tidak auto-download) ─── */}
-      {updateInfo && (
-        <div style={{position:"fixed",top:0,left:0,right:0,background:"#eef4ff",borderBottom:"1px solid #b9cdf5",color:"#1b3a6b",padding:"8px 14px",fontSize:11,fontWeight:600,zIndex:600,display:"flex",gap:10,alignItems:"center",justifyContent:"center",flexWrap:"wrap"}}>
-          <span>
-            Versi baru {updateInfo.latestVersion} tersedia (saat ini {updateInfo.currentVersion}).
-            {updateInfo.notes ? ` ${updateInfo.notes}` : ""}
-          </span>
-          {updateInfo.url && (
-            <a href={updateInfo.url} target="_blank" rel="noreferrer" style={{color:"#1b3a6b",fontWeight:700,textDecoration:"underline"}}>Unduh</a>
-          )}
-          <button onClick={() => setUpdateInfo(null)} style={{background:"transparent",border:"1px solid #b9cdf5",color:"#1b3a6b",borderRadius:5,padding:"2px 9px",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>Tutup</button>
         </div>
       )}
     </>
