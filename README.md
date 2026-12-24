@@ -21,7 +21,7 @@ Satu token berlaku untuk satu komputer. Sesudah aktif, pembaruan diunduh di lata
 
 **Melayani pesanan.** Cari menu atau pindai barcode, tambahkan catatan seperti "tanpa telur", lalu terima tunai, QRIS, debit, atau transfer. Pesanan yang belum dibayar disimpan sebagai Open Bill per meja.
 
-**Mencetak struk.** Struk keluar di printer thermal dengan logo, alamat, dan gambar QRIS milik warungmu. Laci kas bisa terbuka otomatis saat pembayaran tunai.
+**Mencetak struk.** Struk keluar di printer thermal dengan logo, alamat, dan gambar QRIS milik warungmu. Laci kas bisa terbuka otomatis saat pembayaran tunai (in progress).
 
 **Menutup shift.** Laporan per shift berisi pendapatan, modal, pengeluaran, laba bersih, dan margin. Hasilnya bisa dicetak atau disimpan sebagai CSV.
 
