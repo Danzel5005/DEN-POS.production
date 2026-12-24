@@ -102,7 +102,7 @@ function ViewLaporan({
 const revList=shiftTrx.reduce((s,t)=>s+Number(t?.total||0),0);
 const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const totalPax = shiftTrx.reduce((sum, trx) => sum + Math.max(0, Math.floor(Number(trx?.pax) || 0)), 0);
-  const spendPerPax = totalPax ? rev / totalPax : 0;
+  const spendPerPax = totalPax ? Math.floor(rev / totalPax) : 0;
   const showPaxMetrics = receiptPaxEnabled === true;
   const mod=shiftTrx.reduce((s,t)=>{t.items.forEach(i=>{s+=(i.modal||0)*i.qty;});return s;},0);
   const sub=shiftTrx.reduce((s,t)=>s+t.subtotal,0);
