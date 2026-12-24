@@ -250,6 +250,30 @@ describe("device-sync-service: stock exchange", () => {
   });
 });
 
+describe("device-sync-service: kelola anggota web-app", () => {
+  it.each(["members-list", "member-add", "member-role", "member-revoke"])("%s ditolak untuk non-admin tanpa menghubungi server", async (action) => {
+    build({ body: { ok: true } }, { authorizeAttendanceManagement: () => false });
+    svc.setBaseUrl("https://cloud.denpos.id");
+    identity.markRegistered("store_1");
+
+    const res = await svc.attendanceExchange({ action });
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/Hanya admin/);
+    expect(fetchImpl.calls).toHaveLength(0);
+  });
+
+  it("admin mengirim email dan role lewat member-add", async () => {
+    build({ body: { ok: true } }, { authorizeAttendanceManagement: () => true });
+    svc.setBaseUrl("https://cloud.denpos.id");
+    identity.markRegistered("store_1");
+
+    const payload = { action: "member-add", email: "budi@example.com", role: "bar" };
+    expect((await svc.attendanceExchange(payload)).ok).toBe(true);
+    expect(fetchImpl.calls[0].url).toBe("https://cloud.denpos.id/attendance-exchange");
+    expect(JSON.parse(fetchImpl.calls[0].init.body)).toEqual(payload);
+  });
+});
+
 describe("device-sync-service: rotate & nama", () => {
   it("rotateCredential mengubah deviceId dan menghapus pairing", () => {
     build({});

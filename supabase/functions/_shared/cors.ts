@@ -1,12 +1,12 @@
 // CORS untuk Edge Function.
 //
 // POS (Electron) TIDAK mengirim header Origin, jadi tidak butuh CORS sama
-// sekali. Yang butuh CORS hanya pemanggilan dari browser (submit-attendance
-// dari web app Cloudflare).
+// sekali. Web app Cloudflare memakai RPC database, bukan Edge Function, jadi
+// saat ini tidak ada pemanggil dari browser.
 //
 // Karena itu daftar origin dibatasi (fail-closed): origin di luar daftar tidak
 // menerima header Access-Control-Allow-Origin sehingga browser menolaknya.
-// Set secret `ALLOWED_ORIGINS` (dipisah koma) saat deploy produksi, mis.
+// Bila kelak ada, set secret `ALLOWED_ORIGINS` (dipisah koma), mis.
 //   supabase secrets set ALLOWED_ORIGINS="https://den-pos-monitoring.<sub>.workers.dev"
 // Default hanya localhost agar `vite dev` tetap jalan.
 

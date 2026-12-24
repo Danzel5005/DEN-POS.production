@@ -15,6 +15,7 @@ import {
   ModifierSettingsTab,
   LicenseSettingsTab,
   UpdateSettingsTab,
+  BugReportSettingsTab,
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
 
@@ -33,6 +34,7 @@ const SETTINGS_TABS = [
   ["trash", "Tempat Sampah"],
   ["license", "Status Lisensi"],
   ["update", "Pembaruan Aplikasi"],
+  ["bug", "Laporkan Bug"],
 ];
 
 function SettingsTabButton({ tab, activeTab, onSelect, children }) {
@@ -56,6 +58,7 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "trash": return <RecycleBinSettingsTab historyH={historyH} applyStockView={applyStockView} />;
     case "license": return <LicenseSettingsTab />;
     case "update": return <UpdateSettingsTab {...updateProps} />;
+    case "bug": return <BugReportSettingsTab />;
     default: return null;
   }
 }
@@ -76,7 +79,7 @@ export default function SettingsModal({ settingsH, authH, menu = [], cats = [], 
       </div>
       <div style={{ display: "flex", flex: 1, minHeight: 0, marginBottom: 14, border: `1px solid ${BD}`, borderRadius: RADIUS.md, overflow: "hidden" }}>
         <aside className="settings-modal-tabs" style={{ width: 146, minWidth: 146, boxSizing: "border-box", background: G, display: "flex", flexDirection: "column", flexShrink: 0, overflowY: "auto" }}>
-          {SETTINGS_TABS.filter(([key]) => (!isAndroid || !["backup", "cloud", "update"].includes(key))).map(([key, label]) => <SettingsTabButton key={key} tab={key} activeTab={tab} onSelect={setTab}>{label}</SettingsTabButton>)}
+          {SETTINGS_TABS.filter(([key]) => (!isAndroid || !["backup", "cloud", "update", "bug"].includes(key))).map(([key, label]) => <SettingsTabButton key={key} tab={key} activeTab={tab} onSelect={setTab}>{label}</SettingsTabButton>)}
         </aside>
         <div className="settings-modal-content" style={{ flex: 1, overflowY: "auto", padding: 16, minWidth: 0 }}>
           <SettingsPanel tab={tab} settingsH={settingsH} authH={authH} menu={menu} cats={cats} deviceH={deviceH} historyH={historyH} applyStockView={applyStockView} advancedData={advancedData} updateProps={updateProps} />

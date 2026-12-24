@@ -44,6 +44,21 @@ describe("branch access migration contract", () => {
   });
 });
 
+describe("add member by email from POS", () => {
+  const addMember = readFileSync(fileURLToPath(new URL("./migrations/0013_pos_add_member.sql", import.meta.url)), "utf8");
+
+  it("is callable by service_role only", () => {
+    expect(addMember).toMatch(/revoke all on function attendance_pos_add_member\(text, text, text\) from public, anon, authenticated/i);
+    expect(addMember).toMatch(/grant execute on function attendance_pos_add_member\(text, text, text\) to service_role/i);
+  });
+
+  it("reactivates revoked members but never changes an active one", () => {
+    expect(addMember).toMatch(/membership_status = 'active'\s+where store_users\.membership_status <> 'active'/i);
+    expect(addMember).toMatch(/raise exception 'ALREADY_MEMBER'/i);
+    expect(addMember).toMatch(/raise exception 'USER_NOT_FOUND'/i);
+  });
+});
+
 describe("device register hardening", () => {
   it("rejects re-registration that would swap the stored credential", () => {
     expect(registerFn).toMatch(/existing\.credential_hash !== claimedKey/);

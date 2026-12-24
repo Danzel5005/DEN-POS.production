@@ -139,6 +139,7 @@ describe("regresi: konstanta desain harus di-import", () => {
     "../components/modals/settings-tabs/UsersSettingsTab.jsx",
     "../components/modals/settings-tabs/shared.jsx",
     "../components/modals/settings-tabs/RecycleBinSettingsTab.jsx",
+    "../components/modals/settings-tabs/BugReportSettingsTab.jsx",
     "../components/modals/SettingsModal.jsx",
     "../components/modals/BahanDetailModal.jsx",
     "../components/modals/BahanListModal.jsx",

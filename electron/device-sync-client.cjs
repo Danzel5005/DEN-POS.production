@@ -95,6 +95,11 @@ function createDeviceSyncClient({ identity, baseUrl = "", fetchImpl, timeoutMs =
           data,
         };
       }
+      // Web app Cloudflare membalas halaman HTML 200 untuk path apa pun. Tanpa
+      // ini status pairing terbaca "belum terpasang" dan registrasi terhapus.
+      if (data && "raw" in data) {
+        return { ok: false, status: res.status, error: "URL backend salah: isi URL Supabase Functions (https://<ref>.supabase.co/functions/v1), bukan alamat web app" };
+      }
       return { ok: true, status: res.status, data };
     } catch (err) {
       const aborted = err?.name === "AbortError";

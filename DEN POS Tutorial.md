@@ -440,7 +440,7 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 3. **Isi URL Backend.** Masukkan alamat server cloud (diberikan oleh pihak teknis/penjual). Klik **Simpan**.
 4. **Lihat bagian "Perangkat Ini".** Di sana tampil nama perangkat, **Device ID** (dapat disalin), dan tanggal perangkat didaftarkan.
 5. **Pairing Perangkat.**
-   - Klik **"Daftarkan & Minta Kode"**. Jika sudah terhubung dan ingin menambah akses Web-App, gunakan **"Minta Kode Pairing Tambahan"**.
+   - Klik **"Daftarkan & Minta Kode"**.
    - Berikan kode pairing yang tampil kepada **admin cabang tujuan**. Admin harus memilih cabang aktif yang benar dan memasukkan kode pada Web-App untuk menghubungkan perangkat.
    - Pemilik aplikasi membuat cabang dan memberikan kode klaim kepada admin Web-App cabang. Admin mengklaim cabang satu kali, lalu memasangkan perangkat. Pairing tidak membuat cabang baru secara otomatis.
    - Satu perangkat desktop hanya terikat ke satu cabang. Untuk memindahkannya, cabut/revoke dari cabang lama terlebih dahulu, lalu pairing ulang ke cabang tujuan.
@@ -457,6 +457,14 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 ### Pengelolaan Cabang dan Perangkat
 
 Admin Web-App cabang yang berwenang dapat memasangkan, mencabut, atau mengaktifkan perangkat untuk cabangnya. Staff tidak dapat mengelola perangkat, dan admin satu cabang tidak dapat mengubah perangkat cabang lain. Web-App menampilkan data sesuai cabang aktif, bukan gabungan cabang. Riwayat pairing, pencabutan, aktivasi, klaim cabang, dan perubahan akses dicatat pada audit perangkat di Web-App.
+
+### Menambah Karyawan ke Web-App
+
+1. Karyawan mendaftar akun di Web-App dengan emailnya.
+2. Admin membuka **Pengaturan → Pengguna** di POS, lalu bagian **Pengguna Web-App**.
+3. Ketik email karyawan, pilih role, klik **Tambah**.
+
+Akun yang aksesnya pernah dicabut aktif lagi bila ditambahkan ulang dengan cara yang sama.
 
 ### Kalau Perangkat Dicabut (Revoked)
 
@@ -613,6 +621,10 @@ Menampilkan Hardware ID dan status lisensi perangkat. Lisensi Lifetime ditampilk
 ---
 
 ## 12. Tanya Jawab (FAQ) & Pemecahan Masalah
+
+###  Menemukan bug di aplikasi
+
+Buka **Pengaturan → Laporkan Bug**, tulis apa yang terjadi, lalu klik **Buka GitHub**. Browser membuka laporan yang sudah terisi; kirim dari sana dengan akun GitHub. Laporan bisa dibaca siapa saja, jadi jangan tulis data pelanggan atau password. Data transaksi tidak ikut terkirim.
 
 ###  Lisensi tidak cocok setelah pindah perangkat
 

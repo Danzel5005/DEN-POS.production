@@ -361,7 +361,7 @@ function createDeviceSyncService({
     if (isPaused()) return pausedResult();
     if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
     if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
-    if (["members-list", "member-role", "member-revoke", "attendance-radius-set"].includes(payload.action) && !authorizeAttendanceManagement()) {
+    if (["members-list", "member-add", "member-role", "member-revoke", "attendance-radius-set"].includes(payload.action) && !authorizeAttendanceManagement()) {
       return { ok: false, error: "Hanya admin DEN POS yang dapat mengelola pengguna web-app." };
     }
     try { return await ensureClient().attendanceExchange(payload); }

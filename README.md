@@ -4,7 +4,7 @@
 
 Aplikasi Point of Sale (POS) desktop untuk warung dan usaha makanan/minuman. Aplikasi berjalan sebagai aplikasi Windows berbasis Electron dengan antarmuka React, menyimpan data transaksi secara lokal, dan mendukung pencetakan struk thermal maupun PDF.
 
-Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.5` untuk Windows 10 ke atas.
+Dokumen ini mengikuti struktur dan perilaku kode yang ada di repository. Versi aplikasi saat ini adalah `1.5.6` untuk Windows 10 ke atas.
 
 Selain fungsi kasir inti, aplikasi menyediakan fitur lanjutan yang dikelompokkan menjadi tiga grup — laporan tambahan (termasuk Presensi), fitur pelanggan tambahan, serta bahan baku, supplier, dan harga — dan dapat dinyalakan dari Settings pada tab Fitur Lanjutan.
 
@@ -108,7 +108,7 @@ Fitur Presensi dapat dinyalakan atau dimatikan melalui Settings → Fitur Lanjut
 
 - Saat fitur aktif, DEN POS mengirim lokasi perangkat ketika membuka shift agar pengguna Web-App dapat melakukan presensi dalam radius yang ditentukan.
 - Login shift tetap dapat dilanjutkan jika lokasi atau layanan presensi tidak tersedia; aplikasi memberi informasi bahwa presensi Web-App tidak tercatat.
-- Admin DEN POS dapat mengatur jarak maksimum presensi (default 20 meter, rentang 1–1000 meter), mengubah role pengguna Web-App (Kasir, Bar, Purchasing, Manager, atau Admin), dan mencabut akses.
+- Admin DEN POS dapat mengatur jarak maksimum presensi (default 20 meter, rentang 1–1000 meter), menambahkan akun Web-App yang sudah terdaftar lewat email, mengubah role pengguna Web-App (Kasir, Bar, Purchasing, Manager, atau Admin), dan mencabut akses.
 - Pengguna Web-App hanya dapat presensi masuk pada shift yang sudah dibuka. Ketika masih ada pengguna yang belum presensi keluar, DEN POS menampilkan peringatan saat shift akan ditutup dan menyediakan opsi untuk menutup shift dengan menandai mereka keluar.
 - Log presensi per shift tampil pada halaman Laporan dan dapat diekspor sebagai PDF.
 - Pengaturan pengguna Web-App dan presensi hanya tersedia bagi admin DEN POS, pada Settings → Fitur Lanjutan setelah fitur Presensi diaktifkan.
@@ -212,6 +212,7 @@ Settings ditampilkan sebagai modal dengan tab berikut:
 | `KDS` | Pengaturan layar dapur. |
 | `Tempat Sampah` | Transaksi yang dihapus, dapat dipulihkan selama 30 hari. |
 | `Status Lisensi` | Status dan sisa waktu lisensi perangkat. |
+| `Laporkan Bug` | Membuka issue GitHub yang sudah terisi tulisan admin, versi aplikasi, dan versi Windows. Perlu akun GitHub. Tidak tampil di Android. |
 
 Catatan:
 

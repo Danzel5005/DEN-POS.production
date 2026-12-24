@@ -131,6 +131,8 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+-- Kolom output store_id bernama sama dengan store_users.store_id.
+#variable_conflict use_column
 declare
   v_store stores%rowtype;
   v_uid   uuid := auth.uid();

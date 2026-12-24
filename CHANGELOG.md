@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.6 — Perbaikan Sync Cloud dan Presensi
+
+- **Pengaturan Presensi berfungsi di aplikasi yang terpasang.** Sebelumnya
+  installer tidak membawa alamat server dan koneksinya diblokir, sehingga admin
+  tidak bisa menambah lokasi atau menyetujui perangkat karyawan.
+- **Presensi karyawan dari Web-App bisa dikirim**, dan hasilnya tampil di Log
+  Presensi pada halaman Laporan.
+- **URL Backend yang salah tidak lagi memutus pairing.** Bila yang diisi alamat
+  Web-App, aplikasi menampilkan pesan kesalahan.
+- Tombol **Minta Kode Pairing Tambahan** dihapus. Kode pairing kini hanya
+  menghubungkan perangkat ke cabang, bukan menambah pengguna Web-App.
+- **Admin menambah akun Web-App lewat email** di Pengaturan → Pengguna →
+  Pengguna Web-App. Karyawan mendaftar dulu di Web-App, lalu admin mengetik
+  emailnya dan memilih role. Akun yang aksesnya dicabut aktif lagi bila
+  ditambahkan ulang. Server perlu migrasi `0013_pos_add_member.sql` dan deploy
+  ulang fungsi `attendance-exchange`.
+- **Tab baru Pengaturan → Laporkan Bug** membuka issue GitHub yang sudah terisi.
+  Data transaksi tidak ikut terkirim.
+
+---
+
 ## v1.5.5 — Pembaruan aplikasi otomatis
 
 - **Aplikasi memperbarui diri dari GitHub Releases.** Versi baru diunduh di latar

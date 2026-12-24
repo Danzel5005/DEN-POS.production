@@ -2,6 +2,9 @@ import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
 
+const WEB_ROLES = ["kasir", "bar", "purchasing", "manager", "admin"];
+const MEMBER_ADD_ERRORS = ["INVALID_ROLE", "DEVICE_NOT_PAIRED", "USER_NOT_FOUND", "ALREADY_MEMBER"];
+
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
@@ -13,7 +16,7 @@ async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return fail("METHOD_NOT_ALLOWED", 405);
   const rawBody = await req.text();
   if (new TextEncoder().encode(rawBody).length > 65536) return fail("BODY_TOO_LARGE", 413);
-  let body: { action?: string; shift?: Record<string, unknown>; shiftId?: string; overwrite?: boolean; userId?: string; role?: string; radiusM?: number };
+  let body: { action?: string; shift?: Record<string, unknown>; shiftId?: string; overwrite?: boolean; userId?: string; email?: string; role?: string; radiusM?: number };
   try { body = JSON.parse(rawBody || "{}"); } catch { return fail("INVALID_JSON", 400); }
   const verified = await verifySignedRequest(req, rawBody);
   if (!verified.ok || !verified.device) return fail(verified.error || "UNAUTHORIZED", verified.status || 401);
@@ -69,7 +72,7 @@ async function handle(req: Request): Promise<Response> {
 
   if (body.action === "attendance-log") {
     const { data, error } = await db.from("attendance_sessions")
-      .select("id,user_label,status,checked_in_at,checked_out_at,check_in_distance_m,check_out_distance_m,checkout_overwritten,attendance_shifts!inner(shift_num,operator_label)")
+      .select("id,user_label,status,checked_in_at,checked_out_at,check_in_distance_m,check_out_distance_m,checkout_overwritten,attendance_shifts(shift_num,operator_label)")
       .eq("store_id", device.store_id).order("checked_in_at", { ascending: false }).limit(1000);
     if (error) return fail("ATTENDANCE_LOG_FAILED", 500, { detail: error.message });
     return json({ ok: true, rows: data || [] });
@@ -108,9 +111,24 @@ async function handle(req: Request): Promise<Response> {
     return json({ ok: true, users });
   }
 
+  if (body.action === "member-add") {
+    const email = String(body.email || "").trim();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail("INVALID_EMAIL", 400);
+    if (!WEB_ROLES.includes(body.role || "")) return fail("INVALID_ROLE", 400);
+    const { error } = await db.rpc("attendance_pos_add_member", {
+      p_device_id: device.device_id, p_email: email, p_role: body.role,
+    });
+    if (error) {
+      return MEMBER_ADD_ERRORS.includes(error.message)
+        ? fail(error.message, 400)
+        : fail("MEMBER_ADD_FAILED", 500, { detail: error.message });
+    }
+    return json({ ok: true });
+  }
+
   if (body.action === "member-role" || body.action === "member-revoke") {
     if (!body.userId || !/^[0-9a-f-]{36}$/i.test(body.userId)) return fail("INVALID_USER_ID", 400);
-    if (body.action === "member-role" && !["kasir", "bar", "purchasing", "manager", "admin"].includes(body.role || "")) return fail("INVALID_ROLE", 400);
+    if (body.action === "member-role" && !WEB_ROLES.includes(body.role || "")) return fail("INVALID_ROLE", 400);
     const patch = body.action === "member-revoke"
       ? { membership_status: "revoked" }
       : { web_role: body.role, membership_status: "active", permission: "staff" };

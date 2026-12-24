@@ -2,12 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../utilities/utils.js";
 
 const ROLES = ["kasir", "bar", "purchasing", "manager", "admin"];
+const roleLabel = (role) => role[0].toUpperCase() + role.slice(1);
+const ADD_ERRORS = {
+  INVALID_EMAIL: "Masukkan email yang valid.",
+  USER_NOT_FOUND: "Email ini belum punya akun Web-App. Minta pemiliknya mendaftar di Web-App dulu.",
+  ALREADY_MEMBER: "Akun ini sudah terhubung. Ubah role-nya di daftar bawah.",
+  DEVICE_NOT_PAIRED: "Perangkat ini belum terhubung ke cabang.",
+  INVALID_ACTION: "Server belum mendukung fitur ini. Hubungi pengelola server.",
+  MEMBER_ADD_FAILED: "Server gagal menambahkan akun. Coba lagi atau hubungi pengelola server.",
+};
 
 export default function WebAttendanceUsersTab({ isAdmin }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [newMember, setNewMember] = useState({ email: "", role: "kasir" });
+  const [added, setAdded] = useState("");
   const [radius, setRadius] = useState(20);
   const [radiusDraft, setRadiusDraft] = useState("20");
   const refresh = useCallback(async () => {
@@ -26,6 +37,18 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
 
+  const add = async (event) => {
+    event.preventDefault();
+    const email = newMember.email.trim();
+    setBusy("add"); setError(""); setAdded("");
+    const result = await api.deviceAttendanceExchange({ action: "member-add", email, role: newMember.role });
+    if (result?.ok) {
+      setNewMember({ email: "", role: "kasir" });
+      await refresh();
+      setAdded(`${email} ditambahkan sebagai ${roleLabel(newMember.role)}.`);
+    } else setError(ADD_ERRORS[result?.error] || result?.error || "Gagal menambahkan akun.");
+    setBusy("");
+  };
   const update = async (userId, role) => {
     setBusy(userId); setError("");
     const result = await api.deviceAttendanceExchange({ action: "member-role", userId, role });
@@ -62,10 +85,16 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
       </form>
     </div>
     <div className="mb-3 flex items-center justify-between"><div><h3 style={{ fontWeight: 700, fontSize: 15 }}>Pengguna Web-App</h3><p style={{ color: "#777", fontSize: 11 }}>Atur role dan akses dari DEN POS.</p></div><button onClick={refresh} disabled={loading} style={{ border: "1px solid #ddd", padding: "7px 10px", borderRadius: 5 }}>Muat ulang</button></div>
+    <form onSubmit={add} style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 8, marginBottom: 12 }}>
+      <label style={{ color: "#555", fontSize: 11, flex: "1 1 200px" }}>Email akun Web-App<input type="email" required maxLength={254} autoComplete="off" value={newMember.email} onChange={(event) => setNewMember({ ...newMember, email: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 36, marginTop: 4, border: "1px solid #ccc", borderRadius: 5, padding: "0 8px" }} /></label>
+      <label style={{ color: "#555", fontSize: 11 }}>Role<select value={newMember.role} onChange={(event) => setNewMember({ ...newMember, role: event.target.value })} style={{ display: "block", height: 36, marginTop: 4, border: "1px solid #ccc", borderRadius: 5, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>
+      <button type="submit" disabled={busy === "add" || loading} style={{ height: 36, background: "#1a5c38", color: "white", border: 0, borderRadius: 5, padding: "0 12px", fontWeight: 700 }}>{busy === "add" ? "Menambahkan…" : "Tambah"}</button>
+    </form>
+    {added && <p role="status" style={{ color: "#1a5c38", background: "#eef7f1", padding: 9, fontSize: 12 }}>{added}</p>}
     {error && <p role="alert" style={{ color: "#b91c1c", background: "#fff1f1", padding: 9, fontSize: 12 }}>{error}</p>}
     {loading ? <p style={{ padding: 12 }}>Memuat pengguna…</p> : !users.length ? <p style={{ padding: 12, color: "#777" }}>Belum ada pengguna yang terhubung ke toko ini.</p> : <div style={{ display: "grid", gap: 8 }}>{users.map((user) => <div key={user.user_id} style={{ display: "flex", alignItems: "center", gap: 10, borderBottom: "1px solid #eee", padding: "9px 0" }}>
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 12 }}>{user.name} (@{user.username})</b><small style={{ color: "#777" }}>{user.membership_status === "active" ? "Aktif" : "Akses dicabut"}</small></div>
-      <select aria-label={`Role ${user.username}`} value={user.web_role} disabled={busy === user.user_id || user.membership_status !== "active"} onChange={(event) => update(user.user_id, event.target.value)} style={{ height: 36, border: "1px solid #ccc", borderRadius: 5, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</select>
+      <select aria-label={`Role ${user.username}`} value={user.web_role} disabled={busy === user.user_id || user.membership_status !== "active"} onChange={(event) => update(user.user_id, event.target.value)} style={{ height: 36, border: "1px solid #ccc", borderRadius: 5, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>
       {user.membership_status === "active" && <button onClick={() => revoke(user)} disabled={busy === user.user_id} style={{ color: "#b91c1c", border: "1px solid #f1b5b5", borderRadius: 5, padding: "7px 9px", fontSize: 11 }}>Cabut</button>}
     </div>)}</div>}
   </section>;

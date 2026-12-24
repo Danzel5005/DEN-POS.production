@@ -134,7 +134,7 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
         <div style={{ display: "flex", gap: 8 }}>
           <input
             style={inp}
-            placeholder="https://(...)"
+            placeholder="https://<ref>.supabase.co/functions/v1"
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
             disabled={d.saving}
@@ -144,7 +144,7 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
           </SaveButton>
         </div>
         <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT, marginTop: 6 }}>
-          Tanpa URL, daftar & kirim data tidak dapat dijalankan.
+          Isi URL Supabase Functions, bukan alamat web app. Tanpa URL, daftar & kirim data tidak dapat dijalankan.
         </div>
       </Section>
 
@@ -175,12 +175,14 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
       <Section title="Pairing Perangkat">
         {paired && (
           <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: G, fontWeight: 600, marginBottom: 8 }}>
-            ✓ Perangkat terhubung. Anda tetap dapat meminta kode untuk user Web-App lain.
+            ✓ Perangkat terhubung.
           </div>
         )}
-        <SaveButton onClick={() => d.register()} disabled={d.registering || d.loading}>
-          {d.registering ? "Meminta kode…" : paired ? "Minta Kode Pairing Tambahan" : "Daftarkan & Minta Kode"}
-        </SaveButton>
+        {!paired && (
+          <SaveButton onClick={() => d.register()} disabled={d.registering || d.loading}>
+            {d.registering ? "Meminta kode…" : "Daftarkan & Minta Kode"}
+          </SaveButton>
+        )}
         {d.pairing && (
           <div style={{ marginTop: 10, padding: 12, background: LT, borderRadius: RADIUS.md, textAlign: "center" }}>
             <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT, marginBottom: 4 }}>
@@ -198,7 +200,7 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
               Salin kode
             </button>
             <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT, marginTop: 8 }}>
-              {paired ? "Gunakan kode ini untuk menghubungkan user tambahan." : "Menunggu persetujuan…"}
+              Menunggu persetujuan…
             </div>
           </div>
         )}

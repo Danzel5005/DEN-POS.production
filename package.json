@@ -1,6 +1,6 @@
 {
   "name": "kasir-warung",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "Aplikasi POS",
   "author": {
     "name": "Danzel Tampilang",
@@ -12,13 +12,13 @@
   "scripts": {
     "dev": "vite",
     "preelectron:dev": "node electron/free-port.cjs && node electron/kill-electron.cjs",
-    "preelectron:plain": "node electron/free-port.cjs",
+    "preelectron:plain": "node electron/free-port.cjs && node electron/kill-electron.cjs",
     "build": "vite build",
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "npx @electron/rebuild -f -w node-hid",
     "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && node electron/dev-runner.cjs\"",
-    "electron:plain": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:plain": "concurrently -k -s first \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "electron:build": "vite build && electron-builder --win"
   },
   "dependencies": {

@@ -38,7 +38,8 @@ async function handle(req: Request): Promise<Response> {
     return fail("INVALID_JSON", 400);
   }
 
-  const verified = await verifySignedRequest(req, rawBody, { rateLimitPerMinute: 10 });
+  // Hitungan dipakai bersama semua endpoint; polling pairing saja ±18/menit.
+  const verified = await verifySignedRequest(req, rawBody, { rateLimitPerMinute: 60 });
   if (!verified.ok) return fail(verified.error || "UNAUTHORIZED", verified.status || 401);
 
   const device = verified.device!;

@@ -1,5 +1,5 @@
 let currentSoftwareUser = null;
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { createLicenseService, installLicenseIpcGuard, getHardwareId } = require("./license.cjs");
@@ -33,6 +33,7 @@ let quitting = false;
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   console.log("[Main] Another instance is already running — focusing it and exiting.");
+  if (!app.isPackaged) console.log("[Main] Tutup dulu aplikasi DEN POS yang terpasang (DEN POS.exe), lalu jalankan ulang. Keduanya memakai database yang sama.");
   // app.quit() is asynchronous; without exiting here the rest of this module
   // would still run (open the DB, create a second window) before the quit
   // lands. Exit immediately instead — a second instance must do nothing.
@@ -289,7 +290,18 @@ function createWindow() {
     console.error("[Main] Renderer berhenti:", details?.reason);
     if (!quitting && details?.reason !== "clean-exit" && !mainWin.isDestroyed()) mainWin.reload();
   });
-  if (isDev) mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
+  if (isDev) {
+    // Dev: F12 atau klik kanan → Inspect (Ctrl+Shift+I sudah dari menu bawaan Electron).
+    mainWin.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown" || input.key !== "F12") return;
+      event.preventDefault();
+      mainWin.webContents.toggleDevTools();
+    });
+    mainWin.webContents.on("context-menu", (_event, { x, y }) => {
+      Menu.buildFromTemplate([{ label: "Inspect", click: () => mainWin.webContents.inspectElement(x, y) }]).popup({ window: mainWin });
+    });
+    mainWin.loadURL(process.env.KASIR_DEV_SERVER_URL || "http://localhost:5173");
+  }
   else {
     // Produksi: satu-satunya jendela tidak boleh membuka DevTools / di-inspect.
     mainWin.webContents.on("devtools-opened", () => mainWin.webContents.closeDevTools());

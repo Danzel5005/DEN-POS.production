@@ -54,6 +54,15 @@ beforeEach(() => {
   identity = makeIdentity();
 });
 
+describe("device-sync-client: URL salah", () => {
+  it("halaman HTML 200 dari web app dianggap gagal, bukan 'belum terpasang'", async () => {
+    const c = createDeviceSyncClient({ identity, baseUrl: "https://web.test", fetchImpl: makeFetch({ body: "<!doctype html><html></html>" }) });
+    const res = await c.getStatus();
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/URL backend salah/);
+  });
+});
+
 describe("device-sync-client: konfigurasi", () => {
   it("menolak tanpa identity / tanpa fetch", () => {
     expect(() => createDeviceSyncClient({ identity: null, fetchImpl: makeFetch({}) })).toThrow();

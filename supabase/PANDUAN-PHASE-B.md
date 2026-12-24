@@ -12,8 +12,9 @@ supabase/
 ├── config.toml                          # verify_jwt=false utk fungsi mesin
 ├── migrations/
 │   ├── 0001_init.sql                    # tabel + RLS + can_access_store + pair_device
-│   └── 0012_branch_access.sql           # store=cabang: pair_device(code, store),
+│   ├── 0012_branch_access.sql           # store=cabang: pair_device(code, store),
 │                                        # claim/grant/revoke access, device_events
+│   └── 0013_pos_add_member.sql          # tambah anggota cabang lewat email dari POS
 ├── functions/
 │   ├── _shared/
 │   │   ├── cors.ts                      # CORS berbasis origin + helper json/fail
@@ -351,12 +352,12 @@ tanpa `/api` seperti di atas.
 - [ ] Cloudflare WAF / rate limiting di depan endpoint sensitif.
 - [ ] Rotasi `device_secret` terjadwal di POS.
 
-Wajib saat deploy produksi:
+`ALLOWED_ORIGINS` tidak perlu diatur: web app memakai RPC database, bukan Edge
+Function. Atur hanya bila kelak ada Edge Function yang dipanggil dari browser:
 
 ```powershell
 supabase secrets set ALLOWED_ORIGINS="https://<domain-web-app-anda>"
 ```
-Tanpa secret itu, hanya origin localhost yang diizinkan browser.
 
 
 ### Pembersihan berkala (opsional)
