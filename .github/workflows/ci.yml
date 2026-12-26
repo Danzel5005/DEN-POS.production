@@ -1,0 +1,44 @@
+name: CI
+
+# Test dan build antarmuka di setiap push dan pull request.
+# Penerbitan rilis tetap diurus release.yml (tag v*).
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    name: Test dan build
+    # Sama dengan release.yml, supaya yang lolos di sini juga lolos saat rilis.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # package-lock.json dibuat npm 11; npm 10 bawaan Node 22 menolaknya.
+      - run: npm install -g npm@11.20.0
+
+      - run: npm ci
+
+      # Test kecocokan token lisensi memakai dependensi generator.
+      - run: npm ci --prefix license-generator-android --ignore-scripts
+
+      - run: npm test
+
+      - run: npm run build
