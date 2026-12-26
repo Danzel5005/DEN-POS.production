@@ -2,9 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
-## Belum dirilis
+## v1.5.7 — Perbaikan omzet Web-App dan log crash
 
-- **Crash dan error dicatat ke file di komputer kasir.** Buka lewat Pengaturan → Laporkan Bug → Buka File Log. Data rahasia disensor dan ukuran file dibatasi.
+- **Void, ubah Kode & Kategori, dan pelunasan setelah transaksi tersinkron kini
+  sampai ke Web-App**, termasuk void lama yang belum terkirim.
+- **Penjualan bernomor sama dari dua perangkat tidak lagi hilang** dari Web-App.
+- **Transaksi yang dihapus tidak lagi dihitung sebagai omzet** di Web-App.
+  "Hapus Semua" tidak mengubah omzet Web-App.
+- **Crash dan error dicatat ke file di komputer kasir.** Buka lewat Pengaturan →
+  Laporkan Bug → Buka File Log. Data rahasia disensor dan ukuran file dibatasi.
+- **Belanja per pax di Laporan** dibulatkan ke rupiah penuh.
 
 ---
 
