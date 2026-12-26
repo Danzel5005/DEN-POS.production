@@ -181,6 +181,9 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     ipcRenderer.on("device-sync-event", listener);
     return () => ipcRenderer.removeListener("device-sync-event", listener);
   },
+  // Log crash (electron/crash-log.cjs)
+  reportError: (report) => ipcRenderer.send("crash-report", report),
+  showCrashLog: () => ipcRenderer.send("crash-log-show"),
   // Info
   getDataPath:  ()      => ipcRenderer.invoke("get-data-path"),
   processPayment: (data) => ipcRenderer.invoke("process-payment", data),

@@ -13,6 +13,9 @@ const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { createUpdaterService } = require("./updater.cjs");
 const { createDeviceIdentity } = require("./device-identity.cjs");
 const { createDeviceSyncService } = require("./device-sync-service.cjs");
+const { createCrashLog } = require("./crash-log.cjs");
+const { installCrashCapture } = require("./crash-capture.cjs");
+const os = require("os");
 
 let NodePrinterDriver = null;
 try { NodePrinterDriver = require("electron-printer"); }
@@ -64,6 +67,14 @@ if (!isDev && process.argv.some((arg) => /^(--inspect|--inspect-brk|--remote-deb
   app.quit();
   process.exit(1);
 }
+
+// Dipasang sebelum layanan lain dibuat supaya crash saat startup ikut tercatat.
+const crashLog = createCrashLog({
+  file: path.join(app.getPath("userData"), "logs", "crash.log"),
+  version: app.getVersion(),
+  privateDirs: [[app.getPath("userData"), "<userData>"], [app.getAppPath(), "<app>"], [os.homedir(), "~"]],
+});
+installCrashCapture({ app, ipcMain, shell, log: crashLog });
 
 const DATA_DIR = path.join(app.getPath("userData"), "data");
 const FILES = {
@@ -318,13 +329,16 @@ function createWindow() {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
-  mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => console.error("[Main] Failed to load:", errorCode, errorDescription));
+  mainWin.webContents.on("did-fail-load", (_event, errorCode, errorDescription) => {
+    console.error("[Main] Failed to load:", errorCode, errorDescription);
+    crashLog.record("did-fail-load", `${errorCode} ${errorDescription}`);
+  });
+  mainWin.webContents.on("preload-error", (_event, _preloadPath, err) => crashLog.record("preload-error", err));
 }
 
 app.whenReady().then(() => {
   console.log("[Main] App ready, initializing...");
   process.on("uncaughtException", (err) => console.error("[Main] Uncaught exception:", err));
-  process.on("unhandledRejection", (reason) => console.error("[Main] Unhandled rejection:", reason));
 
   let businessReady = false;
   // Lisensi diperiksa sebelum data bisnis disentuh. Saat terkunci cukup buka
@@ -351,7 +365,10 @@ app.whenReady().then(() => {
   // createWindow(), menyisakan proses tanpa jendela yang mengunci aplikasi.
   try {
     if (license.checkLicense().valid) initializeBusinessData();
-  } catch (err) { console.error("[Main] Error during startup:", err); }
+  } catch (err) {
+    console.error("[Main] Error during startup:", err);
+    crashLog.record("startup", err);
+  }
   createWindow();
   // Cek ulang berkala; callback mengirim status ke renderer agar layar terkunci
   // tanpa menunggu restart.
@@ -359,7 +376,10 @@ app.whenReady().then(() => {
   licenseTimer.unref();
   license.onChange((status) => {
     if (status.valid) {
-      try { initializeBusinessData(); } catch (err) { console.error("[Main] Init setelah aktivasi gagal:", err); }
+      try { initializeBusinessData(); } catch (err) {
+        console.error("[Main] Init setelah aktivasi gagal:", err);
+        crashLog.record("startup", err);
+      }
     } else {
       try { deviceSync.stopAutoSync(); deviceSync.stopStockSync(); } catch { /* belum pernah start */ }
     }

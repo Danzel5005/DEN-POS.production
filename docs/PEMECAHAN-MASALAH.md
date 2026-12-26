@@ -2,6 +2,14 @@
 
 [Kembali ke README](../README.md)
 
+## Aplikasi crash, layar error, atau menutup sendiri
+
+Buka **Pengaturan → Laporkan Bug → Buka File Log**. Di layar "Terjadi kesalahan pada tampilan" ada tombol yang sama. Bila aplikasi tidak bisa dibuka, ambil filenya langsung: tekan `Win + R`, ketik `%APPDATA%\kasir-warung\logs`, lalu Enter.
+
+- `crash.log` berisi waktu, versi aplikasi, dan pesan error. File lama ada di `crash.log.old`. Masing-masing paling besar 512 KB.
+- Token, lisensi, email, nomor panjang, teks dalam tanda kutip ganda, dan nama folder pengguna disensor otomatis. Nama yang tertulis polos di pesan error tidak bisa dikenali, jadi baca dulu isinya sebelum dikirim.
+- Mati listrik atau proses yang dimatikan paksa tidak meninggalkan catatan.
+
 ## Data tidak tampil atau transaksi perlu dipulihkan
 
 1. Tutup aplikasi.

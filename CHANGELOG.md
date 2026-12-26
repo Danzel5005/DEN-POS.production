@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Belum dirilis
+
+- **Crash dan error dicatat ke file di komputer kasir.** Buka lewat Pengaturan → Laporkan Bug → Buka File Log. Data rahasia disensor dan ukuran file dibatasi.
+
+---
+
 ## v1.5.6 — Perbaikan Sync Cloud dan Presensi
 
 - **Pengaturan Presensi berfungsi di aplikasi yang terpasang.** Sebelumnya
