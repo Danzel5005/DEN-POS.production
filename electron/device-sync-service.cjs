@@ -293,13 +293,20 @@ function createDeviceSyncService({
 
     // Tandai terkirim hanya jika backend menerima (accepted > 0 atau sukses).
     // Duplikat (sudah ada di backend) tetap ditandai agar tidak dikirim ulang.
-    const ids = rows.map((r) => r.id).filter((id) => id !== undefined && id !== null);
-    const mark = markSynced(ids, new Date().toISOString());
+    // Kecuali revisi (void dsb.) ke server lama: server itu mengabaikan duplikat,
+    // jadi revisinya tetap antre sampai server membalas `revisions: true`.
+    const serverTakesRevisions = res.raw?.revisions === true;
+    const delivered = rows.filter((r) => r.id !== undefined && r.id !== null && (serverTakesRevisions || !r.payload?.syncRev));
+    const held = rows.length - delivered.length;
+    const ids = delivered.map((r) => r.id);
+    const revisions = Object.fromEntries(delivered.map((r) => [r.id, r.payload?.syncRev || null]));
+    const mark = markSynced(ids, new Date().toISOString(), revisions);
     return {
       ok: true,
-      sent: rows.length,
+      sent: rows.length - held,
+      held,
       accepted: res.accepted ?? rows.length,
-      duplicates: res.duplicates ?? 0,
+      duplicates: res.raw?.duplicates ?? 0,
       marked: mark?.updated ?? ids.length,
     };
   }

@@ -1,14 +1,16 @@
 import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
+import { storeSyncRows } from "../_shared/sync-rows.ts";
 
 // POST /sync-upload
 // Body: { deviceId, batchId, kind, sentAt, rows: [{ id, occurredAt, payload }] }
 //
-// Menyimpan transaksi secara idempoten: unique (store_id, trx_id) +
-// `onConflict ... ignoreDuplicates` sehingga retry tidak menggandakan data.
+// Menyimpan transaksi secara idempoten: unique (store_id, trx_id), sehingga
+// retry tidak menggandakan data. Duplikat diabaikan, kecuali revisi yang lebih
+// baru (void, Kode & Kategori, pelunasan): lihat ../_shared/sync-rows.ts.
 //
-// Balikan: { ok, accepted, duplicates, total }
+// Balikan: { ok, accepted, duplicates, total, updated, revisions }
 
 interface Row {
   id?: string | number;
@@ -47,7 +49,7 @@ async function handle(req: Request): Promise<Response> {
   if (!device.store_id) return fail("DEVICE_NOT_PAIRED", 403);
 
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROWS) : [];
-  if (rows.length === 0) return json({ ok: true, accepted: 0, duplicates: 0, total: 0 });
+  if (rows.length === 0) return json({ ok: true, accepted: 0, duplicates: 0, total: 0, revisions: true });
 
   const batchId = typeof body.batchId === "string" ? body.batchId : null;
 
@@ -65,18 +67,11 @@ async function handle(req: Request): Promise<Response> {
 
   const db = serviceClient();
 
-  // ignoreDuplicates → konflik (store_id, trx_id) dilewati tanpa error.
-  const { data, error } = await db
-    .from("synced_transactions")
-    .upsert(insertRows, { onConflict: "store_id,trx_id", ignoreDuplicates: true })
-    .select("trx_id");
-
-  if (error) return fail("DB_UPSERT_FAILED", 500);
-
-  const accepted = data?.length ?? 0;
-  const duplicates = insertRows.length - accepted;
+  const stored = await storeSyncRows(db, insertRows);
+  if (!stored.ok) return fail("DB_UPSERT_FAILED", 500);
+  const { accepted, duplicates, updated } = stored;
 
   await db.from("devices").update({ last_seen_at: new Date().toISOString() }).eq("device_id", device.device_id);
 
-  return json({ ok: true, accepted, duplicates, total: insertRows.length });
+  return json({ ok: true, accepted, duplicates, updated, revisions: true, total: insertRows.length });
 }

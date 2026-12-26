@@ -54,6 +54,9 @@ class FakeDatabase {
       // PRAGMA user_version dipakai db-migrations.cjs untuk urutan migrasi.
       const setVersion = /^PRAGMA\s+user_version\s*=\s*(\d+)$/i.exec(stmt);
       if (setVersion) { this.userVersion = Number(setVersion[1]); continue; }
+      // Migrasi v4 (antre ulang revisi) diuji dengan SQLite asli di
+      // sync-revisions.test.cjs; di sini database selalu masih kosong.
+      if (/^UPDATE transactions\s+SET data = json_set\(data, '\$\.syncRev'/i.test(stmt)) continue;
       // Catat nama index supaya tes migrasi bisa memastikan tidak dibuat dobel.
       const createIdx = /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/i.exec(stmt);
       if (createIdx) { if (!this.indexes.includes(createIdx[1])) this.indexes.push(createIdx[1]); continue; }
@@ -134,6 +137,11 @@ class FakeDatabase {
     const desc = /DESC/i.test(m[1]);
     const lower = m[1].toLowerCase();
     const sorted = [...rows].sort((a, b) => {
+      // listUnsynced: baris tanpa syncRev dulu, lalu created_at.
+      if (lower.includes("$.syncrev")) {
+        const rank = (r) => `${JSON.parse(r.data).syncRev ? 1 : 0}|${r.created_at}`;
+        return rank(a) === rank(b) ? 0 : (rank(a) < rank(b) ? -1 : 1);
+      }
       if (lower.includes("json_extract")) {
         const av = this._value(a, `json_extract(data, '$.shiftId')`) ?? "";
         const bv = this._value(b, `json_extract(data, '$.shiftId')`) ?? "";
@@ -382,6 +390,15 @@ class FakeDatabase {
     if (updSynced) {
       const rows = this.tables[updSynced[1]] || [];
       const target = rows.find((r) => String(r.id) === String(params[1]) && (r.synced_at === undefined || r.synced_at === null));
+      if (!target) return { changes: 0 };
+      target.synced_at = params[0];
+      return { changes: 1 };
+    }
+
+    // updateAndRequeue: antrekan ulang baris yang direvisi.
+    const requeue = /^UPDATE\s+(\w+)\s+SET\s+synced_at\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
+    if (requeue) {
+      const target = (this.tables[requeue[1]] || []).find((r) => String(r.id) === String(params[1]));
       if (!target) return { changes: 0 };
       target.synced_at = params[0];
       return { changes: 1 };
