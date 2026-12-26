@@ -10,8 +10,36 @@ function create(ctx) {
   function insertTransaction(trx, { syncedAt = null, ignoreExisting = false } = {}) {
     const createdAt = ctx.toSqlUtc(trx?.timestamp) ?? ctx.toSqlUtc(trx?.createdAt) ?? ctx.toSqlUtc(new Date());
     const verb = ignoreExisting ? "INSERT OR IGNORE" : "INSERT";
-    return ctx.db.prepare(`${verb} INTO transactions (id, data, created_at, synced_at) VALUES (?, ?, ?, ?)`)
-      .run(trx?.id || null, JSON.stringify(trx), createdAt, syncedAt);
+    // Penjualan yang pernah dihapus kembali (undo, Tempat Sampah, restore):
+    // diberi syncRev lebih baru supaya cloud menghitungnya lagi.
+    const key = [String(trx?.id), createdAt];
+    const deleted = ctx.db.prepare("SELECT data FROM trx_sync_deleted WHERE id = ? AND created_at = ?").get(...key);
+    const row = deleted ? { ...trx, syncRev: nextSyncRev(JSON.parse(deleted.data)) } : trx;
+    const result = ctx.db.prepare(`${verb} INTO transactions (id, data, created_at, synced_at) VALUES (?, ?, ?, ?)`)
+      .run(trx?.id || null, JSON.stringify(row), createdAt, deleted ? null : syncedAt);
+    if (deleted && result.changes) ctx.db.prepare("DELETE FROM trx_sync_deleted WHERE id = ? AND created_at = ?").run(...key);
+    return result;
+  }
+
+  // Selalu lebih baru dari revisi sebelumnya, walau jam PC mundur.
+  function nextSyncRev(trx) {
+    const previous = Date.parse(trx?.syncRev) || 0;
+    return new Date(Math.max(Date.now(), previous + 1)).toISOString();
+  }
+
+  // Catatan "sudah dihapus" untuk cloud, terpisah dari Tempat Sampah (yang
+  // dibuang setelah 30 hari). Berbentuk transaksi void supaya web-app tidak
+  // menghitungnya. Server hanya memakainya untuk baris yang sudah ada di cloud.
+  function queueCloudDelete(id) {
+    const row = ctx.db.prepare("SELECT data, created_at FROM transactions WHERE id = ?").get(id);
+    if (!row) return;
+    const trx = JSON.parse(row.data);
+    const data = {
+      ...trx, status: "voided", voided: true, deletedInPos: true, syncRev: nextSyncRev(trx),
+      voidedAt: trx.voidedAt || new Date().toISOString(), voidReason: trx.voidReason || "Dihapus di POS",
+    };
+    ctx.db.prepare("INSERT OR REPLACE INTO trx_sync_deleted (id, created_at, data, synced_at) VALUES (?, ?, ?, NULL)")
+      .run(String(id), row.created_at, JSON.stringify(data));
   }
 
 
@@ -96,8 +124,7 @@ function create(ctx) {
   // pelunasan) diberi `syncRev` baru dan diantrekan ulang. Server hanya menimpa
   // data cloud kalau syncRev lebih baru, jadi data lama tidak bisa membatalkannya.
   function updateAndRequeue(id, trx) {
-    const previous = Date.parse(trx.syncRev) || 0;
-    const next = { ...trx, syncRev: new Date(Math.max(Date.now(), previous + 1)).toISOString() };
+    const next = { ...trx, syncRev: nextSyncRev(trx) };
     ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(next), id);
     ctx.db.prepare("UPDATE transactions SET synced_at = ? WHERE id = ?").run(null, id);
     return next;
@@ -114,9 +141,12 @@ function create(ctx) {
   }
 
   // ── Sync helpers (dipakai auto-sync di main process) ──────────────────────
+  // Penjualan/revisi yang belum terkirim + hapus yang belum terkirim.
+  const unsyncedCount = () => ["transactions", "trx_sync_deleted"]
+    .reduce((sum, table) => sum + (ctx.db.prepare(`SELECT COUNT(*) as total FROM ${table} WHERE synced_at IS NULL`).get().total || 0), 0);
   function countUnsyncedTransactions() {
     if (!ctx.db) return 0;
-    try { return ctx.db.prepare("SELECT COUNT(*) as total FROM transactions WHERE synced_at IS NULL").get().total || 0; }
+    try { return unsyncedCount(); }
     catch (err) { console.error("[countUnsyncedTransactions] Error:", err.message); return 0; }
   }
   function listUnsyncedTransactions(limit = 2000) {
@@ -125,6 +155,8 @@ function create(ctx) {
       // Transaksi baru didahulukan: revisi yang masih menunggu server versi baru
       // tidak boleh memenuhi batch dan menahan penjualan baru.
       const rows = ctx.db.prepare("SELECT id, data, created_at FROM transactions WHERE synced_at IS NULL ORDER BY json_extract(data, '$.syncRev') IS NOT NULL, created_at ASC LIMIT ?").all(limit);
+      // Hapus mengisi sisa batch, di belakang penjualan baru.
+      rows.push(...ctx.db.prepare("SELECT id, data, created_at FROM trx_sync_deleted WHERE synced_at IS NULL LIMIT ?").all(limit - rows.length));
       return rows.map((row) => {
         let parsed = {};
         try { parsed = JSON.parse(row.data); } catch { parsed = { id: row.id }; }
@@ -132,7 +164,7 @@ function create(ctx) {
       });
     } catch (err) { console.error("[listUnsyncedTransactions] Error:", err.message); return []; }
   }
-  // `revisions` = {id: syncRev yang dikirim}. Baris yang berubah lagi selama
+  // `revisions` = {id: [syncRev yang dikirim]}. Baris yang berubah lagi selama
   // upload berjalan tetap belum terkirim.
   function markTransactionsSynced(ids = [], syncedAt, revisions) {
     if (!ctx.db) return { ok: true, updated: 0 };
@@ -143,10 +175,20 @@ function create(ctx) {
       const changedSinceSent = (id) => {
         if (!revisions) return false;
         const row = ctx.db.prepare("SELECT data FROM transactions WHERE id = ?").get(id);
-        return !!row && (JSON.parse(row.data).syncRev || null) !== (revisions[id] || null);
+        return !!row && !(revisions[id] || []).includes(JSON.parse(row.data).syncRev || null);
+      };
+      // Hapus hanya ditandai terkirim kalau memang ikut di batch ini.
+      const markDeletes = (id) => {
+        let changes = 0;
+        for (const syncRev of revisions?.[id] || []) {
+          if (!syncRev) continue;
+          changes += ctx.db.prepare("UPDATE trx_sync_deleted SET synced_at = ? WHERE id = ? AND synced_at IS NULL AND json_extract(data, '$.syncRev') = ?")
+            .run(stamp, id, syncRev).changes;
+        }
+        return changes;
       };
       let updated = 0;
-      ctx.db.transaction((list) => { for (const id of list) if (!changedSinceSent(String(id))) updated += stmt.run(stamp, String(id)).changes; })(ids);
+      ctx.db.transaction((list) => { for (const id of new Set(list.map(String))) { if (!changedSinceSent(id)) updated += stmt.run(stamp, id).changes; updated += markDeletes(id); } })(ids);
       return { ok: true, updated };
     } catch (err) { console.error("[markTransactionsSynced] Error:", err.message); return { ok: false, error: err.message, updated: 0 }; }
   }
@@ -224,7 +266,7 @@ function create(ctx) {
     // Transaksi dianggap "belum terkirim" selama synced_at IS NULL.
     ipcMain.handle("trx-count-unsynced", () => {
       if (!ctx.db) return 0;
-      try { return ctx.db.prepare("SELECT COUNT(*) as total FROM transactions WHERE synced_at IS NULL").get().total || 0; }
+      try { return unsyncedCount(); }
       catch (err) { console.error("[trx-count-unsynced] Error:", err.message); return 0; }
     });
 
@@ -259,6 +301,7 @@ function create(ctx) {
         const trx = row ? JSON.parse(row.data) : null;
         let applied = {};
         const run = ctx.db.transaction(() => {
+          queueCloudDelete(id);
           ctx.db.prepare("DELETE FROM transactions WHERE id = ?").run(id);
           if (restoreStock && trx && !isTrxVoided(trx)) {
             applied = ctx.applyStockDelta(stockDeltasFromTrx(trx, 1), { type: "trx-delete", ref: id });

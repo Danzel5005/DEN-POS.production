@@ -95,6 +95,13 @@ function createDatabaseService({ ipcMain, files, ensureDir, rJSON, atomicWrite, 
           deleted_at TEXT NOT NULL,
           stock_restored INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS trx_sync_deleted (
+          id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          data TEXT NOT NULL,
+          synced_at DATETIME,
+          PRIMARY KEY (id, created_at)
+        );
         CREATE TABLE IF NOT EXISTS remote_restock_events (
           event_id TEXT PRIMARY KEY,
           item_type TEXT NOT NULL,

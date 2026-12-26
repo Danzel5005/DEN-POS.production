@@ -299,7 +299,9 @@ function createDeviceSyncService({
     const delivered = rows.filter((r) => r.id !== undefined && r.id !== null && (serverTakesRevisions || !r.payload?.syncRev));
     const held = rows.length - delivered.length;
     const ids = delivered.map((r) => r.id);
-    const revisions = Object.fromEntries(delivered.map((r) => [r.id, r.payload?.syncRev || null]));
+    // Satu nomor bisa muncul dua kali: penjualan baru dan hapus yang lama.
+    const revisions = {};
+    for (const r of delivered) (revisions[r.id] ||= []).push(r.payload?.syncRev || null);
     const mark = markSynced(ids, new Date().toISOString(), revisions);
     return {
       ok: true,
