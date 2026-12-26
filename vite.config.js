@@ -10,6 +10,9 @@ export default defineConfig({
   publicDir: "DenPosIcons",
   build: {
     outDir: "dist",
+    // Aplikasi hanya berjalan di Chromium (Electron, WebView Android). Target bawaan
+    // Vite ikut menyasar Safari lama dan merusak worker peta: "e is not defined".
+    target: ["chrome87", "edge88"],
     rollupOptions: {
       output: {
         // Pisahkan React dari kode aplikasi: chunk vendor jarang berubah

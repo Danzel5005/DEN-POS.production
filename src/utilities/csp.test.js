@@ -28,6 +28,12 @@ describe("index.html Content-Security-Policy", () => {
     expect(connect).toContain(`wss://${host}`);
   });
 
+  it("CSP mengizinkan host peta lokasi presensi", () => {
+    const source = readFileSync(path.join(here, "../components/LocationMap.jsx"), "utf8");
+    const host = source.match(/STYLE_URL = "(https:\/\/[^/"]+)/)[1];
+    expect(html.match(/connect-src([^;"]*)/)[1]).toContain(host);
+  });
+
   it("CSP mengizinkan img data: (logo base64)", () => {
     const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
     expect(m?.[1] || "").toMatch(/img-src[^;]*data:/);

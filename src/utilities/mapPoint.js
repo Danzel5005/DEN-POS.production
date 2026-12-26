@@ -1,0 +1,12 @@
+// Titik valid sebagai [longitude, latitude] (urutan MapLibre), atau null.
+// Kolom kosong bukan nol: tanpa cek ini lokasi kosong tersimpan di 0,0.
+export function parsePoint(latitude, longitude) {
+  if ([latitude, longitude].some((value) => value == null || String(value).trim() === "")) return null;
+  const lat = Number(latitude), lng = Number(longitude);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lng, lat] : null;
+}
+
+// Hasil klik peta dalam bentuk kolom form. Enam desimal = sekitar 10 cm.
+export function pointToFields({ lng, lat }) {
+  return { latitude: lat.toFixed(6), longitude: lng.toFixed(6) };
+}

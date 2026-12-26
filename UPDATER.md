@@ -8,6 +8,8 @@ Aplikasi Windows mengambil pembaruan dari GitHub Releases di `Danzel5005/DEN-POS
 2. Versi baru diunduh di latar belakang. Bila berkas `.blockmap` versi lama masih tersedia, hanya bagian yang berubah yang diunduh.
 3. Setelah selesai, muncul strip kecil di bawah header.
 4. Pembaruan terpasang saat aplikasi ditutup, atau saat pengguna menekan **Restart & Pasang** dan mengonfirmasi. Tombol ini nonaktif selama keranjang berisi atau pembayaran berlangsung.
+   Selama pemasangan, jendela **Memperbarui DEN POS...** tampil dengan animasi berjalan, lalu tertutup sendiri (`electron/installer.nsh`).
+   Bila Kebijakan Privasi versi itu belum pernah disetujui di komputer ini, jendela persetujuan tampil lebih dulu. **Tolak** membatalkan pembaruan dan versi lama tetap dipakai; persetujuan diminta lagi pada pemasangan berikutnya.
 5. Bila Windows sedang dimatikan, pemasangan ditunda ke penutupan aplikasi berikutnya.
 
 Status dan tombol **Cek Pembaruan** ada di **Pengaturan → Pembaruan Aplikasi** (admin). Log tersimpan di `%APPDATA%\kasir-warung\logs\updater.log`.
@@ -65,6 +67,10 @@ Workflow memeriksa tag, menjalankan test, membangun installer, lalu mengunggah `
 Versi 1.5.4 ke bawah belum memiliki auto-update, jadi **1.5.5 harus dipasang manual sekali** di setiap komputer kasir. Versi lama membaca `updates/latest.json` di branch `master` dan menampilkan tautan unduh. Berkas ini cukup menunjuk 1.5.5 dan tidak perlu dinaikkan lagi. Jangan dihapus selama masih ada kasir yang memakai versi lama.
 
 Push commit 1.5.5 ke `master` dan tag-nya berurutan, supaya tautan unduh tidak lama menunjuk rilis sebelumnya.
+
+## Mengubah Kebijakan Privasi
+
+Isi kebijakan ada di `electron/kebijakan-privasi.txt` (ASCII saja). Bila isinya berubah, naikkan nomor versi di baris kedua berkas itu dan `PRIVACY_VERSION` di `electron/installer.nsh`, supaya semua kasir diminta menyetujuinya lagi.
 
 ## Yang tidak boleh diubah
 

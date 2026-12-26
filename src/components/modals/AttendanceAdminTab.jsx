@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { attendanceCloud, attendanceCloudConfigured } from "../../services/attendanceCloud.js";
 import { G, W, BD, MT } from "../../constants/design.js";
+import { parsePoint } from "../../utilities/mapPoint.js";
+
+const LocationMap = lazy(() => import("../LocationMap.jsx"));
 
 const EMPTY_LOCATION = { id: "", name: "", latitude: "", longitude: "", radius_m: "100", max_accuracy_m: "100", status: "active" };
 
@@ -149,16 +152,16 @@ export default function AttendanceAdminTab() {
 
   const saveLocation = async (event) => {
     event.preventDefault();
-    const latitude = Number(draft.latitude), longitude = Number(draft.longitude);
+    const point = parsePoint(draft.latitude, draft.longitude);
     const radius = Number(draft.radius_m), accuracy = Number(draft.max_accuracy_m);
-    if (!draft.name.trim() || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+    if (!draft.name.trim() || !point
       || !Number.isInteger(radius) || radius < 1 || radius > 1000
       || !Number.isInteger(accuracy) || accuracy < 1 || accuracy > 1000) {
-      setError("Isi nama, koordinat valid, radius 1–1000 m, dan akurasi 1–1000 m.");
+      setError("Isi nama, pilih titik di peta atau isi koordinat yang valid, radius 1–1000 m, dan akurasi 1–1000 m.");
       return;
     }
     setBusy(true); setError(""); setNotice("");
+    const [longitude, latitude] = point;
     const values = {
       store_id: storeId, name: draft.name.trim(), latitude, longitude,
       radius_m: radius, max_accuracy_m: accuracy, status: draft.status,
@@ -264,6 +267,9 @@ export default function AttendanceAdminTab() {
         <h4 style={{ fontWeight: 700, marginBottom: 8 }}>Lokasi presensi</h4>
         <form onSubmit={saveLocation} style={{ display: "grid", gap: 7, padding: 10, border: `1px solid ${BD}`, borderRadius: 7, marginBottom: 10 }}>
           <input aria-label="Nama lokasi" placeholder="Nama lokasi" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} style={{ padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} />
+          <Suspense fallback={<p style={{ color: MT }}>Memuat peta…</p>}>
+            <LocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={(fields) => setDraft((current) => ({ ...current, ...fields }))} />
+          </Suspense>
           <div style={{ display: "flex", gap: 6 }}><input aria-label="Latitude" type="number" step="any" placeholder="Latitude" value={draft.latitude} onChange={(event) => setDraft({ ...draft, latitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /><input aria-label="Longitude" type="number" step="any" placeholder="Longitude" value={draft.longitude} onChange={(event) => setDraft({ ...draft, longitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></div>
           <div style={{ display: "flex", gap: 6 }}><label style={{ flex: 1 }}>Radius (m)<input type="number" min="1" max="1000" value={draft.radius_m} onChange={(event) => setDraft({ ...draft, radius_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label><label style={{ flex: 1 }}>Akurasi maks. (m)<input type="number" min="1" max="1000" value={draft.max_accuracy_m} onChange={(event) => setDraft({ ...draft, max_accuracy_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label></div>
           <div style={{ display: "flex", gap: 6 }}><button disabled={busy} style={{ flex: 1, padding: 8, border: 0, borderRadius: 5, background: G, color: W, fontWeight: 700 }}>{draft.id ? "Simpan perubahan" : "Tambah lokasi"}</button><button type="button" onClick={() => setDraft(EMPTY_LOCATION)} style={{ padding: "7px 10px", border: `1px solid ${BD}`, borderRadius: 5 }}>Reset</button></div>

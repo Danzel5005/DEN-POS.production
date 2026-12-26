@@ -1,0 +1,39 @@
+KEBIJAKAN PRIVASI DEN POS
+Versi 1, berlaku mulai 27 Desember 2026
+
+Kebijakan ini menjelaskan data apa yang disimpan DEN POS, data apa yang keluar dari komputer Anda, dan siapa yang menerimanya. Tekan Setuju untuk melanjutkan pemasangan. Bila Anda menekan Tolak, pemasangan atau pembaruan dibatalkan dan tidak ada yang berubah di komputer Anda.
+
+1. DATA DI KOMPUTER KASIR
+Menu, stok, transaksi, shift, pelanggan, pengguna, dan pengaturan disimpan di komputer ini. Catatan error juga disimpan di komputer ini dan tidak dikirim otomatis.
+
+2. DATA YANG DIKIRIM BILA SINKRONISASI WEB-APP DIAKTIFKAN
+Data berikut dikirim ke server DEN POS yang memakai layanan Supabase:
+- identitas dan nama perangkat;
+- transaksi, termasuk nama kasir serta nama dan nomor telepon pelanggan bila diisi;
+- nama dan jumlah stok menu serta bahan;
+- pesanan untuk layar dapur (KDS), bila dipakai.
+
+3. DATA PRESENSI KARYAWAN
+Bila presensi dipakai, server DEN POS menyimpan:
+- email karyawan, nama perangkat, dan waktu perangkat terakhir aktif;
+- waktu masuk dan keluar;
+- lokasi GPS dan akurasinya saat presensi, serta lokasi terbaru perangkat karyawan;
+- titik dan radius lokasi presensi yang ditentukan admin;
+- lokasi komputer kasir saat shift dibuka, bila perangkat terhubung ke Web-App.
+Data ini dipakai untuk memastikan karyawan berada di lokasi kerja dan dapat dilihat oleh admin toko. Pemilik toko perlu memberi tahu karyawan sebelum memakai presensi.
+
+4. PETA LOKASI PRESENSI
+Saat admin membuka form lokasi presensi, peta dimuat dari OpenFreeMap (openfreemap.org). OpenFreeMap menerima alamat IP komputer ini dan area peta yang dilihat. Nama toko, akun, data karyawan, dan data presensi tidak dikirim ke OpenFreeMap.
+
+5. PEMBARUAN DAN LAPORAN BUG
+DEN POS memeriksa dan mengunduh pembaruan dari GitHub, sehingga GitHub menerima alamat IP komputer ini. Laporan bug hanya terkirim bila Anda sendiri mengirimnya di halaman GitHub, dan laporan itu dapat dilihat umum.
+
+6. PENYIMPANAN DAN PENGHAPUSAN
+Data di komputer ini tetap ada sampai Anda menghapusnya, termasuk setelah DEN POS dicopot. Data transaksi dan presensi di server tidak dihapus otomatis. Untuk meminta salinan, perbaikan, atau penghapusan data di server, hubungi kontak di bawah.
+
+7. PERUBAHAN KEBIJAKAN
+Bila kebijakan ini berubah, DEN POS meminta persetujuan Anda lagi saat pembaruan dipasang.
+
+8. KONTAK
+Danzel Tampilang
+WhatsApp: https://wa.me/6289502417252

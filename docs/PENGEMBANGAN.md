@@ -92,6 +92,8 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `reportBuilder.cjs`, `report-close-day.cjs`, `close-day-renderer.cjs`, `report-print-counter.cjs` | Data, IPC, tampilan, dan nomor cetak Laporan Tutup Hari. |
 | `bahan-logic.js`, `modifier-format.js` | Logika bahan baku dan format modifier yang dipakai bersama oleh renderer dan main process. |
 | `category-label.cjs` | Resolusi label kategori untuk output printer. |
+| `installer.nsh` | Tambahan installer NSIS: persetujuan Kebijakan Privasi dan jendela progres selama pembaruan otomatis. |
+| `kebijakan-privasi.txt` | Kebijakan Privasi yang harus disetujui saat memasang atau memperbarui aplikasi. |
 | `updater.cjs` | Auto-update dari GitHub Releases: cek berkala, unduhan latar belakang, dan pemasangan saat aplikasi ditutup atau atas permintaan pengguna. Lihat `UPDATER.md`. |
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |

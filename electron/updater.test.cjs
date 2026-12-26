@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const { createUpdaterService, FIRST_CHECK_MS, CHECK_INTERVAL_MS } = require("./updater.cjs");
@@ -118,5 +119,18 @@ describe("identitas aplikasi untuk auto-update", () => {
     expect(pkg.build.productName).toBe("DEN POS");
     expect(pkg.build.publish).toMatchObject({ provider: "github", owner: "Danzel5005", repo: "DEN-POS.production" });
     expect(pkg.build.nsis.deleteAppDataOnUninstall).toBe(false);
+  });
+});
+
+describe("Kebijakan Privasi di installer", () => {
+  const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+
+  it("nomor versinya sama di teks dan installer", () => {
+    const version = read("installer.nsh").match(/PRIVACY_VERSION "(\d+)"/)[1];
+    expect(read("kebijakan-privasi.txt")).toContain(`Versi ${version},`);
+  });
+
+  it("teksnya ASCII, karena NSIS salah membaca karakter lain", () => {
+    expect(read("kebijakan-privasi.txt")).toMatch(/^[\x00-\x7f]+$/);
   });
 });

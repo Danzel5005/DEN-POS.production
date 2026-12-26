@@ -39,6 +39,7 @@
     "concurrently": "^8.2.2",
     "electron": "^31.7.7",
     "electron-builder": "^25.1.8",
+    "maplibre-gl": "^6.23.1",
     "node-gyp": "^13.0.1",
     "vite": "^5.4.10",
     "vitest": "^4.1.10",
@@ -72,6 +73,7 @@
       ]
     },
     "nsis": {
+      "include": "electron/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

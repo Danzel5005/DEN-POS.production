@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.5.8 — Peta lokasi presensi dan Kebijakan Privasi
+
+- **Lokasi presensi dipilih lewat peta.** Admin mengklik peta atau menggeser
+  penandanya di Pengaturan Presensi, tanpa mengetik latitude dan longitude.
+  Lokasi yang sudah tersimpan tampil di peta saat diedit. Saat offline,
+  koordinat tetap bisa diketik.
+- **Lokasi presensi dengan koordinat kosong kini ditolak.** Sebelumnya
+  tersimpan di titik 0,0.
+- **Kebijakan Privasi harus disetujui** saat memasang atau memperbarui DEN POS.
+  Bila ditolak, pemasangan atau pembaruan dibatalkan dan versi lama tetap
+  dipakai.
+- **Pembaruan otomatis menampilkan jendela progres**, sehingga layar tidak lagi
+  kosong selama pemasangan.
+
+---
+
 ## v1.5.7 — Perbaikan omzet Web-App dan log crash
 
 - **Void, ubah Kode & Kategori, dan pelunasan setelah transaksi tersinkron kini
