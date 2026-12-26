@@ -8,7 +8,8 @@ import { storeSyncRows } from "../_shared/sync-rows.ts";
 //
 // Menyimpan transaksi secara idempoten: unique (store_id, trx_id), sehingga
 // retry tidak menggandakan data. Duplikat diabaikan, kecuali revisi yang lebih
-// baru (void, Kode & Kategori, pelunasan): lihat ../_shared/sync-rows.ts.
+// baru (void, Kode & Kategori, pelunasan, hapus) dan nomor kembar milik
+// penjualan lain: lihat ../_shared/sync-rows.ts.
 //
 // Balikan: { ok, accepted, duplicates, total, updated, revisions }
 

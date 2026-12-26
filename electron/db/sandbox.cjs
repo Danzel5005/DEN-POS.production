@@ -4,7 +4,7 @@
 // Salinan disimpan di kasir.db, jadi tetap ada bila aplikasi mati di tengah shift.
 
 // Tabel yang dikembalikan utuh.
-const FULL_TABLES = ["transactions", "shifts", "trx_deleted"];
+const FULL_TABLES = ["transactions", "shifts", "trx_deleted", "trx_sync_deleted"];
 
 function create(ctx) {
   const tableExists = (name) => !!ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
@@ -66,6 +66,8 @@ function create(ctx) {
       ctx.db.transaction(() => {
         for (const name of FULL_TABLES) {
           const cols = ctx.db.prepare(`PRAGMA table_info(sbx_${name})`).all().map((c) => c.name).join(", ");
+          // Titik kembali buatan versi lama tidak punya tabel yang lebih baru.
+          if (!cols) continue;
           ctx.db.exec(`DELETE FROM ${name}`);
           ctx.db.exec(`INSERT INTO ${name} (${cols}) SELECT ${cols} FROM sbx_${name}`);
         }

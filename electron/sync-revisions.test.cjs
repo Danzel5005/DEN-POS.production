@@ -57,11 +57,12 @@ function fakeCloud() {
     }),
   };
   const rows = () => [...table.values()];
+  const ids = () => rows().map((r) => r.trx_id);
   // Aturan omzet web-app (DEN-POS-Monitoring, syncService.getLaporan).
   const revenue = () => rows().map((r) => r.payload)
     .filter((t) => t.status !== "voided" && t.voided !== true)
     .reduce((sum, t) => sum + (Number(t.total) || 0), 0);
-  return { db, rows, revenue, get: (id) => table.get(`toko|${id}`)?.payload };
+  return { db, rows, ids, revenue, get: (id) => table.get(`toko|${id}`)?.payload };
 }
 
 let dir, database, sync, cloud, call, deviceId, server;
@@ -219,6 +220,103 @@ describe("perubahan setelah transaksi tersinkron", () => {
     call("trx-void", "TRX-2012261", { actor: "admin" });
     await sync.pushTransactions();
     expect(cloud.revenue()).toBe(50000);
+  });
+
+  // Database POS kosong lagi = perangkat kedua di cabang yang sama.
+  const otherDevice = () => { database.getDB().exec("DELETE FROM transactions"); deviceId = "device-2"; };
+  const later = { timestamp: "2026-12-20T09:00:00.000Z", createdAt: "2026-12-20T09:00:00.000Z" };
+
+  it("dua perangkat dengan nomor sama: kedua penjualan terhitung, kiriman ulang tidak dobel", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    await sync.pushTransactions();
+    otherDevice();
+    call("trx-save", sale("TRX-2012261", 1000, later));
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(51000);
+
+    database.getDB().exec("UPDATE transactions SET synced_at = NULL");
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(51000);
+    expect(cloud.rows()).toHaveLength(2);
+    expect(cloud.rows().map((r) => r.payload.id)).toEqual(cloud.ids());
+
+    // Void dari perangkat kedua hanya mengenai penjualannya sendiri.
+    call("trx-void", "TRX-2012261", { actor: "admin" });
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(50000);
+  });
+
+  it("dua penjualan bernomor sama dalam satu batch tetap tersimpan dua-duanya", async () => {
+    const row = (total, timestamp) => ({ store_id: "toko", trx_id: "TRX-2012261", payload: { id: "TRX-2012261", total, timestamp }, occurred_at: timestamp });
+    await storeSyncRows(cloud.db, [row(5, "2026-12-20T01:00:00.000Z"), row(7, "2026-12-20T02:00:00.000Z")]);
+    expect(cloud.revenue()).toBe(12);
+  });
+
+  it("hapus transaksi tersinkron mengeluarkannya dari omzet, restore memasukkannya lagi", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    call("trx-save", sale("TRX-2012262", 20000));
+    await sync.pushTransactions();
+
+    call("trx-delete", "TRX-2012261");
+    expect(database.countUnsyncedTransactions()).toBe(1);
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(20000);
+    expect(database.countUnsyncedTransactions()).toBe(0);
+
+    call("trash-restore", "TRX-2012261");
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(70000);
+    expect(cloud.get("TRX-2012261").status).toBeUndefined();
+  });
+
+  it("undo hapus (trx-save) sebelum terkirim tidak meninggalkan hapus di antrean", async () => {
+    const original = sale("TRX-2012261", 50000);
+    call("trx-save", original);
+    await sync.pushTransactions();
+    call("trx-delete", "TRX-2012261");
+    call("trx-save", original);
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(50000);
+    expect(database.countUnsyncedTransactions()).toBe(0);
+  });
+
+  it("nomor dipakai ulang setelah hapus: yang lama hilang dari omzet, yang baru terhitung", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    await sync.pushTransactions();
+    call("trx-delete", "TRX-2012261");
+    call("trx-save", sale("TRX-2012261", 1000, later));
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(1000);
+    expect(database.countUnsyncedTransactions()).toBe(0);
+  });
+
+  it("hapus transaksi yang belum pernah terkirim tidak muncul di cloud", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    call("trx-delete", "TRX-2012261");
+    await sync.pushTransactions();
+    expect(cloud.rows()).toHaveLength(0);
+    expect(database.countUnsyncedTransactions()).toBe(0);
+  });
+
+  it("server lama: hapus tetap antre sampai server di-deploy", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    await sync.pushTransactions();
+    server.revisions = false;
+    call("trx-delete", "TRX-2012261");
+    await sync.pushTransactions();
+    expect(database.countUnsyncedTransactions()).toBe(1);
+    server.revisions = true;
+    await sync.pushTransactions();
+    expect(cloud.revenue()).toBe(0);
+  });
+
+  it("hapus selama shift uji coba dibatalkan bersama transaksinya", async () => {
+    call("trx-save", sale("TRX-2012261", 50000));
+    await sync.pushTransactions();
+    call("sandbox-begin");
+    call("trx-delete", "TRX-2012261");
+    call("sandbox-end");
+    expect(database.countUnsyncedTransactions()).toBe(0);
   });
 
   it("perangkat yang dipasangkan ulang (deviceId baru) tetap bisa mem-void", async () => {

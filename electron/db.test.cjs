@@ -465,6 +465,12 @@ class FakeDatabase {
       this.tables[del[1]] = rows.filter((r) => r.id !== params[0]);
       return { changes: before - this.tables[del[1]].length };
     }
+    const delTombstone = /^DELETE\s+FROM\s+trx_sync_deleted\s+WHERE\s+id\s*=\s*\?\s+AND\s+created_at\s*=\s*\?$/i.exec(sql);
+    if (delTombstone) {
+      const rows = this.tables.trx_sync_deleted || [];
+      this.tables.trx_sync_deleted = rows.filter((r) => r.id !== params[0] || r.created_at !== params[1]);
+      return { changes: rows.length - this.tables.trx_sync_deleted.length };
+    }
     const delMenu = /^DELETE\s+FROM\s+(\w+)\s+WHERE\s+menu_id\s*=\s*\?$/i.exec(sql);
     if (delMenu) {
       const rows = this.tables[delMenu[1]] || [];
