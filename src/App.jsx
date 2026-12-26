@@ -177,7 +177,6 @@ function KasirWorkspace() {
 
   // ── Navigasi (UI-level, tidak dimiliki domain manapun)
   const [view, setView] = useState("menu");
-  const appUpdate = useAppUpdate(licenseH.licenseStatus?.valid);
 
   const navigate = useCallback((nextView) => {
     if (canAccessView(authH.currentUser, nextView)) setView(nextView);
@@ -255,6 +254,8 @@ function KasirWorkspace() {
   const [showSnakeLoader, setShowSnakeLoader] = useState(false);
   const [snakeLoaderTrigger, setSnakeLoaderTrigger] = useState(null); // "login" | "license"
   const [loginTransitioning, setLoginTransitioning] = useState(false); // keeps login screen visible during loader
+  // Menunggu login: toast dan strip pembaruan hanya dirender di layar utama.
+  const appUpdate = useAppUpdate(licenseH.licenseStatus?.valid && !!authH.activeShift && !loginTransitioning, toastH.toast_);
   const [licenseTransitioning, setLicenseTransitioning] = useState(false); // keeps license screen visible during loader
   const [showPw, setShowPw] = useState(false); // hold-to-show password
 

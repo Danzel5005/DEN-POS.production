@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { UpdateSettingsTab } from "./UpdateSettingsTab.jsx";
 import UpdateBanner from "../../UpdateBanner.jsx";
-import { updateBlockReason } from "../../../hooks/useAppUpdate.js";
+import { takeUpdatedNotice, updateBlockReason } from "../../../hooks/useAppUpdate.js";
 
 globalThis.React = React;
 const base = { status: "idle", currentVersion: "1.5.5", version: null, percent: 0, error: null };
@@ -34,6 +34,15 @@ describe("Pembaruan Aplikasi", () => {
   it("hanya menahan saat ada pesanan atau pembayaran", () => {
     expect(updateBlockReason({})).toBeNull();
     expect(updateBlockReason({ paying: true })).toMatch(/pembayaran/);
+  });
+
+  it("memberi tahu sekali setelah versi berganti", () => {
+    const store = {};
+    globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+    expect(takeUpdatedNotice(undefined)).toBeNull();
+    expect(takeUpdatedNotice("1.5.7")).toBeNull();
+    expect(takeUpdatedNotice("1.5.8")).toContain("v1.5.8");
+    expect(takeUpdatedNotice("1.5.8")).toBeNull();
   });
 
   it("banner hanya muncul setelah unduhan selesai", () => {

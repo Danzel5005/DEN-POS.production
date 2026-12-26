@@ -10,12 +10,12 @@ Aplikasi kasir Windows untuk usaha FnB dan warung. Transaksi, stok, dan laporan 
 
 Kamu perlu Windows 10 atau 11 64-bit dengan RAM 4 GB. Printer thermal 58 mm atau 80 mm dan scanner barcode USB boleh menyusul.
 
-1. Unduh `DEN-POS-Setup-<versi>.exe` dari tautan di atas, lalu jalankan. Installer belum bertanda tangan digital, jadi Windows bisa menampilkan peringatan SmartScreen. Pilih **More info**, lalu **Run anyway**, hanya untuk berkas dari halaman rilis itu.
+1. Unduh `DEN-POS-Setup-<versi>.exe` dari tautan di atas, lalu jalankan. Installer belum bertanda tangan digital, jadi Windows bisa menampilkan peringatan SmartScreen. Pilih **More info**, lalu **Run anyway**, hanya untuk berkas dari halaman rilis itu. Baca [Kebijakan Privasi](electron/kebijakan-privasi.txt) yang tampil, lalu tekan **Setuju** untuk melanjutkan.
 2. Buka aplikasi dan salin **Hardware ID** yang tampil.
 3. Kirim Hardware ID ke [danzeltampilang@gmail.com](mailto:danzeltampilang@gmail.com) untuk meminta token. Token masa coba juga diminta lewat email ini.
 4. Masukkan token, lalu masuk dengan akun awal di [buku panduan](<DEN POS Tutorial.md>). Ganti password bawaannya sebelum mulai berjualan.
 
-Satu token berlaku untuk satu komputer. Sesudah aktif, pembaruan diunduh di latar belakang dan dipasang saat aplikasi ditutup.
+Satu token berlaku untuk satu komputer. Sesudah aktif, pembaruan diunduh di latar belakang dan dipasang saat aplikasi ditutup. Jendela **Memperbarui DEN POS...** tampil selama pemasangan dan tertutup sendiri.
 
 ## Dari pesanan sampai tutup shift
 
@@ -48,7 +48,7 @@ Bagian ini mati saat pertama dipasang. Admin menyalakannya dari Pengaturan sesua
 | Melihat jam ramai dan arus kas | Insight penjualan, cash flow, dan laporan PDF |
 | Mengirim pesanan ke dapur | KDS (layar dapur) |
 | Memantau penjualan dari luar warung | Sync Cloud ke web-app |
-| Mencatat kehadiran karyawan | Presensi lewat web-app |
+| Mencatat kehadiran karyawan | Presensi lewat web-app, dengan lokasi yang dipilih di peta |
 
 Sync Cloud, KDS, dan Presensi memerlukan internet. Perilaku setiap fitur dijelaskan di [rincian fitur](docs/FITUR.md).
 

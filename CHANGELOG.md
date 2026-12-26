@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file.
   dipakai.
 - **Pembaruan otomatis menampilkan jendela progres**, sehingga layar tidak lagi
   kosong selama pemasangan.
+- **Pesan "DEN POS berhasil diperbarui"** muncul sekali setelah versi berganti,
+  mulai pembaruan sesudah v1.5.8.
 
 ---
 
