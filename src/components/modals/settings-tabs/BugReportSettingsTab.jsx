@@ -18,5 +18,9 @@ export function BugReportSettingsTab() {
     <div style={note}>Laporan bisa dibaca siapa saja, jadi jangan tulis data pelanggan atau password. Yang ikut terisi: DEN POS {APP_VERSION} dan {system}. Data transaksi tidak ikut.</div>
     {tooLong && <div role="alert" style={{ ...note, color: COLOR_PALETTE.danger }}>Laporan terlalu panjang untuk dibuka di browser. Persingkat dulu.</div>}
     <SaveButton onClick={() => window.open(url, "_blank", "noopener")} disabled={!text.trim() || tooLong}>Buka GitHub</SaveButton>
+    {window.kasirAPI?.showCrashLog && <div style={{ marginTop: 18 }}>
+      <div style={note}>Aplikasi mencatat crash dan error ke file crash.log di komputer ini. Tombol di bawah membuka foldernya. Data rahasia disensor, tetapi periksa dulu isinya sebelum dikirim ke orang lain.</div>
+      <SaveButton onClick={() => window.kasirAPI.showCrashLog()}>Buka File Log</SaveButton>
+    </div>}
   </div>;
 }

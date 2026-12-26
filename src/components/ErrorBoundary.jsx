@@ -1,4 +1,5 @@
 import React from "react";
+import { reportError } from "../utilities/crashReport.js";
 import { G, W, BD, MT, LT, TX, RADIUS, TYPOGRAPHY } from "../constants/design.js";
 
 // ErrorBoundary — keeps a render-time crash from blanking the whole app.
@@ -26,6 +27,7 @@ export default class ErrorBoundary extends React.Component {
     // Keep the full detail in the console for debugging; the UI stays friendly.
     console.error("[ErrorBoundary] caught render error:", error);
     if (info?.componentStack) console.error("[ErrorBoundary] component stack:", info.componentStack);
+    reportError("render", error, info?.componentStack || "");
     this.setState({ info });
   }
 
@@ -66,6 +68,11 @@ export default class ErrorBoundary extends React.Component {
             <button onClick={this.reset} style={{ padding: "9px 14px", background: LT, color: TX, border: `1px solid ${BD}`, borderRadius: RADIUS.md, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 600 }}>
               Coba Lagi
             </button>
+            {window.kasirAPI?.showCrashLog && (
+              <button onClick={() => window.kasirAPI.showCrashLog()} style={{ padding: "9px 14px", background: LT, color: TX, border: `1px solid ${BD}`, borderRadius: RADIUS.md, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 600 }}>
+                Buka File Log
+              </button>
+            )}
           </div>
 
           {stack && (
