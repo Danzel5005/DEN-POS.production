@@ -114,7 +114,7 @@ const deviceSync = createDeviceSyncService({
   // Sumber data "belum terkirim" + penanda hasil sync (SQLite via db.cjs).
   pendingCountProvider: () => database.countUnsyncedTransactions(),
   pendingListProvider: () => database.listUnsyncedTransactions(),
-  markSynced: (ids, at) => database.markTransactionsSynced(ids, at),
+  markSynced: (ids, at, revisions) => database.markTransactionsSynced(ids, at, revisions),
   stockSnapshotProvider: async () => {
     const ingredientsEnabled = database.ingredientsEnabled();
     const stokResep = await database.recipeMenuStock();

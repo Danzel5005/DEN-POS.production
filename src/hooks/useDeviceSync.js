@@ -179,6 +179,7 @@ function useDeviceSync({ toast_, isAdmin = true } = {}) {
       if (res?.ok) {
         setLastSync({ ok: true, sent: res.sent, at: new Date().toISOString() });
         if (res.sent > 0) toast_?.(`${res.sent} transaksi terkirim`, "ok");
+        else if (res.held > 0) toast_?.(`${res.held} perubahan menunggu pembaruan server cloud`, "warn");
         else toast_?.("Tidak ada data baru untuk dikirim", "ok");
       } else {
         setLastSync({ ok: false, at: new Date().toISOString(), error: res?.error });

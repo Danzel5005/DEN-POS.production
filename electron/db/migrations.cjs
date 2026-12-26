@@ -44,6 +44,20 @@ const MIGRATIONS = [
       )`);
     },
   },
+  {
+    version: 4,
+    name: "kirim ulang void/Kode & Kategori/pelunasan ke cloud",
+    up(db) {
+      // Versi lama tidak mengirim ulang perubahan setelah transaksi tersinkron,
+      // jadi omzet di web-app masih memuat penjualan yang sudah diubah.
+      const changed = `(json_extract(data, '$.status') = 'voided' OR json_extract(data, '$.voided') = 1
+        OR json_extract(data, '$.settled') = 1
+        OR id IN (SELECT json_extract(detail, '$.trxId') FROM activity_log WHERE action = 'trx_kode_edit'))`;
+      db.exec(`UPDATE transactions
+                 SET data = json_set(data, '$.syncRev', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), synced_at = NULL
+               WHERE ${changed}`);
+    },
+  },
 ];
 
 // user_version dibaca lewat PRAGMA biasa (bukan API khusus better-sqlite3)

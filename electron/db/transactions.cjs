@@ -10,8 +10,36 @@ function create(ctx) {
   function insertTransaction(trx, { syncedAt = null, ignoreExisting = false } = {}) {
     const createdAt = ctx.toSqlUtc(trx?.timestamp) ?? ctx.toSqlUtc(trx?.createdAt) ?? ctx.toSqlUtc(new Date());
     const verb = ignoreExisting ? "INSERT OR IGNORE" : "INSERT";
-    return ctx.db.prepare(`${verb} INTO transactions (id, data, created_at, synced_at) VALUES (?, ?, ?, ?)`)
-      .run(trx?.id || null, JSON.stringify(trx), createdAt, syncedAt);
+    // Penjualan yang pernah dihapus kembali (undo, Tempat Sampah, restore):
+    // diberi syncRev lebih baru supaya cloud menghitungnya lagi.
+    const key = [String(trx?.id), createdAt];
+    const deleted = ctx.db.prepare("SELECT data FROM trx_sync_deleted WHERE id = ? AND created_at = ?").get(...key);
+    const row = deleted ? { ...trx, syncRev: nextSyncRev(JSON.parse(deleted.data)) } : trx;
+    const result = ctx.db.prepare(`${verb} INTO transactions (id, data, created_at, synced_at) VALUES (?, ?, ?, ?)`)
+      .run(trx?.id || null, JSON.stringify(row), createdAt, deleted ? null : syncedAt);
+    if (deleted && result.changes) ctx.db.prepare("DELETE FROM trx_sync_deleted WHERE id = ? AND created_at = ?").run(...key);
+    return result;
+  }
+
+  // Selalu lebih baru dari revisi sebelumnya, walau jam PC mundur.
+  function nextSyncRev(trx) {
+    const previous = Date.parse(trx?.syncRev) || 0;
+    return new Date(Math.max(Date.now(), previous + 1)).toISOString();
+  }
+
+  // Catatan "sudah dihapus" untuk cloud, terpisah dari Tempat Sampah (yang
+  // dibuang setelah 30 hari). Berbentuk transaksi void supaya web-app tidak
+  // menghitungnya. Server hanya memakainya untuk baris yang sudah ada di cloud.
+  function queueCloudDelete(id) {
+    const row = ctx.db.prepare("SELECT data, created_at FROM transactions WHERE id = ?").get(id);
+    if (!row) return;
+    const trx = JSON.parse(row.data);
+    const data = {
+      ...trx, status: "voided", voided: true, deletedInPos: true, syncRev: nextSyncRev(trx),
+      voidedAt: trx.voidedAt || new Date().toISOString(), voidReason: trx.voidReason || "Dihapus di POS",
+    };
+    ctx.db.prepare("INSERT OR REPLACE INTO trx_sync_deleted (id, created_at, data, synced_at) VALUES (?, ?, ?, NULL)")
+      .run(String(id), row.created_at, JSON.stringify(data));
   }
 
 
@@ -92,6 +120,16 @@ function create(ctx) {
   }
 
 
+  // Perubahan pada transaksi yang mungkin sudah terkirim (void, Kode & Kategori,
+  // pelunasan) diberi `syncRev` baru dan diantrekan ulang. Server hanya menimpa
+  // data cloud kalau syncRev lebih baru, jadi data lama tidak bisa membatalkannya.
+  function updateAndRequeue(id, trx) {
+    const next = { ...trx, syncRev: nextSyncRev(trx) };
+    ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(next), id);
+    ctx.db.prepare("UPDATE transactions SET synced_at = ? WHERE id = ?").run(null, id);
+    return next;
+  }
+
   // loadTrx / loadShifts — baca LANGSUNG dari SQLite (bukan JSON) untuk
   // dipakai layanan backup (Bug #5: transaksi & shift hidup di SQLite, jadi
   // file JSON lama sering kosong/basi). Mengembalikan null kalau DB/mesin
@@ -103,15 +141,22 @@ function create(ctx) {
   }
 
   // ── Sync helpers (dipakai auto-sync di main process) ──────────────────────
+  // Penjualan/revisi yang belum terkirim + hapus yang belum terkirim.
+  const unsyncedCount = () => ["transactions", "trx_sync_deleted"]
+    .reduce((sum, table) => sum + (ctx.db.prepare(`SELECT COUNT(*) as total FROM ${table} WHERE synced_at IS NULL`).get().total || 0), 0);
   function countUnsyncedTransactions() {
     if (!ctx.db) return 0;
-    try { return ctx.db.prepare("SELECT COUNT(*) as total FROM transactions WHERE synced_at IS NULL").get().total || 0; }
+    try { return unsyncedCount(); }
     catch (err) { console.error("[countUnsyncedTransactions] Error:", err.message); return 0; }
   }
   function listUnsyncedTransactions(limit = 2000) {
     if (!ctx.db) return [];
     try {
-      const rows = ctx.db.prepare("SELECT id, data, created_at FROM transactions WHERE synced_at IS NULL ORDER BY created_at ASC LIMIT ?").all(limit);
+      // Transaksi baru didahulukan: revisi yang masih menunggu server versi baru
+      // tidak boleh memenuhi batch dan menahan penjualan baru.
+      const rows = ctx.db.prepare("SELECT id, data, created_at FROM transactions WHERE synced_at IS NULL ORDER BY json_extract(data, '$.syncRev') IS NOT NULL, created_at ASC LIMIT ?").all(limit);
+      // Hapus mengisi sisa batch, di belakang penjualan baru.
+      rows.push(...ctx.db.prepare("SELECT id, data, created_at FROM trx_sync_deleted WHERE synced_at IS NULL LIMIT ?").all(limit - rows.length));
       return rows.map((row) => {
         let parsed = {};
         try { parsed = JSON.parse(row.data); } catch { parsed = { id: row.id }; }
@@ -119,14 +164,31 @@ function create(ctx) {
       });
     } catch (err) { console.error("[listUnsyncedTransactions] Error:", err.message); return []; }
   }
-  function markTransactionsSynced(ids = [], syncedAt) {
+  // `revisions` = {id: [syncRev yang dikirim]}. Baris yang berubah lagi selama
+  // upload berjalan tetap belum terkirim.
+  function markTransactionsSynced(ids = [], syncedAt, revisions) {
     if (!ctx.db) return { ok: true, updated: 0 };
     try {
       if (!Array.isArray(ids) || ids.length === 0) return { ok: true, updated: 0 };
       const stamp = syncedAt || new Date().toISOString();
       const stmt = ctx.db.prepare("UPDATE transactions SET synced_at = ? WHERE id = ? AND synced_at IS NULL");
+      const changedSinceSent = (id) => {
+        if (!revisions) return false;
+        const row = ctx.db.prepare("SELECT data FROM transactions WHERE id = ?").get(id);
+        return !!row && !(revisions[id] || []).includes(JSON.parse(row.data).syncRev || null);
+      };
+      // Hapus hanya ditandai terkirim kalau memang ikut di batch ini.
+      const markDeletes = (id) => {
+        let changes = 0;
+        for (const syncRev of revisions?.[id] || []) {
+          if (!syncRev) continue;
+          changes += ctx.db.prepare("UPDATE trx_sync_deleted SET synced_at = ? WHERE id = ? AND synced_at IS NULL AND json_extract(data, '$.syncRev') = ?")
+            .run(stamp, id, syncRev).changes;
+        }
+        return changes;
+      };
       let updated = 0;
-      ctx.db.transaction((list) => { for (const id of list) updated += stmt.run(stamp, String(id)).changes; })(ids);
+      ctx.db.transaction((list) => { for (const id of new Set(list.map(String))) { if (!changedSinceSent(id)) updated += stmt.run(stamp, id).changes; updated += markDeletes(id); } })(ids);
       return { ok: true, updated };
     } catch (err) { console.error("[markTransactionsSynced] Error:", err.message); return { ok: false, error: err.message, updated: 0 }; }
   }
@@ -204,39 +266,19 @@ function create(ctx) {
     // Transaksi dianggap "belum terkirim" selama synced_at IS NULL.
     ipcMain.handle("trx-count-unsynced", () => {
       if (!ctx.db) return 0;
-      try { return ctx.db.prepare("SELECT COUNT(*) as total FROM transactions WHERE synced_at IS NULL").get().total || 0; }
+      try { return unsyncedCount(); }
       catch (err) { console.error("[trx-count-unsynced] Error:", err.message); return 0; }
     });
 
     // Ambil batch transaksi yang belum disinkronkan sebagai payload ringan:
     // { id, occurredAt, payload }. Non-void DAN void tetap dikirim (web-app
     // perlu tahu koreksi/void), jadi tidak ada filter status di sini.
-    ipcMain.handle("trx-list-unsynced", (_e, { limit = 2000 } = {}) => {
-      if (!ctx.db) return [];
-      try {
-        const rows = ctx.db.prepare("SELECT id, data, created_at FROM transactions WHERE synced_at IS NULL ORDER BY created_at ASC LIMIT ?").all(limit);
-        return rows.map((row) => {
-          let parsed = {};
-          try { parsed = JSON.parse(row.data); } catch { parsed = { id: row.id }; }
-          return { id: row.id, occurredAt: parsed?.createdAt || row.created_at, payload: parsed };
-        });
-      } catch (err) { console.error("[trx-list-unsynced] Error:", err.message); return []; }
-    });
+    ipcMain.handle("trx-list-unsynced", (_e, { limit = 2000 } = {}) => listUnsyncedTransactions(limit));
 
     // Tandai transaksi sudah terkirim. `syncedAt` = ISO timestamp dari renderer
     // (atau sekarang). Hanya baris dengan synced_at NULL yang disentuh supaya
     // retry tidak menimpa waktu sync sebelumnya.
-    ipcMain.handle("trx-mark-synced", (_e, { ids = [], syncedAt } = {}) => {
-      if (!ctx.db) return { ok: true, updated: 0 };
-      try {
-        if (!Array.isArray(ids) || ids.length === 0) return { ok: true, updated: 0 };
-        const stamp = syncedAt || new Date().toISOString();
-        const stmt = ctx.db.prepare("UPDATE transactions SET synced_at = ? WHERE id = ? AND synced_at IS NULL");
-        let updated = 0;
-        ctx.db.transaction((list) => { for (const id of list) updated += stmt.run(stamp, String(id)).changes; })(ids);
-        return { ok: true, updated };
-      } catch (err) { console.error("[trx-mark-synced] Error:", err.message); return { ok: false, error: err.message, updated: 0 }; }
-    });
+    ipcMain.handle("trx-mark-synced", (_e, { ids = [], syncedAt } = {}) => markTransactionsSynced(ids, syncedAt));
     ipcMain.handle("trx-delete", (_e, id, { restoreStock = false } = {}) => {
       // Langkah 2b: opsi mengembalikan stok saat transaksi dihapus. Transaksi
       // void SELALU dilewati (stoknya sudah kembali saat void, Langkah 1).
@@ -259,6 +301,7 @@ function create(ctx) {
         const trx = row ? JSON.parse(row.data) : null;
         let applied = {};
         const run = ctx.db.transaction(() => {
+          queueCloudDelete(id);
           ctx.db.prepare("DELETE FROM transactions WHERE id = ?").run(id);
           if (restoreStock && trx && !isTrxVoided(trx)) {
             applied = ctx.applyStockDelta(stockDeltasFromTrx(trx, 1), { type: "trx-delete", ref: id });
@@ -296,7 +339,7 @@ function create(ctx) {
         const merged = { ...current, ...patch, ...(approver ? { void: { ...(current.void && typeof current.void === "object" ? current.void : {}), approvedBy: approver } } : {}) };
         let menu = null;
         const run = ctx.db.transaction(() => {
-          ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(merged), id);
+          updateAndRequeue(id, merged);
           // Void mengembalikan stok (Langkah 1) — lewat satu pintu ctx.applyStockDelta.
           ctx.applyStockDelta(stockDeltasFromTrx(current, 1), { type: "void", ref: id });
         });
@@ -328,13 +371,14 @@ function create(ctx) {
           if (patch[key] === null) delete merged[key]; else merged[key] = patch[key];
         }
         const kodeOf = (t) => (t.type === "NON_SALES" ? t.nonSales?.kode || "LNY" : "NORMAL");
+        let saved = merged;
         ctx.db.transaction(() => {
-          ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(merged), id);
+          saved = updateAndRequeue(id, merged);
           ctx.db.prepare("INSERT INTO activity_log (ts, actor, action, detail) VALUES (?, ?, ?, ?)")
             .run(new Date().toISOString(), String(actor || "admin").slice(0, 100), "trx_kode_edit",
               JSON.stringify({ trxId: String(id), shiftId: current.shiftId || null, shiftNum: current.shiftNum || null, from: kodeOf(current), to: kodeOf(merged), totalFrom: Number(current.total) || 0, totalTo: Number(merged.total) || 0 }));
         })();
-        return { ok: true, trx: merged };
+        return { ok: true, trx: saved };
       } catch (err) {
         console.error("[trx-set-kode] Error:", err.message);
         return { ok: false, error: err.message };
@@ -357,7 +401,7 @@ function create(ctx) {
     const current = JSON.parse(row.data);
     if (current.status === "voided" || current.voided === true) return { ok: false, error: "Transaksi sudah void" };
     const merged = Object.assign({}, current, patch, { bayar: Number(current.total || 0) });
-    ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?").run(JSON.stringify(merged), id);
+    ctx.db.transaction(() => { updateAndRequeue(id, merged); })();
     return { ok: true };
   } catch (err) {
     console.error("[trx-settle] Error:", err.message);

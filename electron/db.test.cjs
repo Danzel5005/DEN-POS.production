@@ -54,6 +54,9 @@ class FakeDatabase {
       // PRAGMA user_version dipakai db-migrations.cjs untuk urutan migrasi.
       const setVersion = /^PRAGMA\s+user_version\s*=\s*(\d+)$/i.exec(stmt);
       if (setVersion) { this.userVersion = Number(setVersion[1]); continue; }
+      // Migrasi v4 (antre ulang revisi) diuji dengan SQLite asli di
+      // sync-revisions.test.cjs; di sini database selalu masih kosong.
+      if (/^UPDATE transactions\s+SET data = json_set\(data, '\$\.syncRev'/i.test(stmt)) continue;
       // Catat nama index supaya tes migrasi bisa memastikan tidak dibuat dobel.
       const createIdx = /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/i.exec(stmt);
       if (createIdx) { if (!this.indexes.includes(createIdx[1])) this.indexes.push(createIdx[1]); continue; }
@@ -134,6 +137,11 @@ class FakeDatabase {
     const desc = /DESC/i.test(m[1]);
     const lower = m[1].toLowerCase();
     const sorted = [...rows].sort((a, b) => {
+      // listUnsynced: baris tanpa syncRev dulu, lalu created_at.
+      if (lower.includes("$.syncrev")) {
+        const rank = (r) => `${JSON.parse(r.data).syncRev ? 1 : 0}|${r.created_at}`;
+        return rank(a) === rank(b) ? 0 : (rank(a) < rank(b) ? -1 : 1);
+      }
       if (lower.includes("json_extract")) {
         const av = this._value(a, `json_extract(data, '$.shiftId')`) ?? "";
         const bv = this._value(b, `json_extract(data, '$.shiftId')`) ?? "";
@@ -387,6 +395,15 @@ class FakeDatabase {
       return { changes: 1 };
     }
 
+    // updateAndRequeue: antrekan ulang baris yang direvisi.
+    const requeue = /^UPDATE\s+(\w+)\s+SET\s+synced_at\s*=\s*\?\s+WHERE\s+id\s*=\s*\?$/i.exec(sql);
+    if (requeue) {
+      const target = (this.tables[requeue[1]] || []).find((r) => String(r.id) === String(params[1]));
+      if (!target) return { changes: 0 };
+      target.synced_at = params[0];
+      return { changes: 1 };
+    }
+
     // UPDATE products: dua bentuk (upsertMenuRow) — dengan & tanpa stok.
     const updStock = /^UPDATE\s+(\w+)\s+SET\s+kategori\s*=\s*\?\s*,\s*stok\s*=\s*\?\s*,\s*data\s*=\s*\?\s+WHERE\s+menu_id\s*=\s*\?$/i.exec(sql);
     if (updStock) {
@@ -447,6 +464,12 @@ class FakeDatabase {
       const before = rows.length;
       this.tables[del[1]] = rows.filter((r) => r.id !== params[0]);
       return { changes: before - this.tables[del[1]].length };
+    }
+    const delTombstone = /^DELETE\s+FROM\s+trx_sync_deleted\s+WHERE\s+id\s*=\s*\?\s+AND\s+created_at\s*=\s*\?$/i.exec(sql);
+    if (delTombstone) {
+      const rows = this.tables.trx_sync_deleted || [];
+      this.tables.trx_sync_deleted = rows.filter((r) => r.id !== params[0] || r.created_at !== params[1]);
+      return { changes: rows.length - this.tables.trx_sync_deleted.length };
     }
     const delMenu = /^DELETE\s+FROM\s+(\w+)\s+WHERE\s+menu_id\s*=\s*\?$/i.exec(sql);
     if (delMenu) {
