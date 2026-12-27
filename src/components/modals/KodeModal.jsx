@@ -5,7 +5,7 @@ import { buildKodePatch } from "../../utilities/trxKode.js";
 import { fmt } from "../../utilities/receipt.js";
 import { api } from "../../utilities/utils.js";
 
-const lbl = { fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display: "block" };
+const lbl = { fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display: "block" };
 
 // KodeModal — ubah Kode & Kategori transaksi di Riwayat (admin saja).
 export default function KodeModal({ trx, settings, users = [], actor = "", onClose, onSaved, toast_ }) {
@@ -43,7 +43,7 @@ export default function KodeModal({ trx, settings, users = [], actor = "", onClo
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 310 }} onClick={() => { if (!saving) onClose(); }}>
       <div role="dialog" aria-label="Ubah Kode & Kategori" style={{ background: W, borderRadius: RADIUS.lg, padding: 20, width: 400, maxWidth: "95vw", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ fontSize: 16, fontWeight: 700, color: G }}>Ubah Kode &amp; Kategori</div>
-        <div style={{ fontSize: 11, color: MT, marginBottom: 14 }}>#{trx.id}</div>
+        <div style={{ fontSize: 12, color: MT, marginBottom: 14 }}>#{trx.id}</div>
 
         <label htmlFor="edit-kode" style={lbl}>Kode &amp; Kategori</label>
         <select id="edit-kode" value={form.kode} onChange={(e) => set({ kode: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
@@ -67,17 +67,17 @@ export default function KodeModal({ trx, settings, users = [], actor = "", onClo
           </select>
         </>}
 
-        {patch && <div style={{ border: `1px solid ${BD}`, borderRadius: RADIUS.md, padding: "9px 11px", fontSize: 11 }}>
+        {patch && <div style={{ border: `1px solid ${BD}`, borderRadius: RADIUS.md, padding: "9px 11px", fontSize: 12 }}>
           {[["Subtotal", trx.subtotal], ["Diskon", -(after.discount || 0)], ["Service", after.service], ["PB1", after.pajak]].filter(([, value]) => value).map(([name, value]) => (
             <div key={name} style={{ ...row, color: MT, marginBottom: 2 }}><span>{name}</span><span>{fmt(value)}</span></div>
           ))}
           <div style={{ ...row, fontWeight: 700 }}><span>Total</span><span>{fmt(trx.total)} → {fmt(after.total)}</span></div>
         </div>}
-        {error && <div style={{ fontSize: 11, color: MT }}>{error}</div>}
+        {error && <div style={{ fontSize: 12, color: MT }}>{error}</div>}
 
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
           <button onClick={onClose} disabled={saving} style={{ flex: 1, padding: 9, border: `1px solid ${BD}`, background: W, borderRadius: RADIUS.md, cursor: "pointer", fontFamily: "inherit", color: TX }}>Batal</button>
-          <button onClick={save} disabled={!patch || saving} style={{ flex: 1, padding: 9, background: patch && !saving ? G : "#aaa", color: W, border: "none", borderRadius: RADIUS.md, cursor: patch && !saving ? "pointer" : "not-allowed", fontWeight: 700, fontFamily: "inherit" }}>{saving ? "Menyimpan..." : "Simpan"}</button>
+          <button onClick={save} disabled={!patch || saving} style={{ flex: 1, padding: 9, background: patch && !saving ? G : "#6b6b66", color: W, border: "none", borderRadius: RADIUS.md, cursor: patch && !saving ? "pointer" : "not-allowed", fontWeight: 700, fontFamily: "inherit" }}>{saving ? "Menyimpan..." : "Simpan"}</button>
         </div>
       </div>
     </div>

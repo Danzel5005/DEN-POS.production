@@ -103,7 +103,7 @@ export default function UserModal({ authH, setUserModal }) {
           <button
             onClick={handleAdd}
             disabled={!newUser.username.trim() || !newUser.password.trim() || !newUser.nama.trim()}
-            style={{ width:"100%", padding:9, background:(newUser.username.trim() && newUser.password.trim() && newUser.nama.trim()) ? G : "#aaa", color:W, border:"none", borderRadius:RADIUS.md, cursor:(newUser.username.trim() && newUser.password.trim() && newUser.nama.trim()) ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
+            style={{ width:"100%", padding:9, background:(newUser.username.trim() && newUser.password.trim() && newUser.nama.trim()) ? G : "#6b6b66", color:W, border:"none", borderRadius:RADIUS.md, cursor:(newUser.username.trim() && newUser.password.trim() && newUser.nama.trim()) ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
           >+ Tambah Pengguna</button>
         </div>
       </div>

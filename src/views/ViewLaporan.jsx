@@ -46,8 +46,8 @@ function AttendanceReportSection({ toast_, currentUser }) {
     finally { setExporting(false); }
   };
   return <section style={{ borderTop: `1px solid ${BD}`, paddingTop: 14, marginTop: 18 }}>
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 8 }}><div><b style={{ color: G, fontSize: 12 }}>Log Presensi</b><div style={{ color: MT, fontSize: 10 }}>{loading ? "Memuat…" : `${rows.length} catatan terbaru`}</div></div><button type="button" disabled={!rows.length || exporting} onClick={exportPdf} style={{ background: G, color: W, border: 0, borderRadius: 6, padding: "8px 12px", fontWeight: 700, cursor: rows.length ? "pointer" : "not-allowed" }}>{exporting ? "Menyiapkan…" : "Ekspor PDF"}</button></div>
-    <div style={{ overflowX: "auto", background: W, border: `1px solid ${BD}` }}><table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 10 }}><thead><tr>{["Shift", "Pengguna", "Masuk", "Keluar", "Status"].map((label) => <th key={label} style={{ padding: 8, textAlign: "left", borderBottom: `1px solid ${BD}` }}>{label}</th>)}</tr></thead><tbody>{rows.slice(0, 100).map((item) => <tr key={item.id}><td style={{ padding: 8 }}>Shift {item.attendance_shifts?.shift_num || "-"}</td><td style={{ padding: 8 }}>{item.user_label}</td><td style={{ padding: 8 }}>{new Date(item.checked_in_at).toLocaleString("id-ID")}</td><td style={{ padding: 8 }}>{item.checked_out_at ? new Date(item.checked_out_at).toLocaleString("id-ID") : "Belum keluar"}</td><td style={{ padding: 8 }}>{item.checkout_overwritten ? "Ditutup admin" : item.status}</td></tr>)}</tbody></table>{!loading && !rows.length && <p style={{ padding: 10, color: MT, fontSize: 11 }}>Belum ada log presensi.</p>}</div>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 8 }}><div><b style={{ color: G, fontSize: 12 }}>Log Presensi</b><div style={{ color: MT, fontSize: 12 }}>{loading ? "Memuat…" : `${rows.length} catatan terbaru`}</div></div><button type="button" disabled={!rows.length || exporting} onClick={exportPdf} style={{ background: G, color: W, border: 0, borderRadius: 8, padding: "8px 12px", fontWeight: 700, cursor: rows.length ? "pointer" : "not-allowed" }}>{exporting ? "Menyiapkan…" : "Ekspor PDF"}</button></div>
+    <div style={{ overflowX: "auto", background: W, border: `1px solid ${BD}` }}><table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 12 }}><thead><tr>{["Shift", "Pengguna", "Masuk", "Keluar", "Status"].map((label) => <th key={label} style={{ padding: 8, textAlign: "left", borderBottom: `1px solid ${BD}` }}>{label}</th>)}</tr></thead><tbody>{rows.slice(0, 100).map((item) => <tr key={item.id}><td style={{ padding: 8 }}>Shift {item.attendance_shifts?.shift_num || "-"}</td><td style={{ padding: 8 }}>{item.user_label}</td><td style={{ padding: 8 }}>{new Date(item.checked_in_at).toLocaleString("id-ID")}</td><td style={{ padding: 8 }}>{item.checked_out_at ? new Date(item.checked_out_at).toLocaleString("id-ID") : "Belum keluar"}</td><td style={{ padding: 8 }}>{item.checkout_overwritten ? "Ditutup admin" : item.status}</td></tr>)}</tbody></table>{!loading && !rows.length && <p style={{ padding: 10, color: MT, fontSize: 12 }}>Belum ada log presensi.</p>}</div>
   </section>;
 }
 
@@ -411,7 +411,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       <div className="page-toolbar" style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,marginBottom:12}}>
         <div>
           <div style={{fontSize:14,fontWeight:700,color:G,marginBottom:3}}>Laporan Keuangan & Penjualan</div>
-          <div style={{fontSize:11,color:MT}}>CSV diunduh terpisah per hari. Isi harga modal di Kelola Menu untuk laporan laba/rugi.</div>
+          <div style={{fontSize:12,color:MT}}>CSV diunduh terpisah per hari. Isi harga modal di Kelola Menu untuk laporan laba/rugi.</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",justifyContent:"flex-end"}}>
           {canViewLog && (
@@ -449,25 +449,25 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       </div>
 
       {/* ── Selector Shift ── */}
-      <div style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:18}}>
-        <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Pilih Shift</div>
+      <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:18}}>
+        <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Pilih Shift</div>
         <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
-          <button onClick={()=>setSelectedShiftId("all")} style={{padding:"6px 12px",border:`2px solid ${selectedShiftId==="all"?G:BD}`,borderRadius:7,background:selectedShiftId==="all"?"#e8f5ee":W,color:selectedShiftId==="all"?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:10,fontWeight:700}}>
+          <button onClick={()=>setSelectedShiftId("all")} style={{padding:"6px 12px",border:`2px solid ${selectedShiftId==="all"?G:BD}`,borderRadius:8,background:selectedShiftId==="all"?"#e8f5ee":W,color:selectedShiftId==="all"?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
             Semua Shift
           </button>
           {orderedShifts.map(s=>(
             <button key={s.id} onClick={()=>setSelectedShiftId(s.id)}
-              style={{padding:"6px 12px",border:`2px solid ${selectedShiftId===s.id?G:BD}`,borderRadius:7,background:selectedShiftId===s.id?"#e8f5ee":W,color:selectedShiftId===s.id?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:10,fontWeight:700,textAlign:"left"}}>
+              style={{padding:"6px 12px",border:`2px solid ${selectedShiftId===s.id?G:BD}`,borderRadius:8,background:selectedShiftId===s.id?"#e8f5ee":W,color:selectedShiftId===s.id?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,textAlign:"left"}}>
               <span style={{display:"block"}}>Shift {s.shiftNum} · {s.tgl} {s.bln} {s.thn}</span>
-              <span style={{fontSize:9,color:MT,fontWeight:400}}>{s.startJam}{s.endJam?`–${s.endJam}`:""} · {s.operator} {s.status==="open"?"🟢 Aktif":""}</span>
+              <span style={{fontSize:12,color:MT,fontWeight:400}}>{s.startJam}{s.endJam?`–${s.endJam}`:""} · {s.operator} {s.status==="open"?"🟢 Aktif":""}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>{shiftLabel} — {isReportLoading ? "memuat..." : `${shiftTrx.length} transaksi`}</div>
+      <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>{shiftLabel} — {isReportLoading ? "memuat..." : `${shiftTrx.length} transaksi`}</div>
       {showPaxMetrics && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:10,marginBottom:12}}>
-        {[{l:"Total Pax",v:isReportLoading?"Memuat...":fmtNum(totalPax),s:"jumlah pengunjung dari transaksi ber-Pax"},{l:"Rata-rata Belanja / Pax",v:totalPax?fmt(spendPerPax):"—",s:"pendapatan dibagi jumlah Pax"}].map(card=><div key={card.l} style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}><div style={{fontSize:10,color:MT,marginBottom:4}}>{card.l}</div><div style={{fontSize:15,fontWeight:700,color:G}}>{card.v}</div><div style={{fontSize:9,color:MT,marginTop:2}}>{card.s}</div></div>)}
+        {[{l:"Total Pax",v:isReportLoading?"Memuat...":fmtNum(totalPax),s:"jumlah pengunjung dari transaksi ber-Pax"},{l:"Rata-rata Belanja / Pax",v:totalPax?fmt(spendPerPax):"—",s:"pendapatan dibagi jumlah Pax"}].map(card=><div key={card.l} style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}><div style={{fontSize:12,color:MT,marginBottom:4}}>{card.l}</div><div style={{fontSize:15,fontWeight:700,color:G}}>{card.v}</div><div style={{fontSize:12,color:MT,marginTop:2}}>{card.s}</div></div>)}
       </div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:10,marginBottom:20}}>
         {[
@@ -475,20 +475,20 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           {l:"Hasil Bersih",v:fmt(omsetSummary.netSubtotal),c:"#1a5fb4",s:"subtotal dikurangi diskon",key:"net-subtotal"},
           {l:"Total Biaya Service",v:fmt(omsetSummary.service),c:"#1a5fb4",s:"akumulasi service transaksi",key:"service"},
           {l:"Total Biaya Pajak",v:fmt(omsetSummary.pajak),c:"#1a5fb4",s:"akumulasi pajak transaksi",key:"tax"},
-          {l:"Total Pengeluaran",v:fmt(reportTotalExpenses),c:"#e84040",s:`${(selShift?.expenses || []).length || 0} catatan`,key:"expense"},
-          {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:"#b87a00",s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
-          {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?G:"#e84040",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
+          {l:"Total Pengeluaran",v:fmt(reportTotalExpenses),c:"#c62828",s:`${(selShift?.expenses || []).length || 0} catatan`,key:"expense"},
+          {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:"#8a5a00",s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
+          {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?G:"#c62828",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
           {l:"Margin",v:sub>0?`${((netProfit/(sub||1))*100).toFixed(1)}%`:"-",c:"#1a5fb4",s:hasModal?"laba bersih / sub total":"belum ada modal",key:"margin"},
             ...(freeTrxList.length?[{l:"Trx Gratis",v:`${freeTrxList.length} trx`,c:"#6b7280",s:`Modal gratis ${fmt(freeModal)} · tidak masuk pendapatan`,key:"free-trx"}]:[]),
             ...(showResepHpp?[{l:"HPP dari Resep",v:hasHppResep?fmt(hppResep):"Belum ada resep",c:"#1a5fb4",s:hasHppResep?`${resepMissingCount.n>0?`${resepMissingCount.n} item tanpa resep`:"estimasi otomatis"}`:"-",key:"hppresep"}]:[]),
         ].map((s,i)=>{
           const selected = detailType === s.key;
-          const cardStyle = {background:selected ? (s.key === "income" ? "#eef8f0" : "#fff1f1") : W,border:`1px solid ${selected ? (s.key === "income" ? G : "#e84040") : BD}`,borderRadius:9,padding:"12px 14px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)",textAlign:"left",fontFamily:"inherit",cursor:"default",width:"100%",height:"100%"};
+          const cardStyle = {background:selected ? (s.key === "income" ? "#eef8f0" : "#fff1f1") : W,border:`1px solid ${selected ? (s.key === "income" ? G : "#c62828") : BD}`,borderRadius:8,padding:"12px 14px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)",textAlign:"left",fontFamily:"inherit",cursor:"default",width:"100%",height:"100%"};
           const content = (
             <>
-              <div style={{fontSize:10,color:MT,marginBottom:4}}>{s.l}</div>
+              <div style={{fontSize:12,color:MT,marginBottom:4}}>{s.l}</div>
               <div style={{fontSize:15,fontWeight:700,color:s.c}}>{s.v}</div>
-              <div style={{fontSize:9,color:MT,marginTop:2}}>{s.s}</div>
+              <div style={{fontSize:12,color:MT,marginTop:2}}>{s.s}</div>
             </>
           );
 
@@ -514,19 +514,19 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         })}
       </div>
 
-      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:20}}>
+      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:20}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
-          <div style={{fontSize:11,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
-          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:10,color:MT}}>
-            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
-            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
+          <div style={{fontSize:12,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
+          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT}}>
+            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
           </div>
         </div>
         {invalidReportRange ? (
-          <div role="alert" style={{fontSize:11,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
+          <div role="alert" style={{fontSize:12,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
         ) : pettyCashReportShifts.length ? (
           <div style={{overflowX:"auto"}}>
-            <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:10}}>
+            <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:12}}>
               <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
               <tbody>{pettyCashReportShifts.map((shift) => {
                 const summary = getPettyCashSummary(shift);
@@ -540,12 +540,12 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
               })}</tbody>
             </table>
           </div>
-        ) : <div style={{fontSize:10,color:MT}}>Belum ada data Petty Cash untuk shift atau rentang tanggal ini.</div>}
+        ) : <div style={{fontSize:12,color:MT}}>Belum ada data Petty Cash untuk shift atau rentang tanggal ini.</div>}
       </section>
 
       {detailType && (
-        <div style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:20}}>
-          <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>
+        <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:20}}>
+          <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>
             {detailType === "income" ? "Rincian Total Pendapatan" : "Rincian Total Pengeluaran"}
           </div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:8}}>
@@ -553,9 +553,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
               (detailType === "income" ? incomeBreakdown : expenseBreakdown).map((item, index) => {
                 const card = (
                   <div style={{background:detailType === "income" ? "#eef8f0" : "#fff1f1", border:`1px solid ${detailType === "income" ? "#cfead6" : "#f5c5c5"}`, borderRadius:8, padding:"10px 12px"}}>
-                    <div style={{fontSize:10,color:MT,marginBottom:4}}>{item.label}</div>
-                    <div style={{fontSize:13,fontWeight:700,color:detailType === "income" ? G : "#e84040"}}>{fmt(item.total)}</div>
-                    <div style={{fontSize:9,color:MT,marginTop:2}}>{item.count || 0} {detailType === "income" ? "transaksi" : "catatan"}</div>
+                    <div style={{fontSize:12,color:MT,marginBottom:4}}>{item.label}</div>
+                    <div style={{fontSize:13,fontWeight:700,color:detailType === "income" ? G : "#c62828"}}>{fmt(item.total)}</div>
+                    <div style={{fontSize:12,color:MT,marginTop:2}}>{item.count || 0} {detailType === "income" ? "transaksi" : "catatan"}</div>
                   </div>
                 );
 
@@ -574,7 +574,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                 );
               })
             ) : (
-              <div style={{fontSize:10,color:MT,gridColumn:"1/-1"}}>
+              <div style={{fontSize:12,color:MT,gridColumn:"1/-1"}}>
                 {detailType === "income" ? "Belum ada pendapatan untuk shift ini." : "Belum ada pengeluaran untuk shift ini."}
               </div>
             )}
@@ -584,13 +584,13 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
       {tagSections.length > 0 && (
         <div style={{marginBottom:20}}>
-          <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Penjualan per Tag</div>
+          <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>Penjualan per Tag</div>
           <div style={{display:"grid",gap:12}}>
             {tagSections.map((section) => (
-              <div key={section.key} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px"}}>
-                <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Tag: {section.label}</div>
+              <div key={section.key} style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+                <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Tag: {section.label}</div>
                 <div style={{overflowX:"auto"}}>
-                  <table style={{width:"100%",minWidth:420,borderCollapse:"collapse",fontSize:10}}>
+                  <table style={{width:"100%",minWidth:420,borderCollapse:"collapse",fontSize:12}}>
                     <thead>
                       <tr>
                         {["No","Kategori","Nama Item","Jumlah Terjual","Harga Satuan","Total"].map((label) => (
@@ -626,29 +626,29 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
       {showInsights && insights && (
         <div style={{marginBottom:20}}>
-          <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Analitik Penjualan</div>
+          <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>Analitik Penjualan</div>
           {!insights.hasData ? (
-            <div style={{fontSize:11,color:MT}}>Belum ada transaksi untuk dianalisis pada periode ini.</div>
+            <div style={{fontSize:12,color:MT}}>Belum ada transaksi untuk dianalisis pada periode ini.</div>
           ) : (
             <div style={{display:"grid",gap:12}}>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:8}}>
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:10,color:MT,marginBottom:4}}>Jam Ramai</div>
+                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+                  <div style={{fontSize:12,color:MT,marginBottom:4}}>Jam Ramai</div>
                   <div style={{fontSize:15,fontWeight:700,color:G}}>{insights.busiest ? `${insights.busiest.label}` : "-"}</div>
-                  <div style={{fontSize:9,color:MT,marginTop:2}}>{insights.busiest ? `${insights.busiest.count} transaksi` : ""}</div>
+                  <div style={{fontSize:12,color:MT,marginTop:2}}>{insights.busiest ? `${insights.busiest.count} transaksi` : ""}</div>
                 </div>
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:10,color:MT,marginBottom:4}}>Rata-rata / Order</div>
+                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+                  <div style={{fontSize:12,color:MT,marginBottom:4}}>Rata-rata / Order</div>
                   <div style={{fontSize:15,fontWeight:700,color:G}}>{fmt(insights.average.average)}</div>
-                  <div style={{fontSize:9,color:MT,marginTop:2}}>{insights.average.count} transaksi</div>
+                  <div style={{fontSize:12,color:MT,marginTop:2}}>{insights.average.count} transaksi</div>
                 </div>
               </div>
               {insights.mix && insights.mix.length > 0 && (
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Metode Pembayaran</div>
+                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+                  <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Metode Pembayaran</div>
                   <div style={{display:"grid",gap:6}}>
                     {insights.mix.map((m) => (
-                      <div key={m.key} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:11,color:TX}}>
+                      <div key={m.key} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12,color:TX}}>
                         <span>{m.label}</span>
                         <span style={{color:MT}}>{m.count}x · {fmt(m.revenue)}</span>
                       </div>
@@ -657,11 +657,11 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                 </div>
               )}
               {insights.top && insights.top.length > 0 && (
-                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-                  <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Menu Terlaris</div>
+                <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+                  <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Menu Terlaris</div>
                   <div style={{display:"grid",gap:6}}>
                     {insights.top.map((item, idx) => (
-                      <div key={idx} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:11,color:TX}}>
+                      <div key={idx} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12,color:TX}}>
                         <span>{idx + 1}. {item.nama}</span>
                         <span style={{color:MT}}>{item.qty}x · {fmt(item.revenue)}</span>
                       </div>
@@ -677,12 +677,12 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       {showCashFlow && <CashFlowShifts shifts={shifts} activeShift={activeShift} loadAllForReport={loadAllForReport} labelExpense={getExpenseCategoryLabel} labelIncome={labelOf} refreshKey={shiftTrx} />}
       {showCashFlow && (
         <div style={{marginBottom:20}}>
-          <div style={{fontSize:11,fontWeight:700,color:G,marginBottom:10}}>Buku Hutang</div>
+          <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>Buku Hutang</div>
           {!cashFlow || cashFlow.debts.length === 0 ? (
-            <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px",color:MT,fontSize:12}}>Tidak ada piutang pada periode ini. Semua transaksi tunai sudah lunas.</div>
+            <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",color:MT,fontSize:12}}>Tidak ada piutang pada periode ini. Semua transaksi tunai sudah lunas.</div>
           ) : (
-            <div style={{background:W,border:`1px solid ${BD}`,borderRadius:9,padding:"12px 14px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>
+            <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>
                 <span>Piutang per Pelanggan</span>
                 <span style={{color:"#dc2626"}}>{fmt(cashFlow.outstanding)}</span>
               </div>
@@ -698,7 +698,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                       <button
                         type="button"
                         onClick={() => handleSettleDebt(d)}
-                        style={{background:G,color:"#fff",border:"none",borderRadius:6,padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer"}}
+                        style={{background:G,color:"#fff",border:"none",borderRadius:8,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer"}}
                       >Tandai Lunas</button>
                     </span>
                   </div>
@@ -722,9 +722,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             <div style={{display:"grid", gap:8, maxHeight:260, overflowY:"auto"}}>
               {(expenseEntries.filter((item) => (item.categoryKey || "lainnya") === selectedExpenseCategory.key) || []).map((entry, idx) => (
                 <div key={`${entry.id || idx}-${entry.createdAt || idx}`} style={{background:"#fff7f7", border:`1px solid #f3d0d0`, borderRadius:8, padding:"10px 12px"}}>
-                  <div style={{fontSize:9,color:MT,marginBottom:4}}>{entry.shiftLabel} · {entry.operator} · {entry.dateTimeLabel}</div>
+                  <div style={{fontSize:12,color:MT,marginBottom:4}}>{entry.shiftLabel} · {entry.operator} · {entry.dateTimeLabel}</div>
                   <div style={{fontSize:12,fontWeight:700,color:TX}}>{entry.deskripsi || "Catatan pengeluaran"}</div>
-                  <div style={{fontSize:11,color:"#e84040", fontWeight:700, marginTop:4}}>{fmt(Number(entry.jumlah || 0))}</div>
+                  <div style={{fontSize:12,color:"#c62828", fontWeight:700, marginTop:4}}>{fmt(Number(entry.jumlah || 0))}</div>
                 </div>
               ))}
             </div>
@@ -742,9 +742,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             <div style={{display:"grid", gap:8, maxHeight:260, overflowY:"auto"}}>
               {(incomeBreakdown.find((item) => item.label === selectedIncomeMethod)?.items || []).map((trx, idx) => (
                 <div key={`${trx.id || idx}-${trx.createdAt || idx}`} style={{background:"#eef8f0", border:`1px solid #cfead6`, borderRadius:8, padding:"10px 12px"}}>
-                  <div style={{fontSize:9,color:MT,marginBottom:4}}>{trx.hari || "-"} · {trx.tgl || "-"} {trx.bln || "-"} {trx.thn || ""}</div>
+                  <div style={{fontSize:12,color:MT,marginBottom:4}}>{trx.hari || "-"} · {trx.tgl || "-"} {trx.bln || "-"} {trx.thn || ""}</div>
                   <div style={{fontSize:12,fontWeight:700,color:TX}}>{resolvePaymentMethodLabel(trx)}</div>
-                  <div style={{fontSize:11,color:G, fontWeight:700, marginTop:4}}>{fmt(paidOf(trx))}</div>
+                  <div style={{fontSize:12,color:G, fontWeight:700, marginTop:4}}>{fmt(paidOf(trx))}</div>
                 </div>
               ))}
             </div>
@@ -754,39 +754,39 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
       {/* Breakdown per metode - dynamic from settings */}
       <div style={{marginBottom:20}}>
-        <div style={{fontSize:11,fontWeight:700,color:TX,marginBottom:8}}>Pendapatan per Metode Bayar</div>
+        <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Pendapatan per Metode Bayar</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(145px,1fr))",gap:8}}>
           {paymentMethods && paymentMethods.length > 0 ? paymentMethods.map((m) => {
             const mTrxs = shiftTrx.filter(t=>t.metodeBayar===m.key);
             const mTotal = mTrxs.reduce((s,t)=>s+t.total,0);
             const mc = METODE_COLORS[m.key]||{bg:LT,tc:MT};
             return(
-              <div key={m.key} style={{background:mc.bg,border:`1px solid ${BD}`,borderRadius:9,padding:"11px 13px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
-                <div style={{fontSize:10,fontWeight:700,color:mc.tc,marginBottom:4}}>{m.label}</div>
+              <div key={m.key} style={{background:mc.bg,border:`1px solid ${BD}`,borderRadius:8,padding:"11px 13px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
+                <div style={{fontSize:12,fontWeight:700,color:mc.tc,marginBottom:4}}>{m.label}</div>
                 <div style={{fontSize:14,fontWeight:700,color:TX}}>{fmt(mTotal)}</div>
-                <div style={{fontSize:9,color:MT,marginTop:2}}>{mTrxs.length} transaksi</div>
+                <div style={{fontSize:12,color:MT,marginTop:2}}>{mTrxs.length} transaksi</div>
               </div>
             );
           }) : (
-            <div style={{fontSize:10,color:MT,gridColumn:"1/-1",textAlign:"center"}}>Tidak ada metode bayar di setting</div>
+            <div style={{fontSize:12,color:MT,gridColumn:"1/-1",textAlign:"center"}}>Tidak ada metode bayar di setting</div>
           )}
         </div>
       </div>
 
       {/* Filter tanggal untuk semua CSV di bawah */}
-      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"12px 14px",marginBottom:12}}>
+      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:12}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
-          <div style={{fontSize:11,fontWeight:700,color:G}}>Filter Tanggal CSV</div>
-          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:10,color:MT}}>
-            <label>Dari <input aria-label="Dari tanggal CSV" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
-            <label>Sampai <input aria-label="Sampai tanggal CSV" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:5,fontFamily:"inherit"}} /></label>
-            {hasReportRange && <button type="button" onClick={() => { setReportFrom(""); setReportTo(""); }} style={{padding:"5px 10px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:5,cursor:"pointer",fontFamily:"inherit",fontSize:10,fontWeight:700}}>Hapus Filter</button>}
+          <div style={{fontSize:12,fontWeight:700,color:G}}>Filter Tanggal CSV</div>
+          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT}}>
+            <label>Dari <input aria-label="Dari tanggal CSV" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Sampai <input aria-label="Sampai tanggal CSV" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            {hasReportRange && <button type="button" onClick={() => { setReportFrom(""); setReportTo(""); }} style={{padding:"5px 10px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Hapus Filter</button>}
           </div>
         </div>
         {invalidReportRange ? (
-          <div role="alert" style={{fontSize:11,color:"#b42318",marginTop:8}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
+          <div role="alert" style={{fontSize:12,color:"#b42318",marginTop:8}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
         ) : (
-          <div style={{fontSize:10,color:MT,marginTop:8}}>
+          <div style={{fontSize:12,color:MT,marginTop:8}}>
             {isReportLoading ? "Memuat transaksi..." : `${shiftLabel}: ${csvTrx.length} transaksi akan diunduh.`}
             {hasReportRange && selectedShiftId !== "all" && " Pilih Semua Shift agar semua shift dalam rentang ini ikut."}
           </div>
@@ -828,10 +828,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
               fn:()=>doCSV(csvName("Metode_Bayar"),
               csvMetodeBayar(csvTrx,at()), csvLog("Metode Bayar"))},
         ].map((c,i)=>(
-          <div key={i} style={{background:W,border:`1px solid ${BD}`,borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
+          <div key={i} style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
             <div style={{fontSize:12,fontWeight:700,marginBottom:5}}>{c.title}</div>
-            <div style={{fontSize:11,color:MT,marginBottom:12,lineHeight:1.6}}>{c.desc}</div>
-            <button onClick={c.fn} disabled={c.canExport === undefined ? !csvTrx.length : !c.canExport} style={{width:"100%",padding:"9px 0",background:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?G:LT,color:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?W:MT,border:"none",borderRadius:7,cursor:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?"pointer":"not-allowed",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
+            <div style={{fontSize:12,color:MT,marginBottom:12,lineHeight:1.6}}>{c.desc}</div>
+            <button onClick={c.fn} disabled={c.canExport === undefined ? !csvTrx.length : !c.canExport} style={{width:"100%",padding:"9px 0",background:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?G:LT,color:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?W:MT,border:"none",borderRadius:8,cursor:(c.canExport === undefined ? !!csvTrx.length : c.canExport)?"pointer":"not-allowed",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
               {c.btn}
             </button>
           </div>

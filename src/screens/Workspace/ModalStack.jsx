@@ -125,7 +125,7 @@ export default function ModalStack({
             <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Petty Cash Shift</div>
             <div style={{ fontSize: 12, color: MT, marginBottom: 8 }}>Sisa Petty Cash shift sebelumnya otomatis diteruskan ke shift ini.</div>
             <div style={{ fontSize: 12, color: G, fontWeight: 700, marginBottom: 18 }}>Saldo bawaan: {fmt(openingCashCarryIn)}</div>
-            <label style={{ display: "block", fontSize: 11, color: MT, fontWeight: 700, marginBottom: 6 }}>Tambahan modal Petty Cash (Rp)</label>
+            <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Tambahan modal Petty Cash (Rp)</label>
             <input
               id="opening-cash-amount"
               name="openingCashAmount"
@@ -134,7 +134,7 @@ export default function ModalStack({
               value={openingCashInput}
               onChange={(e) => setOpeningCashInput(e.target.value.replace(/\D/g, ""))}
               placeholder="0"
-              style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${BD}`, fontSize: 18, fontWeight: 700, fontFamily: "inherit", marginBottom: 18 }}
+              style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 18, fontWeight: 700, fontFamily: "inherit", marginBottom: 18 }}
             />
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button type="button" onClick={handleSkipOpeningCash} style={{ background: LT, color: TX, border: `1px solid ${BD}`, borderRadius: 8, padding: "10px 16px", cursor: "pointer", fontFamily: "inherit", fontWeight: 700 }}>Lewati</button>
@@ -153,18 +153,18 @@ export default function ModalStack({
             <div style={{ fontSize: 12, color: G, fontWeight: 700, marginBottom: 18 }}>Sisa Petty Cash: {fmt(pettyCashRemaining)}</div>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
-                <label style={{ display: "block", fontSize: 11, color: MT, fontWeight: 700, marginBottom: 6 }}>Deskripsi</label>
-                <input id="expense-deskripsi" name="expenseDeskripsi" value={expenseForm.deskripsi} onChange={(e) => setExpenseForm(f => ({ ...f, deskripsi: e.target.value }))} placeholder="Contoh: Beli gula, bayar listrik, dll" style={{ width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 10, border: `1.5px solid ${BD}`, fontSize: 13, fontFamily: "inherit" }} />
+                <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Deskripsi</label>
+                <input id="expense-deskripsi" name="expenseDeskripsi" value={expenseForm.deskripsi} onChange={(e) => setExpenseForm(f => ({ ...f, deskripsi: e.target.value }))} placeholder="Contoh: Beli gula, bayar listrik, dll" style={{ width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 13, fontFamily: "inherit" }} />
               </div>
               <div>
-                <label style={{ display: "block", fontSize: 11, color: MT, fontWeight: 700, marginBottom: 6 }}>Kategori Pengeluaran</label>
+                <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Kategori Pengeluaran</label>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                   {(expenseCategories.length ? expenseCategories : [{ key: "operasional", label: "Operasional" }]).map(cat => (
                     <button key={cat.key} type="button" onClick={() => setExpenseForm(f => ({ ...f, kategori: cat.key }))} style={{ padding: "7px 10px", borderRadius: 8, border: expenseForm.kategori === cat.key ? `1.5px solid ${G}` : `1px solid ${BD}`, background: expenseForm.kategori === cat.key ? "#e8f5ee" : W, color: expenseForm.kategori === cat.key ? G : TX, fontFamily: "inherit", fontWeight: 700, cursor: "pointer" }}>{cat.label}</button>
                   ))}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <input id="expense-category-draft" name="expenseCategoryDraft" value={expenseCategoryDraft} onChange={(e) => setExpenseCategoryDraft(e.target.value)} placeholder="Tambah kategori baru" style={{ flex: 1, boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${BD}`, fontSize: 12, fontFamily: "inherit" }} />
+                  <input id="expense-category-draft" name="expenseCategoryDraft" value={expenseCategoryDraft} onChange={(e) => setExpenseCategoryDraft(e.target.value)} placeholder="Tambah kategori baru" style={{ flex: 1, boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 12, fontFamily: "inherit" }} />
                   <button type="button" onClick={async () => {
                     const draft = expenseCategoryDraft.trim();
                     if (!draft) return;
@@ -177,9 +177,9 @@ export default function ModalStack({
                 </div>
               </div>
               <div>
-                <label style={{ display: "block", fontSize: 11, color: MT, fontWeight: 700, marginBottom: 6 }}>Jumlah Pengeluaran (Rp)</label>
-                <input id="expense-jumlah" name="expenseJumlah" value={expenseForm.jumlah} onChange={(e) => setExpenseForm(f => ({ ...f, jumlah: e.target.value.replace(/\D/g, "") }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${BD}`, fontSize: 18, fontWeight: 700, fontFamily: "inherit" }} />
-                {expenseAmount > 0 && expenseAmount > pettyCashRemaining && <div role="alert" style={{ marginTop: 6, color: "#b42318", fontSize: 11, fontWeight: 700 }}>Pengeluaran melebihi sisa Petty Cash.</div>}
+                <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Jumlah Pengeluaran (Rp)</label>
+                <input id="expense-jumlah" name="expenseJumlah" value={expenseForm.jumlah} onChange={(e) => setExpenseForm(f => ({ ...f, jumlah: e.target.value.replace(/\D/g, "") }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 18, fontWeight: 700, fontFamily: "inherit" }} />
+                {expenseAmount > 0 && expenseAmount > pettyCashRemaining && <div role="alert" style={{ marginTop: 6, color: "#b42318", fontSize: 12, fontWeight: 700 }}>Pengeluaran melebihi sisa Petty Cash.</div>}
               </div>
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
@@ -197,15 +197,15 @@ export default function ModalStack({
 
       {/* ── UNDO BANNER ──────────────────────────────────────────────────── */}
       {toastH.undoBuf&&(
-        <div style={{position:"fixed",bottom:50,left:"50%",transform:"translateX(-50%)",background:"#1a1a1a",color:W,padding:"10px 18px",borderRadius:9,fontSize:12,fontWeight:600,zIndex:1300,boxShadow:"0 4px 16px rgba(0,0,0,0.3)",display:"flex",gap:14,alignItems:"center",whiteSpace:"nowrap"}}>
+        <div style={{position:"fixed",bottom:50,left:"50%",transform:"translateX(-50%)",background:"#1a1a1a",color:W,padding:"10px 18px",borderRadius:8,fontSize:12,fontWeight:600,zIndex:1300,boxShadow:"0 4px 16px rgba(0,0,0,0.3)",display:"flex",gap:14,alignItems:"center",whiteSpace:"nowrap"}}>
           <span>{toastH.undoBuf.label} dihapus</span>
-          <button onClick={toastH.doUndo} style={{background:OR,color:W,border:"none",borderRadius:5,padding:"4px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Undo</button>
+          <button onClick={toastH.doUndo} style={{background:W,color:TX,border:"none",borderRadius:8,padding:"4px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Undo</button>
         </div>
       )}
 
       {/* ── TOAST ────────────────────────────────────────────────────────── */}
       {toastH.toast&&(
-        <div style={{position:"fixed",bottom:toastH.undoBuf?95:50,left:"50%",transform:"translateX(-50%)",background:toastH.toast.type==="ok"?"#e8f5ee":"#fef0f0",border:`1px solid ${toastH.toast.type==="ok"?"#a8d5b8":"#f5a8a8"}`,color:toastH.toast.type==="ok"?G:"#e84040",padding:"8px 16px",borderRadius:8,fontSize:11,fontWeight:600,zIndex:400,boxShadow:"0 4px 14px rgba(0,0,0,0.1)",maxWidth:"min(90vw, 640px)",whiteSpace:"normal",overflowWrap:"anywhere",textAlign:"center"}}>
+        <div style={{position:"fixed",bottom:toastH.undoBuf?95:50,left:"50%",transform:"translateX(-50%)",background:toastH.toast.type==="ok"?"#e8f5ee":"#fef0f0",border:`1px solid ${toastH.toast.type==="ok"?"#a8d5b8":"#f5a8a8"}`,color:toastH.toast.type==="ok"?G:"#c62828",padding:"8px 16px",borderRadius:8,fontSize:12,fontWeight:600,zIndex:400,boxShadow:"0 4px 14px rgba(0,0,0,0.1)",maxWidth:"min(90vw, 640px)",whiteSpace:"normal",overflowWrap:"anywhere",textAlign:"center"}}>
           {toastH.toast.msg}
         </div>
       )}

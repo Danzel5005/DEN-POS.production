@@ -67,7 +67,7 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
         {!sandbox && pettyCashRemaining !== 0 && <div role="alert" style={{ background:"#fff7e6", border:"1px solid #f0c36d", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#805b00", textAlign:"left" }}>
           Sisa Petty Cash {fmt(pettyCashRemaining)} akan dicatat sebagai sisa akhir shift dan dibawa ke shift berikutnya. Saldo pada shift ini akan di-reset saat shift baru dimulai.
         </div>}
-        {pendingAttendance.length > 0 && <div role="alert" style={{ background:"#fff0e8", border:"1px solid #e87c2a", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#8a3b00", textAlign:"left" }}>
+        {pendingAttendance.length > 0 && <div role="alert" style={{ background:"#fff0e8", border:"1px solid #b45309", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#8a3b00", textAlign:"left" }}>
           <b>{pendingAttendance.length} user web-app belum presensi keluar:</b> {pendingAttendance.map((item) => item.name).join(", ")}. Anda dapat menunggu atau menutup shift dengan menandai mereka keluar.
         </div>}
         <div style={{ display:"flex", gap:8 }}>

@@ -24,22 +24,22 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 					Data transaksi tetap tersimpan sebagai jejak audit.
 				</div>
 				<div style={{ marginBottom: 10 }}>
-					<label style={{ fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Alasan Void *</label>
+					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Alasan Void *</label>
 					<select id="void-reason" name="voidReason" value={voidReason} onChange={(event) => setVoidReason(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
 						{VOID_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
 					</select>
 				</div>
 				<div style={{ marginBottom: 10 }}>
-					<label style={{ fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Catatan Tambahan</label>
+					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Catatan Tambahan</label>
 					<input id="void-note" name="voidNote" type="text" value={voidNote} onChange={(event) => setVoidNote(event.target.value)} disabled={isVoiding} placeholder="Opsional" style={{ ...inp, width: "100%" }} />
 				</div>
 				<div style={{ marginBottom: 10 }}>
-					<label style={{ fontSize: 11, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Disetujui oleh *</label>
+					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Disetujui oleh *</label>
 					<select id="void-approved-by" name="voidApprovedBy" value={voidApprovedBy} onChange={(event) => setVoidApprovedBy(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
 						<option value="">— Pilih penyetuju —</option>
 						{approvers.map((user) => <option key={user.username || user.nama} value={user.nama}>{user.nama}{user.role === "admin" ? " (admin)" : ""}</option>)}
 					</select>
-					{!approvers.length && <div style={{ fontSize: 10, color: MT, marginTop: 4 }}>Belum ada pengguna terdaftar untuk dipilih sebagai penyetuju.</div>}
+					{!approvers.length && <div style={{ fontSize: 12, color: MT, marginTop: 4 }}>Belum ada pengguna terdaftar untuk dipilih sebagai penyetuju.</div>}
 				</div>
 				<div style={{ display: "flex", gap: 8, marginTop: 14 }}>
 					<button onClick={onClose} disabled={isVoiding}
@@ -47,7 +47,7 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 						Batal
 					</button>
 					<button onClick={onConfirm} disabled={!canVoid}
-						style={{ flex: 1, padding: 8, background: canVoid ? COLOR_PALETTE.danger : "#aaa", color: W, border: "none", borderRadius: RADIUS.md, cursor: canVoid ? "pointer" : "not-allowed", fontWeight: 700, fontFamily:"inherit" }}>
+						style={{ flex: 1, padding: 8, background: canVoid ? COLOR_PALETTE.danger : "#6b6b66", color: W, border: "none", borderRadius: RADIUS.md, cursor: canVoid ? "pointer" : "not-allowed", fontWeight: 700, fontFamily:"inherit" }}>
 						{isVoiding ? "Memproses..." : "Konfirmasi Void"}
 					</button>
 				</div>

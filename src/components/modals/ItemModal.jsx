@@ -67,7 +67,7 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
               style={auto ? { ...inp, background:LT, color:MT, cursor:"not-allowed" } : inp}
             />
             {auto && (
-              <div style={{ fontSize:9, color:G, marginTop:2 }}>Diambil otomatis dari HPP resep</div>
+              <div style={{ fontSize:12, color:G, marginTop:2 }}>Diambil otomatis dari HPP resep</div>
             )}
           </div>
           );
@@ -90,7 +90,7 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
             style={stokAuto ? { ...inp, background:LT, color:MT, cursor:"not-allowed" } : inp}
           />
           {stokAuto && (
-            <div style={{ fontSize:9, color:stokAuto.kurang.length ? COLOR_PALETTE.danger : G, marginTop:2 }}>
+            <div style={{ fontSize:12, color:stokAuto.kurang.length ? COLOR_PALETTE.danger : G, marginTop:2 }}>
               Dihitung dari stok bahan baku. Untuk mengubahnya, ubah stok bahan di Fitur Lanjutan.
               {stokAuto.kurang.length > 0 && ` Bahan habis: ${stokAuto.kurang.join(", ")}.`}
             </div>
@@ -154,10 +154,10 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
                 id={`unit-harga-${idx}`} name={`unitHarga_${idx}`}
                 onChange={e => menuH.setForm(f => { const a=[...f.units]; a[idx]={...a[idx], harga:e.target.value.replace(/\D/g,"")}; return {...f, units:a}; })} style={{ ...inp, fontSize:TYPOGRAPHY.label.fontSize, padding:"4px 5px" }} />
               <button onClick={() => menuH.setForm(f => ({ ...f, units:f.units.filter((_,i)=>i!==idx) }))}
-                style={{ background:"none", border:"none", cursor:"pointer", color:"#ccc", fontSize:12 }}>&times;</button>
+                style={{ background:"none", border:"none", cursor:"pointer", color:"#5f5f5a", fontSize:12 }}>&times;</button>
             </div>
           ))}
-          <div style={{ fontSize:9, color:MT, marginBottom:2 }}>
+          <div style={{ fontSize:12, color:MT, marginBottom:2 }}>
             Faktor = jumlah satuan dasar per 1 satuan ini (min. 2). Key dipakai di strukt/invoice.
           </div>
         </div>
@@ -185,10 +185,10 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
                 id={`tier-harga-${idx}`} name={`tierHarga_${idx}`}
                 onChange={e => menuH.setForm(f => { const a=[...f.priceTiers]; a[idx]={...a[idx], harga:e.target.value.replace(/\D/g,"")}; return {...f, priceTiers:a}; })} style={{ ...inp, fontSize:TYPOGRAPHY.label.fontSize, padding:"4px 5px" }} />
               <button onClick={() => menuH.setForm(f => ({ ...f, priceTiers:f.priceTiers.filter((_,i)=>i!==idx) }))}
-                style={{ background:"none", border:"none", cursor:"pointer", color:"#ccc", fontSize:12 }}>&times;</button>
+                style={{ background:"none", border:"none", cursor:"pointer", color:"#5f5f5a", fontSize:12 }}>&times;</button>
             </div>
           ))}
-          <div style={{ fontSize:9, color:MT }}>
+          <div style={{ fontSize:12, color:MT }}>
             Tier aktif otomatis kalau total qty (satuan dasar) satu baris &ge; min. qty.
           </div>
         </div>

@@ -117,43 +117,43 @@ function ViewOpenBill({
 
                   <div style={{ ...row, marginBottom: 4, gap: 8 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
-                      <Tag label={`Bill #${bill.id}`} bg="#fff4e0" tc="#b87a00" />
+                      <Tag label={`Bill #${bill.id}`} bg="#fff4e0" tc="#8a5a00" />
                       {hasTable && <Tag label={`Meja ${String(tableLabel).trim()}`} bg="#e8f5ee" tc={G} />}
                       {customerEnabled && bill.customerNama && (
                         <Tag label={String(bill.customerNama).trim()} bg="#e8f5ee" tc={G} />
                       )}
                     </div>
-                    <span style={{ fontSize: 10, color: MT, whiteSpace: "nowrap" }}>{formatDuration(bill.createdAt)}</span>
+                    <span style={{ fontSize: 12, color: MT, whiteSpace: "nowrap" }}>{formatDuration(bill.createdAt)}</span>
                   </div>
 
-                  <div style={{ fontSize: 10, color: MT, marginBottom: 4, lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                  <div style={{ fontSize: 12, color: MT, marginBottom: 4, lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                     {formatItems(bill.items)} {itemCount > 0 && <span>({itemCount} item)</span>}
                   </div>
 
                   <div style={{ ...row, gap: 8, flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", gap: 10, fontSize: 10, flexWrap: "wrap", flex: 1, minWidth: 120 }}>
+                    <div style={{ display: "flex", gap: 10, fontSize: 12, flexWrap: "wrap", flex: 1, minWidth: 120 }}>
                       <span>Sub: <b>{fmt(sub)}</b></span>
-                      <span style={{ color: OR, fontWeight: 700 }}>Total: {fmt(tot)}</span>
+                      <span style={{ color: TX, fontWeight: 700 }}>Total: {fmt(tot)}</span>
                     </div>
                     <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                       <button
                         onClick={(e) => { e.stopPropagation(); handleAddOrder(bill); }}
                         title="Tambah Pesanan"
-                        style={{ padding: "3px 8px", background: COLOR_PALETTE.primaryLight, color: G, border: "1px solid #a8d5b8", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 10, fontWeight: 600, whiteSpace: "nowrap" }}
+                        style={{ padding: "3px 8px", background: COLOR_PALETTE.primaryLight, color: G, border: "1px solid #a8d5b8", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}
                       >
                         + Pesanan
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); handlePay(bill); }}
                         title="Bayar"
-                        style={{ padding: "3px 8px", background: OR, color: W, border: "none", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}
+                        style={{ padding: "3px 8px", background: OR, color: TX, border: "none", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}
                       >
                         Bayar
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); handleDelete(bill); }}
                         title="Hapus"
-                        style={{ padding: "3px 8px", background: COLOR_PALETTE.dangerLight, color: COLOR_PALETTE.danger, border: "none", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 10, fontWeight: 600, whiteSpace: "nowrap" }}
+                        style={{ padding: "3px 8px", background: COLOR_PALETTE.dangerLight, color: COLOR_PALETTE.danger, border: "none", borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}
                       >
                         Hapus
                       </button>

@@ -21,22 +21,22 @@ export default function LoginScreen({
   const jenis = authH.loginForm.jenisShift || "NORMAL";
   return (
     <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${G} 0%,#0f3d24 100%)`,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',sans-serif"}}>
-      <div style={{background:W,borderRadius:18,padding:"36px 32px",width:360,maxWidth:"95vw",boxShadow:"0 24px 80px rgba(0,0,0,0.4)"}}>
+      <div style={{background:W,borderRadius:12,padding:"36px 32px",width:360,maxWidth:"95vw",boxShadow:"0 24px 80px rgba(0,0,0,0.4)"}}>
         <div style={{textAlign:"center",marginBottom:28}}>
           {settingsH.logo&&<img src={settingsH.logo} alt="logo" style={{width:64,height:64,borderRadius:12,objectFit:"cover",marginBottom:10}}/>}
           <div style={{fontSize:18,fontWeight:700,color:G}}>{settingsH.settings.warungName || "Warung"}</div>
           <div style={{fontSize:12,color:MT,marginTop:2}}>Powered by DEN POS</div>
         </div>
 
-        {notice&&<div role="status" style={{background:"#fff7e6",border:"1px solid #f0c36d",borderRadius:8,padding:"9px 12px",marginBottom:12,fontSize:11,color:"#805b00",fontWeight:600}}>{notice}</div>}
+        {notice&&<div role="status" style={{background:"#fff7e6",border:"1px solid #f0c36d",borderRadius:8,padding:"9px 12px",marginBottom:12,fontSize:12,color:"#805b00",fontWeight:600}}>{notice}</div>}
         {authH.shifts.filter(s=>s.status==="closed").slice(-1).map(s=>(
-          <div key={s.id} style={{background:"#e8f5ee",border:"1px solid #a8d5b8",borderRadius:8,padding:"9px 12px",marginBottom:16,fontSize:10,color:"#1a5c38"}}>
+          <div key={s.id} style={{background:"#e8f5ee",border:"1px solid #a8d5b8",borderRadius:8,padding:"9px 12px",marginBottom:16,fontSize:12,color:"#1a5c38"}}>
             <b>Shift terakhir:</b> Shift {s.shiftNum} · {s.hari} {s.tgl} {s.bln} {s.thn} · {s.startJam}–{s.endJam||"?"} · {s.operator}
           </div>
         ))}
 
         <div style={{marginBottom:11}}>
-          <label style={{fontSize:10,color:MT,fontWeight:600,display:"block",marginBottom:4}}>USERNAME</label>
+          <label style={{fontSize:12,color:MT,fontWeight:600,display:"block",marginBottom:4}}>USERNAME</label>
           <input
             id="login-username"
             name="username"
@@ -46,9 +46,9 @@ export default function LoginScreen({
             onChange={e=>authH.setLoginForm(f=>({...f,username:e.target.value,error:""}))}
             onKeyDown={e=>e.key==="Enter"&&document.getElementById("pw-input")?.focus()}
             placeholder="Masukkan username..."
-            style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${authH.loginForm.error?"#e84040":BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",outline:"none",marginBottom:10}}
+            style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${authH.loginForm.error?"#c62828":BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",marginBottom:10}}
           />
-          <label style={{fontSize:10,color:MT,fontWeight:600,display:"block",marginBottom:4}}>PASSWORD</label>
+          <label style={{fontSize:12,color:MT,fontWeight:600,display:"block",marginBottom:4}}>PASSWORD</label>
           <div style={{position:"relative",width:"100%"}}>
             <input
               id="pw-input"
@@ -59,7 +59,7 @@ export default function LoginScreen({
               onChange={e=>authH.setLoginForm(f=>({...f,password:e.target.value,error:""}))}
               onKeyDown={e=>e.key==="Enter"&&handleLogin()}
               placeholder="Masukkan password..."
-              style={{width:"100%",padding:"10px 44px 10px 12px",boxSizing:"border-box",border:`1.5px solid ${authH.loginForm.error?"#e84040":BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",outline:"none"}}
+              style={{width:"100%",padding:"10px 44px 10px 12px",boxSizing:"border-box",border:`1.5px solid ${authH.loginForm.error?"#c62828":BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit"}}
             />
             <button
               type="button"
@@ -80,27 +80,27 @@ export default function LoginScreen({
             </button>
           </div>
         </div>
-        {authH.loginForm.error&&<div style={{color:"#e84040",fontSize:11,fontWeight:600,marginBottom:10,textAlign:"center"}}>{authH.loginForm.error}</div>}
+        {authH.loginForm.error&&<div style={{color:"#c62828",fontSize:12,fontWeight:600,marginBottom:10,textAlign:"center"}}>{authH.loginForm.error}</div>}
         <div style={{marginBottom:12}}>
-          <label style={{fontSize:10,color:MT,fontWeight:600,display:"block",marginBottom:4}}>JENIS SHIFT</label>
+          <label style={{fontSize:12,color:MT,fontWeight:600,display:"block",marginBottom:4}}>JENIS SHIFT</label>
           <select
             id="login-jenis-shift"
             name="jenisShift"
             value={jenis}
             disabled={showSnakeLoader}
             onChange={e=>authH.setLoginForm(f=>({...f,jenisShift:e.target.value}))}
-            style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",outline:"none",background:W}}
+            style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",background:W}}
           >
             {SHIFT_JENIS_OPTIONS.map(({value,label})=><option key={value} value={value}>{label}</option>)}
           </select>
-          {jenis==="PERBAIKAN_UJI_COBA"&&<div style={{fontSize:10,color:"#805b00",marginTop:5,lineHeight:1.5}}>Transaksi, stok, dan Petty Cash dikembalikan seperti semula saat shift ditutup. Perubahan menu, harga, dan pengaturan tetap tersimpan.</div>}
-          {jenis==="TANPA_TRANSAKSI"&&<div style={{fontSize:10,color:MT,marginTop:5,lineHeight:1.5}}>Pembayaran tidak bisa diproses selama shift ini.</div>}
+          {jenis==="PERBAIKAN_UJI_COBA"&&<div style={{fontSize:12,color:"#805b00",marginTop:5,lineHeight:1.5}}>Transaksi, stok, dan Petty Cash dikembalikan seperti semula saat shift ditutup. Perubahan menu, harga, dan pengaturan tetap tersimpan.</div>}
+          {jenis==="TANPA_TRANSAKSI"&&<div style={{fontSize:12,color:MT,marginTop:5,lineHeight:1.5}}>Pembayaran tidak bisa diproses selama shift ini.</div>}
         </div>
         <div style={{ position: "relative", width: "100%" }}>
           <button
             onClick={handleLogin}
             disabled={!authH.loginForm.username||!authH.loginForm.password||showSnakeLoader}
-            style={{width:"100%",padding:"12px",background:authH.loginForm.username&&authH.loginForm.password&&!showSnakeLoader?G:"#aaa",color:W,border:"none",borderRadius:9,cursor:authH.loginForm.username&&authH.loginForm.password&&!showSnakeLoader?"pointer":"not-allowed",fontFamily:"inherit",fontSize:13,fontWeight:700,transition:"background 0.2s",display:"flex",alignItems:"center",justifyContent:"center"}}
+            style={{width:"100%",padding:"12px",background:authH.loginForm.username&&authH.loginForm.password&&!showSnakeLoader?G:"#6b6b66",color:W,border:"none",borderRadius:8,cursor:authH.loginForm.username&&authH.loginForm.password&&!showSnakeLoader?"pointer":"not-allowed",fontFamily:"inherit",fontSize:13,fontWeight:700,transition:"background 0.2s",display:"flex",alignItems:"center",justifyContent:"center"}}
           >
             {showSnakeLoader && snakeLoaderTrigger === "login" ? <SnakeLoader visible={true} minDuration={1200} size={24} color="#fff" /> : "Mulai Shift"}
           </button>
@@ -108,10 +108,10 @@ export default function LoginScreen({
 
         {authH.shifts.length>0&&(
           <div style={{marginTop:20}}>
-            <div style={{fontSize:10,color:MT,fontWeight:600,marginBottom:7}}>RIWAYAT SHIFT</div>
+            <div style={{fontSize:12,color:MT,fontWeight:600,marginBottom:7}}>RIWAYAT SHIFT</div>
             <div style={{maxHeight:140,overflowY:"auto",display:"flex",flexDirection:"column",gap:4}}>
               {[...authH.shifts].reverse().slice(0,5).map(s=>(
-                <div key={s.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"6px 10px",background:LT,borderRadius:6,fontSize:10}}>
+                <div key={s.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"6px 10px",background:LT,borderRadius:8,fontSize:12}}>
                   <span><b style={{color:G}}>Shift {s.shiftNum}</b> · {s.tgl} {s.bln} {s.thn}</span>
                   <span style={{color:MT}}>{s.startJam}{s.endJam?`–${s.endJam}`:""} · {s.operator}</span>
                 </div>

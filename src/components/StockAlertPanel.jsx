@@ -51,7 +51,7 @@ function StockAlertPanel({
             (ambang ≤ {threshold})
           </span>
         </div>
-        <span style={{ fontSize:11, color:MT }}>{open ? "▾" : "▸"}</span>
+        <span style={{ fontSize:12, color:MT }}>{open ? "▾" : "▸"}</span>
       </div>
 
       {/* ── Detail list ── */}
@@ -62,13 +62,13 @@ function StockAlertPanel({
             <div style={{ display:"flex", gap:6 }}>
               {onOpname && (
                 <button onClick={(e) => { e.stopPropagation(); onOpname(); }}
-                  style={{ padding:"3px 9px", background:"#eef2ff", color:COLOR_PALETTE.info, border:"1px solid #cdd6f5", borderRadius:5, cursor:"pointer", fontFamily:"inherit", fontSize:10, fontWeight:600 }}>
+                  style={{ padding:"3px 9px", background:"#eef2ff", color:COLOR_PALETTE.info, border:"1px solid #cdd6f5", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
                   Opname
                 </button>
               )}
               {onExportCSV && (
                 <button onClick={exportRestock}
-                  style={{ padding:"3px 9px", background:"#e8f5ee", color:G, border:"1px solid #b8ddc8", borderRadius:5, cursor:"pointer", fontFamily:"inherit", fontSize:10, fontWeight:600 }}>
+                  style={{ padding:"3px 9px", background:"#e8f5ee", color:G, border:"1px solid #b8ddc8", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
                   Unduh CSV
                 </button>
               )}
@@ -79,23 +79,23 @@ function StockAlertPanel({
               <div key={r.id} style={{ ...row, padding:"5px 8px", background:LT, borderRadius:RADIUS.sm }}>
                 <div style={{ display:"flex", alignItems:"center", gap:6, minWidth:0 }}>
                   <span style={{ width:7, height:7, borderRadius:"50%", flexShrink:0, background: r.level === "out" ? COLOR_PALETTE.danger : OR }} />
-                  <span style={{ fontSize:11, fontWeight:600, color:TX, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.nama}</span>
-                  <span style={{ fontSize:9, color:MT, flexShrink:0 }}>{getCategoryName(r.kategori, cats)}</span>
+                  <span style={{ fontSize:12, fontWeight:600, color:TX, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.nama}</span>
+                  <span style={{ fontSize:12, color:MT, flexShrink:0 }}>{getCategoryName(r.kategori, cats)}</span>
                 </div>
                 <div style={{ display:"flex", alignItems:"center", gap:10, flexShrink:0 }}>
-                  <span style={{ fontSize:10, color: r.level === "out" ? COLOR_PALETTE.danger : "#b07000", fontWeight:700 }}>
+                  <span style={{ fontSize:12, color: r.level === "out" ? COLOR_PALETTE.danger : "#b07000", fontWeight:700 }}>
                     {r.stok === 0 ? "Habis" : `Sisa ${r.stok}`}
                   </span>
-                  <span style={{ fontSize:9, color:MT }}>saran +{r.suggestQty}</span>
+                  <span style={{ fontSize:12, color:MT }}>saran +{r.suggestQty}</span>
                   {onStockIn && r.stok !== null && r.stok !== undefined && (
                     <button onClick={() => onStockIn(itemById.get(String(r.id)) || r)}
-                      style={{ padding:"2px 7px", background:"#e8f5ee", color:G, border:"none", borderRadius:4, cursor:"pointer", fontFamily:"inherit", fontSize:9, fontWeight:700 }}>
+                      style={{ padding:"2px 7px", background:"#e8f5ee", color:G, border:"none", borderRadius:4, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700 }}>
                       Stok Masuk
                     </button>
                   )}
                   {onOpenItem && (
                     <button onClick={() => onOpenItem(itemById.get(String(r.id)) || r)}
-                      style={{ padding:"2px 7px", background:COLOR_PALETTE.infoLight, color:COLOR_PALETTE.info, border:"none", borderRadius:4, cursor:"pointer", fontFamily:"inherit", fontSize:9, fontWeight:600 }}>
+                      style={{ padding:"2px 7px", background:COLOR_PALETTE.infoLight, color:COLOR_PALETTE.info, border:"none", borderRadius:4, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
                       Restock
                     </button>
                   )}

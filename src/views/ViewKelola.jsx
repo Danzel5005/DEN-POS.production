@@ -89,9 +89,9 @@ onImported,
     }
     return (
       <>
-        <span>Modal: {item.modal ? fmt(item.modal) : <span style={{ color: "#e8a040" }}>Belum diisi</span>}</span>
+        <span>Modal: {item.modal ? fmt(item.modal) : <span style={{ color: "#8a5a00" }}>Belum diisi</span>}</span>
         {info?.missing?.length > 0 && (
-          <span style={{ display: "block", color: "#e8a040" }}>Resep tidak lengkap, memakai modal manual</span>
+          <span style={{ display: "block", color: "#8a5a00" }}>Resep tidak lengkap, memakai modal manual</span>
         )}
       </>
     );
@@ -142,7 +142,7 @@ onImported,
               value={search} 
               onChange={e=>setSearch(e.target.value)} 
               placeholder="Cari menu..." 
-              style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}
+              style={{border:"none",background:"transparent",fontSize:12,fontFamily:"inherit",width:"100%"}}
             />
             {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
           </div>
@@ -153,7 +153,7 @@ onImported,
           <button onClick={openAdd} style={{background:G,color:W,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>+ Tambah Menu</button>
         {menu.length>0 && (
          <button onClick={()=>setConfirmDel({type:"allMenu"})}
-          style={{background:"#fef0f0",color:"#e84040",border:"none",borderRadius:7,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
+          style={{background:"#fef0f0",color:"#c62828",border:"none",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
            Hapus Semua Menu
          </button>)}
         </div>

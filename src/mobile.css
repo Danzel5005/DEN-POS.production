@@ -192,9 +192,38 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid #e87c2a;
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* Di atas latar hijau ring-nya putih. */
+.kasir-categories :focus-visible,
+.cart-panel > div:first-child :focus-visible,
+.cart-drawer > div:first-child :focus-visible {
+  outline-color: #fff;
+  outline-offset: -3px;
+}
+
+/* State tombol. filter dipakai supaya tetap bekerja di atas warna inline. */
+button:not(:disabled):hover { filter: brightness(0.95); }
+button:not(:disabled):active { filter: brightness(0.88); }
+
+.btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-primary { background: var(--color-primary); color: #fff; }
+.btn-pay { background: var(--color-secondary); color: var(--color-text-primary); min-height: 48px; font-size: 16px; }
+.btn-secondary { background: var(--color-primary-light); border-color: var(--color-primary); color: var(--color-primary); }
+.btn-danger { background: var(--color-danger); color: #fff; }
+.btn-ghost { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text-primary); }
+.btn:disabled { background: var(--color-surface-alt); border-color: var(--color-border); color: var(--color-text-muted); cursor: not-allowed; }
 
 @media (max-height: 520px) and (orientation: landscape) {
   header {

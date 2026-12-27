@@ -50,7 +50,7 @@ function ReportExportLog({ onBack }) {
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
       <div>
         <div style={{ fontSize: 14, fontWeight: 700, color: G, marginBottom: 3 }}>Log Penarikan Laporan</div>
-        <div style={{ fontSize: 11, color: MT }}>Setiap unduhan dan cetakan laporan yang berhasil, terbaru dulu.</div>
+        <div style={{ fontSize: 12, color: MT }}>Setiap unduhan dan cetakan laporan yang berhasil, terbaru dulu.</div>
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" disabled={loading} onClick={() => load()} style={button}>Muat Ulang</button>
@@ -62,19 +62,19 @@ function ReportExportLog({ onBack }) {
       <button type="button" onClick={() => load(error.last)} style={button}>Coba Lagi</button>
     </div>}
     <div style={{ overflowX: "auto", background: W, border: `1px solid ${BD}` }}>
-      <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 11 }}>
+      <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 12 }}>
         <thead><tr>{["Waktu", "Pengguna", "Laporan", "Format", "Nama File", "Shift"].map((label) => <th key={label} style={{ padding: 8, textAlign: "left", borderBottom: `1px solid ${BD}` }}>{label}</th>)}</tr></thead>
         <tbody>{entries.map(toRow).map((row) => <tr key={row.id}>
           <td style={{ ...cell, whiteSpace: "nowrap" }}>{row.waktu}</td>
           <td style={cell}>{row.actor}</td>
-          <td style={cell}>{row.report}{row.range && <div style={{ color: MT, fontSize: 10 }}>{row.range}</div>}</td>
+          <td style={cell}>{row.report}{row.range && <div style={{ color: MT, fontSize: 12 }}>{row.range}</div>}</td>
           <td style={cell}>{row.format}</td>
           <td style={{ ...cell, wordBreak: "break-all" }}>{row.filename}</td>
           <td style={cell}>{row.shift}</td>
         </tr>)}</tbody>
       </table>
-      {loading && <p style={{ padding: 10, color: MT, fontSize: 11 }}>Memuat…</p>}
-      {!loading && !error && !entries.length && <p style={{ padding: 10, color: MT, fontSize: 11 }}>Belum ada penarikan laporan.</p>}
+      {loading && <p style={{ padding: 10, color: MT, fontSize: 12 }}>Memuat…</p>}
+      {!loading && !error && !entries.length && <p style={{ padding: 10, color: MT, fontSize: 12 }}>Belum ada penarikan laporan.</p>}
     </div>
     {hasMore && !loading && !error && <button type="button" onClick={() => load(last)} style={{ ...button, marginTop: 10 }}>Muat Lebih Banyak</button>}
   </div>;

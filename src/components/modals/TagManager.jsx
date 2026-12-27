@@ -70,7 +70,7 @@ export default function TagManager({ settingsH, menuH, onClose }) {
                 <>
                   <div style={{ flex:1, minWidth:0 }}>
                     <span style={{ fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600 }}>{tag.label}</span>
-                    <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#888", marginTop:2 }}>
+                    <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#5f5f5a", marginTop:2 }}>
                       {used} kategori{locked ? " · permanen" : ""}
                     </div>
                   </div>

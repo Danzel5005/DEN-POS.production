@@ -101,7 +101,7 @@ export default function BillDetailModal({
                 {customerEnabled && customerNama && <> · 👤 {customerNama}</>}
               </div>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
-                <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#b87a00" />
+                <Tag label="BELUM DIBAYAR" bg="#fff4e0" tc="#8a5a00" />
                 {isFree && <Tag label="GRATIS" bg="#eef2ff" tc="#3730a3" />}
                 {tableLabel && <Tag label={`Meja ${tableLabel}`} bg="#e8f5ee" tc={G} />}
               </div>
@@ -151,7 +151,7 @@ export default function BillDetailModal({
               {p > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Pajak</span><span>{fmt(p)}</span></div>}
               {s > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Service</span><span>{fmt(s)}</span></div>}
               <div style={{ ...row, fontSize: 15, fontWeight: 700, marginTop: 5 }}>
-                <span>Total</span><span style={{ color: OR }}>{fmt(tot)}</span>
+                <span>Total</span><span>{fmt(tot)}</span>
               </div>
             </div>
           </div>
@@ -168,7 +168,7 @@ export default function BillDetailModal({
             </button>
             <button
               onClick={() => { onPay(); onClose(); }}
-              style={{ padding: 10, border: "none", borderRadius: RADIUS.md, background: OR, color: W, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700 }}
+              style={{ padding: 10, border: "none", borderRadius: RADIUS.md, background: OR, color: TX, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700 }}
             >
               Bayar {fmt(tot)}
             </button>

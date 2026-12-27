@@ -52,7 +52,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
                 {progress >= 100 ? "Resi selesai" : "Mencetak resi..."}
               </div>
               <div style={{ height:8, width:"100%", background:"#e9ecef", borderRadius:RADIUS.full, overflow:"hidden", marginBottom:8 }}>
-                <div style={{ height:"100%", width:`${progress}%`, background:`linear-gradient(90deg, ${G} 0%, ${OR} 100%)`, transition:"width 0.2s ease" }} />
+                <div style={{ height:"100%", width:`${progress}%`, background:`linear-gradient(90deg, ${G} 0%, #4a8a66 100%)`, transition:"width 0.2s ease" }} />
               </div>
               <div style={{ display:"grid", gap:6 }}>
                 {[1,2,3,4].map((s) => (
@@ -172,9 +172,9 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           {(receipt.service || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Service</span><span>{fmt(receipt.service)}</span></div>}
           {isFree && <div style={{ textAlign:"center", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, color:"#3730a3", marginTop:4 }}>GRATIS · Diskon 100%</div>}
           <div style={{ ...row, fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, marginTop:3 }}>
-            <span>TOTAL</span><span style={{ color:OR }}>{fmt(receipt.total)}</span>
+            <span>TOTAL</span><span>{fmt(receipt.total)}</span>
           </div>
-          {paymentKey === "cash" && <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentNote ? OR : G, fontWeight:700, marginTop:4 }}>
+          {paymentKey === "cash" && <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentNote ? "#b45309" : G, fontWeight:700, marginTop:4 }}>
             <span>{cashPaymentNote || (isFree ? "GRATIS" : "LUNAS")}</span>
             {!cashPaymentNote && <span>{fmt(receipt.bayar)}</span>}
           </div>}

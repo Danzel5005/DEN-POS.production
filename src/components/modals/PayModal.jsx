@@ -100,7 +100,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
               {(cartH.pajak || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Pajak</span><span>{fmt(cartH.pajak)}</span></div>}
               {(cartH.service || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Service</span><span>{fmt(cartH.service)}</span></div>}
               <div style={{ ...row, fontSize:15, fontWeight:700, marginTop:5 }}>
-                <span>Total</span><span style={{ color:OR }}>{fmt(cartH.total)}</span>
+                <span>Total</span><span style={{ fontSize:20 }}>{fmt(cartH.total)}</span>
               </div>
             </div>}
           </div>
@@ -112,7 +112,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
             {/* Render grouped payment methods */}
             {Object.entries(groupedMethods).map(([category, methods]) => (
               <div key={category} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize:TYPOGRAPHY.label.fontSize - 2, color:getCategoryColor(category), fontWeight:600, marginBottom:4 }}>
+                <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:getCategoryColor(category), fontWeight:600, marginBottom:4 }}>
                   {categoryConfig[category]?.label || category.toUpperCase()}
                 </div>
                 <div style={{
@@ -138,7 +138,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
                       <div style={{ fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, color:getButtonColor(cartH.metode===m.key, category) }}>
                         {m.label}
                       </div>
-                      <div style={{ fontSize:TYPOGRAPHY.label.fontSize - 2, color:MT, marginTop:1 }}>
+                      <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, marginTop:1 }}>
                         {category === "cash" ? "Uang cash" : category === "qris" ? "Scan QR" : category === "debit" ? "Kartu debit" : "Metode lain"}
                       </div>
                     </button>
@@ -222,13 +222,13 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
               <button
                 onClick={processPayment}
                 disabled={!cartH.canPay}
-                style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : "#f0c89a", color:W, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
+                style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : LT, color:cartH.canPay ? TX : MT, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
               >Konfirmasi Bayar</button>
             ) : (
               <button
                 onClick={() => processPayment().then(() => setPayModal(false))}
                 disabled={!cartH.canPay}
-                style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : "#f0c89a", color:W, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
+                style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : LT, color:cartH.canPay ? TX : MT, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
               >Konfirmasi Bayar</button>
             )}
           </div>

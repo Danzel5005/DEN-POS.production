@@ -11,7 +11,6 @@ import { api } from "../utilities/utils.js";
 import { NON_SALES_CODES, EMPTY_NON_SALES } from "../constants/nonSales.js";
 
 const qtyBtn = { width:40, height:40, borderRadius:8, border:`1px solid ${BD}`, background:LT, color:TX, cursor:"pointer", fontSize:18, fontFamily:"inherit", flexShrink:0 };
-const secondaryBtn = (on) => ({ minHeight:40, borderRadius:8, border:`1px solid ${on?G:BD}`, background:on?"#e8f5ee":LT, color:on?G:MT, cursor:on?"pointer":"not-allowed", fontFamily:"inherit", fontSize:12, fontWeight:700 });
 
 // ViewKasir — sidebar kategori, search, grid menu, FAB, dan keranjang.
 // Props per-field (bukan {menuH, cartH} utuh) supaya React.memo efektif.
@@ -165,12 +164,12 @@ function ViewKasir({
         {/* Search */}
         <div style={{padding:"8px 12px",background:W,borderBottom:`1px solid ${BD}`,flexShrink:0}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
-            <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:7,padding:"6px 10px",flex:1,minWidth:0}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:8,padding:"6px 10px",flex:1,minWidth:0}}>
               <span style={{color:MT,fontSize:13}}>&#128269;</span>
-              <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
-              {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:14,width:40,height:40,margin:"-8px -8px -8px 0"}}>&#10005;</button>}
+              <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
+              {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:14,width:40,height:40,flexShrink:0,margin:"-8px -8px -8px 0"}}>&#10005;</button>}
             </div>
-            {canOpenDrawer && <button type="button" disabled={openingCashDrawer} onClick={openCashDrawerManually} style={{flexShrink:0,padding:"8px 10px",border:0,borderRadius:6,background:openingCashDrawer?BD:G,color:W,cursor:openingCashDrawer?"wait":"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>{openingCashDrawer?"Mengirim…":"Buka Laci"}</button>}
+            {canOpenDrawer && <button type="button" disabled={openingCashDrawer} onClick={openCashDrawerManually} style={{flexShrink:0,padding:"8px 10px",border:0,borderRadius:8,background:openingCashDrawer?BD:G,color:W,cursor:openingCashDrawer?"wait":"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>{openingCashDrawer?"Mengirim…":"Buka Laci"}</button>}
           </div>
         </div>
 
@@ -245,7 +244,7 @@ function ViewKasir({
             .map((field) => (
               <div key={field.key} style={{ marginBottom: 7 }}>
                 <div style={{fontSize:12,color:MT,fontWeight:600,marginBottom:3}}>
-                  {field.label} {field.required && <span style={{color:"#e84040"}}>*</span>}
+                  {field.label} {field.required && <span style={{color:"#c62828"}}>*</span>}
                 </div>
                 {field.type === "number" ? (
                   <input type="number" id={`receipt-add-${field.key}`} name={`receiptAdditional_${field.key}`} min="1" 
@@ -273,7 +272,7 @@ function ViewKasir({
             {nonSalesMode.active && <div style={{fontSize:12,color:"#805b00",marginTop:4}}>Tanpa pembayaran, PB1, dan service charge.</div>}
           </label>}
           {manualDiscountConfig.enabled && <label style={{display:"block",fontSize:12,color:MT,fontWeight:600,marginTop:8}}>
-            Diskon Manual{manualDiscountConfig.required && <span style={{color:"#e84040"}}> *</span>}
+            Diskon Manual{manualDiscountConfig.required && <span style={{color:"#c62828"}}> *</span>}
             <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3}}>
               <input aria-label="Diskon manual" type="number" min="0" max={manualDiscountConfig.type === "percentage" ? 100 : undefined} step="any" value={manualDiscountValue} onChange={event=>setManualDiscountValue(event.target.value)} placeholder="Isi diskon" style={{...inp,fontSize:12}} />
               <span>{manualDiscountConfig.type === "fixed" ? "Rp" : "%"}</span>
@@ -314,7 +313,7 @@ function ViewKasir({
                   </div>
                 </div>
                 {additionalStr && (
-                  <div style={{fontSize:12,color:"#888",marginTop:2,fontStyle:"italic"}}>
+                  <div style={{fontSize:12,color:"#5f5f5a",marginTop:2,fontStyle:"italic"}}>
                     {additionalStr}
                   </div>
                 )}
@@ -369,7 +368,7 @@ function ViewKasir({
               <span style={{fontSize:20,fontWeight:700}}>{fmt(nonSalesMode.active ? 0 : total)}</span>
             </div>
             {stockErrors.length>0&&(
-              <div style={{background:"#fdecec",border:"1px solid #f3b8b8",borderRadius:6,padding:"6px 8px",marginBottom:8}}>
+              <div style={{background:"#fdecec",border:"1px solid #f3b8b8",borderRadius:8,padding:"6px 8px",marginBottom:8}}>
                 <div style={{fontSize:12,fontWeight:700,color:"#c0392b",marginBottom:2}}>Stok tidak mencukupi</div>
                 {stockErrors.map(e=>(
                   <div key={e.id} style={{fontSize:12,color:"#c0392b",lineHeight:1.4}}>
@@ -379,24 +378,24 @@ function ViewKasir({
               </div>
             )}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-              <button type="button" onClick={saveOpenBill} disabled={!orderOk} style={secondaryBtn(orderOk)}>
+              <button type="button" onClick={saveOpenBill} disabled={!orderOk} className="btn btn-secondary">
                 {activeBill?"Perbarui Open Bill":"Simpan Open Bill"}
               </button>
-              <button type="button" onClick={printPreview} disabled={!canPrint} style={secondaryBtn(canPrint)}>
+              <button type="button" onClick={printPreview} disabled={!canPrint} className="btn btn-secondary">
                 {printingPreview ? "Mencetak..." : "Cetak Invoice"}
               </button>
               <button type="button" onClick={()=>canPay&&setPayModal(true)} disabled={!canPay}
-                style={{gridColumn:"1 / -1",minHeight:48,border:"none",borderRadius:8,background:canPay?OR:LT,color:canPay?TX:MT,cursor:canPay?"pointer":"not-allowed",fontFamily:"inherit",fontSize:16,fontWeight:700}}>
+                className="btn btn-pay" style={{gridColumn:"1 / -1"}}>
                 {nonSalesMode.active ? "Proses Tanpa Bayar" : `Bayar ${fmt(total)}`}
               </button>
             </div>
-            {stockErrors.length>0&&<div style={{fontSize:12,color:"#e84040",
+            {stockErrors.length>0&&<div style={{fontSize:12,color:"#c62828",
               textAlign:"center",marginTop:4}}>
                 Kurangi jumlah item agar tidak melebihi stok</div>}
-            {!checkRequiredAdditionals(receiptAdditionals)&&<div style={{fontSize:12,color:"#e84040",
+            {!checkRequiredAdditionals(receiptAdditionals)&&<div style={{fontSize:12,color:"#c62828",
               textAlign:"center",marginTop:4}}>
                 Isi field wajib terlebih dahulu</div>}
-            {!checkRequiredManualDiscount()&&<div style={{fontSize:12,color:"#e84040",textAlign:"center",marginTop:4}}>Isi diskon manual terlebih dahulu</div>}
+            {!checkRequiredManualDiscount()&&<div style={{fontSize:12,color:"#c62828",textAlign:"center",marginTop:4}}>Isi diskon manual terlebih dahulu</div>}
           </div>
         )}
       </div>

@@ -635,7 +635,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       />
       <UpdateBanner state={appUpdate.state} blockReason={updateBlocked} onInstall={installUpdate} />
       {isSandboxShift(authH.activeShift) && (
-        <div role="status" style={{background:"#fff3d6",borderBottom:"1px solid #f0c36d",color:"#805b00",padding:"5px 16px",fontSize:11,fontWeight:700,textAlign:"center",flexShrink:0}}>
+        <div role="status" style={{background:"#fff3d6",borderBottom:"1px solid #f0c36d",color:"#805b00",padding:"5px 16px",fontSize:12,fontWeight:700,textAlign:"center",flexShrink:0}}>
           SHIFT UJI COBA · Transaksi dan stok kembali seperti semula saat shift ditutup · Sync Cloud dihentikan
         </div>
       )}
@@ -785,9 +785,9 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
 
       {/* FOOTER */}
       <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
-        <span style={{fontSize:9,color:MT}}>Terima kasih berkunjung ke <span style={{color:OR,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
-        {dataPath&&<span style={{fontSize:8,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
-        <span style={{fontSize:9,color:MT}}>v{APP_VERSION}</span>
+        <span style={{fontSize:12,color:MT}}>Terima kasih berkunjung ke <span style={{color:MT,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
+        {dataPath&&<span style={{fontSize:12,color:"#5f5f5a",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
+        <span style={{fontSize:12,color:MT}}>v{APP_VERSION}</span>
       </footer>
 
       <ModalStack
