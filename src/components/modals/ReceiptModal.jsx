@@ -51,7 +51,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           <div style={{ position:"absolute", inset:0, background:"rgba(255,255,255,0.93)", zIndex:5, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
             <div style={{ width:"100%", maxWidth:240 }}>
               <div style={{ fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700, color:G, marginBottom:10, textAlign:"center" }}>
-                {progress >= 100 ? "Resi selesai" : "Mencetak resi..."}
+                {progress >= 100 ? "Struk selesai" : "Mencetak struk..."}
               </div>
               <div style={{ height:8, width:"100%", background:"#e9ecef", borderRadius:RADIUS.full, overflow:"hidden", marginBottom:8 }}>
                 <div style={{ height:"100%", width:`${progress}%`, background:`linear-gradient(90deg, ${G} 0%, #4a8a66 100%)`, transition:"width 0.2s ease" }} />
@@ -125,7 +125,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           {(customerEnabled || tableEnabled || paxEnabled) && (
             <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:TX, marginBottom:8 }}>
               {customerEnabled && <div>Nama Pelanggan: <b>{receipt.customerNama || "-"}</b></div>}
-              {tableEnabled && <div>Table: <b>{receipt.tableNumber || "-"}</b></div>}
+              {tableEnabled && <div>Meja: <b>{receipt.tableNumber || "-"}</b></div>}
               {paxEnabled && <div>Pax: <b>{Number(receipt.pax) > 0 ? receipt.pax : "-"}</b></div>}
             </div>
           )}
@@ -213,7 +213,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
               onClick={handlePrint}
               disabled={isPrinting}
               style={{ padding:8, border:`1px solid ${G}`, borderRadius:RADIUS.md, background:isPrinting?"#d7e8dd":COLOR_PALETTE.primaryLight, color:G, cursor:isPrinting?"default":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700, opacity:isPrinting?0.8:1 }}
-            >{isPrinting ? "Mencetak..." : "Cetak Resi"}</button>
+            >{isPrinting ? "Mencetak..." : "Cetak Struk"}</button>
             <button
               onClick={() => setReceipt(null)}
               style={{ padding:8, background:G, color:W, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}

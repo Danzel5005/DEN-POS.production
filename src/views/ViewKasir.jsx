@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, inp, row } from "../constants/design.js";
+import Icon from "../components/Icon.jsx";
 import StockBadge from "../components/StockBadge.jsx";
 import AdditionalsModal from "../components/modals/AdditionalsModal.jsx";
 import CatatanModal from "../components/modals/CatatanModal.jsx";
@@ -165,7 +166,7 @@ function ViewKasir({
         <div style={{padding:"8px 12px",background:W,borderBottom:`1px solid ${BD}`,flexShrink:0}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:8,background:LT,border:`1px solid ${BD}`,borderRadius:8,padding:"6px 10px",flex:1,minWidth:0}}>
-              <span style={{color:MT,fontSize:13}}>&#128269;</span>
+              <span style={{color:MT,display:"flex"}}><Icon name="search"/></span>
               <input id="kasir-search" name="kasirSearch" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari menu / Menu ID... (tekan / untuk fokus)" style={{border:"none",background:"transparent",fontSize:12,fontFamily:"inherit",width:"100%"}}/>
               {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:14,width:40,height:40,flexShrink:0,margin:"-8px -8px -8px 0"}}>&#10005;</button>}
             </div>
@@ -200,7 +201,7 @@ function ViewKasir({
       </main>
 
       {!drawerOpen&&<button type="button" className="cart-fab" onClick={()=>setDrawerOpen(true)} title="Hotkey: P" style={{position:"absolute",bottom:20,right:20,zIndex:100,minHeight:52,padding:"0 18px",borderRadius:26,background:OR,color:TX,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:14,fontWeight:700,boxShadow:"0 4px 14px rgba(0,0,0,0.25)",display:"flex",alignItems:"center",gap:8}}>
-        <span aria-hidden="true" style={{fontSize:20}}>🛒</span>
+        <Icon name="cart" size={22}/>
         {items.length>0?`${items.reduce((n,i)=>n+i.qty,0)} item · ${fmt(grandTotal)}`:"Keranjang"}
       </button>}
 
@@ -236,7 +237,7 @@ function ViewKasir({
         {drawerOpen && <div className="cart-details" style={{padding:"8px 12px",borderBottom:`1px solid ${BD}`,background:"#f9faf9"}}>
           {customerEnabled && customerPicker}
           {(paxEnabled || tableEnabled) && <div style={{display:"grid",gridTemplateColumns:paxEnabled&&tableEnabled?"1fr 1fr":"1fr",gap:7,marginBottom:7}}>
-            {tableEnabled && <label style={{fontSize:12,color:MT,fontWeight:600}}>Table<input aria-label="Table" type="text" value={tableNumber} onChange={e=>setTableNumber(e.target.value)} placeholder="Nomor meja" style={{...inp,fontSize:12,marginTop:3}} /></label>}
+            {tableEnabled && <label style={{fontSize:12,color:MT,fontWeight:600}}>Meja<input aria-label="Meja" type="text" value={tableNumber} onChange={e=>setTableNumber(e.target.value)} placeholder="Nomor meja" style={{...inp,fontSize:12,marginTop:3}} /></label>}
             {paxEnabled && <label style={{fontSize:12,color:MT,fontWeight:600}}>Pax<input aria-label="Pax" type="number" min="1" step="1" value={pax} onChange={e=>setPax(e.target.value)} placeholder="Jumlah orang" style={{...inp,fontSize:12,marginTop:3}} /></label>}
           </div>}
           {receiptAdditionals && receiptAdditionals
@@ -287,7 +288,7 @@ function ViewKasir({
 
         {/* Items */}
         <div className="cart-items" style={{flex:1,overflowY:"auto"}}>
-          {items.length===0?<div style={{textAlign:"center",color:MT,marginTop:50,fontSize:12}}><div style={{fontSize:32,marginBottom:6}}>&#128722;</div>Belum ada pesanan</div>
+          {items.length===0?<div style={{textAlign:"center",color:MT,marginTop:50,fontSize:12}}>Belum ada pesanan</div>
           :items.map((item,idx)=>{
             const cartKey = item.cartKey || item.id;
             const additionalStr = formatAdditionals(item);
@@ -382,7 +383,7 @@ function ViewKasir({
                 {activeBill?"Perbarui Open Bill":"Simpan Open Bill"}
               </button>
               <button type="button" onClick={printPreview} disabled={!canPrint} className="btn btn-secondary">
-                {printingPreview ? "Mencetak..." : "Cetak Invoice"}
+                {printingPreview ? "Mencetak..." : "Cetak Tagihan"}
               </button>
               <button type="button" onClick={()=>canPay&&setPayModal(true)} disabled={!canPay}
                 className="btn btn-pay" style={{gridColumn:"1 / -1"}}>

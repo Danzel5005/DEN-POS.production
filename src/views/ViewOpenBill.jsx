@@ -84,7 +84,6 @@ function ViewOpenBill({
       <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
         {openBills.length === 0 ? (
           <div style={{ textAlign: "center", color: MT, marginTop: 60, padding: 24 }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>🧾</div>
             <div style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 500, marginBottom: 4 }}>
               Tidak ada tagihan terbuka
             </div>

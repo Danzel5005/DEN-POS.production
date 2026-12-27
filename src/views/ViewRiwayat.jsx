@@ -29,6 +29,7 @@ function ViewRiwayat({
   doCSV, at,                               // historyH
   setConfirmDel,                           // App.jsx local
   canDelete = false,
+  paxEnabled = false,
   canVoid = false,                         // App.jsx - admin-only void permission
   setReceipt,                              // App.jsx local
   onEditKode = null,                       // App.jsx - ubah Kode & Kategori (admin)
@@ -100,6 +101,8 @@ function ViewRiwayat({
     const metodeLabel = t.metodeBayarLabel ?? paymentMethods.find(m => m.key === t.metodeBayar)?.label ?? METODE_LABELS[t.metodeBayar] ?? String(t.metodeBayar || "-").replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     return (
       <div key={t.id} onClick={() => setReceipt(t)}
+        role="button" tabIndex={0} aria-label={`Lihat struk transaksi ${t.id}`}
+        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setReceipt(t); } }}
         className="history-transaction"
         style={{ background:isVoid ? "#fafafa" : W, border:`1px solid ${isVoid ? "#e0d0d0" : BD}`, borderRadius:8, padding:"9px 12px", marginBottom:5, cursor:"pointer", transition:"border 0.15s" }}
         onMouseEnter={e => e.currentTarget.style.borderColor=isVoid ? "#d8b8b8" : "#a8d5b8"}
@@ -117,23 +120,22 @@ function ViewRiwayat({
           </div>
           <div style={{ display:"flex", gap:7, alignItems:"center" }}>
             <span style={{ fontSize:12, color:MT }}>{t.jam}:{t.mnt}:{t.dtk}</span>
-            {!isVoid && <span style={{ fontSize:12, color:MT, fontStyle:"italic" }}>klik untuk lihat resi</span>}
             {!isVoid && onEditKode && (nonSalesEnabled || isNonSales) && (
               <button title="Ubah Kode & Kategori transaksi ini"
                 onClick={e => { e.stopPropagation(); onEditKode(t); }}
-                style={{ background:"none", border:"none", cursor:"pointer", color:G, fontSize:12, fontWeight:700, padding:"0 2px" }}>
+                style={{ background:"none", border:"none", cursor:"pointer", color:G, fontSize:12, fontWeight:700, padding:"0 6px", minHeight:32 }}>
                 Ubah Kode
               </button>
             )}
             {!isVoid && canVoid && voidTrx && (
               <button title="Void transaksi ini"
                 onClick={e => { e.stopPropagation(); openVoidModal?.(t.id); }}
-                style={{ background:"none", border:"none", cursor:"pointer", color:"#a61b1b", fontSize:12, fontWeight:700, padding:"0 2px" }}>
+                style={{ background:"none", border:"none", cursor:"pointer", color:"#a61b1b", fontSize:12, fontWeight:700, padding:"0 6px", minHeight:32 }}>
                 Void
               </button>
             )}
-            {canDelete && <button onClick={e => { e.stopPropagation(); setConfirmDel({type:"trx", id:t.id}); }}
-              style={{ background:"none", border:"none", cursor:"pointer", color:"#4b4b4b", fontSize:24, padding:0 }}>
+            {canDelete && <button aria-label={`Hapus transaksi ${t.id}`} title="Hapus transaksi" onClick={e => { e.stopPropagation(); setConfirmDel({type:"trx", id:t.id}); }}
+              style={{ background:"none", border:"none", cursor:"pointer", color:MT, fontSize:16, width:32, height:32, marginLeft:8 }}>
               &times;
             </button>}
           </div>
@@ -185,13 +187,13 @@ function ViewRiwayat({
             style={{ padding:"4px 9px", border:`1px solid ${viewMode === "day" ? G : BD}`, borderRadius:8,
               background:viewMode === "day" ? "#e8f5ee" : W, color:viewMode === "day" ? G : TX,
               cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
-            &#128197; Hari
+            Hari
           </button>
           <button onClick={() => { setViewMode("shift"); setShiftIdFilter(null); }}
             style={{ padding:"4px 9px", border:`1px solid ${viewMode === "shift" ? G : BD}`, borderRadius:8,
               background:viewMode === "shift" ? "#e8f5ee" : W, color:viewMode === "shift" ? G : TX,
               cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
-            &#128196; Shift
+            Shift
           </button>
         </div>
 
@@ -220,14 +222,14 @@ function ViewRiwayat({
               fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Unduh CSV</button>
           {canDelete && <button onClick={() => totalCount && setConfirmDel({type:"all"})}
             disabled={!totalCount}
-            style={{ padding:"4px 9px", background:totalCount ? "#fef0f0" : LT,
+            style={{ marginLeft:24, padding:"4px 9px", background:totalCount ? "#fef0f0" : LT,
               color:totalCount ? "#c62828" : MT, border:`1px solid ${totalCount ? "#f5a8a8" : BD}`,
               borderRadius:8, cursor:totalCount ? "pointer" : "not-allowed",
               fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Hapus Semua</button>}
         </div>
         <div className="history-summary" style={{ width:"100%", fontSize:12, color:MT }}>
           {totalCount} transaksi total · Menampilkan {Math.min(groupLimit, groupTotal)} dari {groupTotal} {groupUnit} · Total: <b style={{ color:G }}>{fmt(salesSummary(history).total)}</b>
-          {' · '}{salesSummary(history).pax} pax
+          {paxEnabled && ` · ${salesSummary(history).pax} pax`}
         </div>
       </div>
 
@@ -246,7 +248,7 @@ function ViewRiwayat({
               style={{ padding:"3px 8px", border:`1px solid ${shiftIdFilter === s.id ? G : BD}`, borderRadius:8,
                 background:shiftIdFilter === s.id ? "#e8f5ee" : W, color:shiftIdFilter === s.id ? G : TX,
                 cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>
-              Shift {s.shiftNum} {s.startJam} {s.status === "open" && <span>🟢 Aktif</span>}
+              Shift {s.shiftNum} {s.startJam} {s.status === "open" && <span>(Aktif)</span>}
             </button>
           ))}
         </div>
@@ -266,13 +268,13 @@ function ViewRiwayat({
                 const toggleDay = () => setExpandedDays(prev => ({ ...(prev||{}), [dayLabel]: !isExpanded }));
                 return (
                   <div key={dayLabel} style={{ marginBottom:16 }}>
-                    <div onClick={toggleDay}
+                    <div onClick={toggleDay} role="button" tabIndex={0} aria-expanded={isExpanded} onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggleDay())}
                       style={{ ...row, padding:"5px 10px", background:G, borderRadius:8, marginBottom:6, cursor:"pointer" }}>
                       <span style={{ color:W, fontWeight:700, fontSize:12 }}>
                         {isExpanded ? "▾" : "▸"} {dayLabel}
                       </span>
                       <span style={{ color:"rgba(255,255,255,0.8)", fontSize:12 }}>
-                        {dayTrx.length} trx · {dayPax} pax · <b style={{ color:"#a8ffcc" }}>{fmt(dayTotal)}</b>
+                        {dayTrx.length} trx · {paxEnabled && `${dayPax} pax · `}<b style={{ color:"#a8ffcc" }}>{fmt(dayTotal)}</b>
                       </span>
                     </div>
                     {isExpanded && dayTrx.map(renderTrx)}
@@ -296,13 +298,13 @@ function ViewRiwayat({
                 const exp = isShiftExpanded(shiftKey, idx);
                 return (
                   <div key={shiftKey} style={{ marginBottom:16 }}>
-                    <div onClick={() => toggleShift(shiftKey)}
+                    <div onClick={() => toggleShift(shiftKey)} role="button" tabIndex={0} aria-expanded={exp} onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggleShift(shiftKey))}
                       style={{ ...row, padding:"5px 10px", background:isUncategorized ? "#5f5f5a" : "#2a5a8a", borderRadius:8, marginBottom:6, cursor:"pointer" }}>
                       <span style={{ color:W, fontWeight:700, fontSize:12 }}>
-                        {exp ? "▾" : "▸"} {label} {shift?.status === "open" && <span>🟢 Aktif</span>}
+                        {exp ? "▾" : "▸"} {label} {shift?.status === "open" && <span>(Aktif)</span>}
                       </span>
                       <span style={{ color:"rgba(255,255,255,0.8)", fontSize:12 }}>
-                        {group.trxs.length} trx · {shiftPax} pax · <b style={{ color:"#a8ffcc" }}>{fmt(shiftTotal)}</b>
+                        {group.trxs.length} trx · {paxEnabled && `${shiftPax} pax · `}<b style={{ color:"#a8ffcc" }}>{fmt(shiftTotal)}</b>
                       </span>
                     </div>
                     {exp && group.trxs.map(renderTrx)}

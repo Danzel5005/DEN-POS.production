@@ -338,10 +338,8 @@ function KasirWorkspace() {
   const [receipt, setReceipt]   = useState(null);
   const [kodeTrx, setKodeTrx]   = useState(null); // transaksi yang sedang diubah Kode & Kategorinya
 
-  const [dataPath, setDataPath] = useState("");
   const dataLoadedRef = useRef(false);
 
-  const logoRef   = settingsH.logoRef;
   const searchRef = useRef();
   useBarcodeScanner({
     menu: menuH.menu,
@@ -373,9 +371,9 @@ function KasirWorkspace() {
     if (!licenseH.licenseStatus?.valid || dataLoadedRef.current) return;
     dataLoadedRef.current = true;
     (async () => {
-      const [savedMenu, savedLogo, savedBills, savedCats, savedSettings, dp, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
+      const [savedMenu, savedLogo, savedBills, savedCats, savedSettings, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
         api.loadMenu(), api.loadLogo(), api.loadBills(),
-        api.loadCats(), api.loadSettings(), api.getDataPath(), api.loadShifts(), api.loadUsers(), api.loadCustomers(),
+        api.loadCats(), api.loadSettings(), api.loadShifts(), api.loadUsers(), api.loadCustomers(),
         api.loadResep(), api.loadBahanBaku(), api.loadSupplier(), api.loadLoyaltyTiers(),
       ]);
       // Riwayat TIDAK dimuat penuh saat startup: api.loadTrx() menarik seluruh
@@ -390,7 +388,6 @@ function KasirWorkspace() {
       authH.loadInitial(savedShifts, savedUsers);
       customersH.loadInitial(savedCustomers);
         advDataH.loadInitial(savedResep, savedBahanBaku, savedSupplier, savedLoyalty);
-      setDataPath(dp);
     })();
   }, [licenseH.licenseStatus?.valid]);
 
@@ -451,7 +448,7 @@ function KasirWorkspace() {
     };
 
     if (duplicate) {
-      const addToExisting = await askConfirm(`Nomor table ${table} sudah ada, apakah ingin menambahkan item ini pada nomor table tersebut?`);
+      const addToExisting = await askConfirm(`Nomor meja ${table} sudah ada, apakah ingin menambahkan item ini pada meja tersebut?`);
       if (addToExisting) {
         const saved = await cartH.saveOpenBill({ ...options, mergeBillId: duplicate.id });
         if (saved) {
@@ -465,7 +462,7 @@ function KasirWorkspace() {
       cartH.setActiveBill(null);
       cartH.setTableNumber("");
       cartH.setDrawerOpen(true);
-      toastH.toast_("Nomor Table dikosongkan. Isi data keranjang lalu simpan Open Bill.", "ok");
+      toastH.toast_("Nomor meja dikosongkan. Isi data keranjang lalu simpan Open Bill.", "ok");
       return false;
     }
 
@@ -613,6 +610,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
   } else {
     content = (
     <div
+     className="workspace-root"
      style={{
       height:"100vh",
       display:"flex",
@@ -631,7 +629,6 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         historyH={historyH}
         view={view}
         navigate={navigate}
-        logoRef={logoRef}
         changeShiftJenis={changeShiftJenis}
       />
       <UpdateBanner state={appUpdate.state} blockReason={updateBlocked} onInstall={installUpdate} />
@@ -642,7 +639,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       )}
 
       {/* ══ BODY ══════════════════════════════════════════════════════════════ */}
-      <div style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>
+      <div className="workspace-body" style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>
 
         <Suspense fallback={<AppSkeleton />}>
 
@@ -721,6 +718,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             onEditKode={isAdmin(authH.currentUser) ? setKodeTrx : null}
             nonSalesEnabled={settingsH.settings.nonSalesEnabled !== false}
             setReceipt={setReceipt}
+            paxEnabled={settingsH.settings.receiptPaxEnabled === true}
             // New: shift-based view
             viewMode={historyH.viewMode} setViewMode={historyH.setViewMode}
             shiftIdFilter={historyH.shiftIdFilter} setShiftIdFilter={historyH.setShiftIdFilter}
@@ -785,9 +783,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       </div>
 
       {/* FOOTER */}
-      <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
-        <span style={{fontSize:12,color:MT}}>Terima kasih berkunjung ke <span style={{color:MT,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
-        {dataPath&&<span style={{fontSize:12,color:"#5f5f5a",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
+      <footer className="workspace-footer" style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",display:"flex",justifyContent:"flex-end",flexShrink:0}}>
         <span style={{fontSize:12,color:MT}}>v{APP_VERSION}</span>
       </footer>
 

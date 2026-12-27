@@ -84,7 +84,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
           {((customerEnabled && customer?.name) || tableEnabled || paxEnabled) && (
             <div style={{ background: COLOR_PALETTE.infoLight, borderRadius:RADIUS.md, padding:"8px 11px", marginBottom:11, fontSize:TYPOGRAPHY.label.fontSize, color:TX }}>
               {customerEnabled && customer?.name && <div>Nama Pelanggan: <b>{customer.name}</b></div>}
-              {tableEnabled && <div>Table: <b>{cartH.tableNumber || "-"}</b></div>}
+              {tableEnabled && <div>Meja: <b>{cartH.tableNumber || "-"}</b></div>}
               {paxEnabled && <div>Pax: <b>{Number(cartH.pax) > 0 ? cartH.pax : "-"}</b></div>}
             </div>
           )}
@@ -154,7 +154,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
 
           {/* Mode Non-Sales: kode dipilih di keranjang; penyetuju & keterangan wajib */}
           {nonSales.active && <div style={{ marginBottom:11 }}>
-            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>DISETUJUI OLEH *</div>
+            <label htmlFor="non-sales-approved-by" style={{ display:"block", fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>DISETUJUI OLEH *</label>
             {approvers.length ? (
               <select id="non-sales-approved-by" name="nonSalesApprovedBy" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} style={{ ...inp, marginBottom:8 }}>
                 <option value="">— Pilih penyetuju —</option>
@@ -163,13 +163,13 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
             ) : (
               <input id="non-sales-approved-by" name="nonSalesApprovedBy" type="text" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} placeholder="Nama penyetuju" style={{ ...inp, marginBottom:8 }} />
             )}
-            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>KETERANGAN *</div>
+            <label htmlFor="non-sales-note" style={{ display:"block", fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>KETERANGAN *</label>
             <input id="non-sales-note" name="nonSalesNote" type="text" value={nonSales.note || ""} onChange={(e) => setNonSales({ note: e.target.value })} placeholder="Alasan / keterangan" style={inp} />
           </div>}
 
           {/* Input uang (cash) */}
           {!nonSales.active && cartH.metode === "cash" && (<>
-            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>JUMLAH BAYAR (Rp)</div>
+            <label htmlFor="pay-amount" style={{ display:"block", fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>JUMLAH BAYAR (Rp)</label>
             <input
               id="pay-amount"
               name="payAmount"
@@ -199,7 +199,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
           {/* Info non-cash */}
           {!nonSales.active && cartH.metode !== "cash" && (
             <>
-            <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>NOMOR BATCH EDC (opsional)</div>
+            <label htmlFor="payment-batch" style={{ display:"block", fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>NOMOR BATCH EDC (opsional)</label>
             <input id="payment-batch" name="paymentBatch" type="text" value={cartH.paymentBatch || ""} onChange={(e) => cartH.setPaymentBatch?.(e.target.value)} placeholder="Contoh: 123456" style={{ ...inp, marginBottom:8 }} />
             <div style={{
               background: getCategoryColorLight(

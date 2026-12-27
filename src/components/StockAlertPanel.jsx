@@ -41,7 +41,6 @@ function StockAlertPanel({
       <div onClick={() => setOpen(o => !o)}
         style={{ ...row, padding:"8px 12px", cursor:"pointer" }}>
         <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-          <span style={{ fontSize:14 }}>{out.length ? "🔴" : "🟠"}</span>
           <span style={{ fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700, color: out.length ? COLOR_PALETTE.danger : "#b07000" }}>
             {out.length > 0 && `${out.length} item habis`}
             {out.length > 0 && low.length > 0 && " · "}

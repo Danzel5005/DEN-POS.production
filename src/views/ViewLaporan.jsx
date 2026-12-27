@@ -19,6 +19,7 @@ import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, stockPeriod
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 import Modal from "../components/Modal.jsx";
 import ConfirmationModal from "../components/modals/ConfirmationModal.jsx";
+import MoreMenu from "../components/MoreMenu.jsx";
 
 function AttendanceReportSection({ toast_, currentUser }) {
   const [rows, setRows] = useState([]);
@@ -417,6 +418,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <div style={{fontSize:12,color:MT}}>CSV diunduh terpisah per hari. Isi harga modal di Kelola Menu untuk laporan laba/rugi.</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",justifyContent:"flex-end"}}>
+          <button onClick={onOpenExpenseModal} disabled={!activeShift} style={{padding:"8px 12px",background:G,color:W,border:`1px solid ${G}`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
+            Catat Pengeluaran
+          </button>
+          <MoreMenu>
           {canViewLog && (
             <button type="button" onClick={() => setShowLog(true)} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
               Log Penarikan
@@ -425,16 +430,13 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <button onClick={onOpenCashModal} disabled={!activeShift} style={{padding:"8px 12px",background:"#e8f5ee",color:G,border:`1px solid #a8d5b8`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
             Sisa Petty Cash Shift {cashSummaryShift?.shiftNum || ""}: {fmt(cashBalance)}
           </button>
-          <button onClick={onOpenExpenseModal} disabled={!activeShift} style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:activeShift?"pointer":"not-allowed",opacity:activeShift?1:0.65,fontFamily:"inherit",fontSize:12,fontWeight:700}}>
-            Masukan Pengeluaran
-          </button>        
         {showPdfReport && (
           <>
             <button
               type="button"
               onClick={handleExportPdf}
               disabled={isExportingPdf || isPrintingReport}
-              style={{padding:"8px 12px",background:G,color:"#fff",border:`1px solid ${G}`,borderRadius:8,cursor:isExportingPdf?"wait":"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,opacity:isExportingPdf?0.7:1}}
+              style={{padding:"8px 12px",background:W,color:G,border:`1px solid ${G}`,borderRadius:8,cursor:isExportingPdf?"wait":"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,opacity:isExportingPdf?0.7:1}}
             >
               {isExportingPdf ? "Menyiapkan..." : "Ekspor PDF"}
             </button>
@@ -448,74 +450,58 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             </button>
           </>
         )}
+          </MoreMenu>
         </div>
       </div>
 
       {/* ── Selector Shift ── */}
       <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:18}}>
-        <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Pilih Shift</div>
-        <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
-          <button onClick={()=>setSelectedShiftId("all")} style={{padding:"6px 12px",border:`2px solid ${selectedShiftId==="all"?G:BD}`,borderRadius:8,background:selectedShiftId==="all"?"#e8f5ee":W,color:selectedShiftId==="all"?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>
-            Semua Shift
-          </button>
-          {orderedShifts.map(s=>(
-            <button key={s.id} onClick={()=>setSelectedShiftId(s.id)}
-              style={{padding:"6px 12px",border:`2px solid ${selectedShiftId===s.id?G:BD}`,borderRadius:8,background:selectedShiftId===s.id?"#e8f5ee":W,color:selectedShiftId===s.id?G:TX,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,textAlign:"left"}}>
-              <span style={{display:"block"}}>Shift {s.shiftNum} · {s.tgl} {s.bln} {s.thn}</span>
-              <span style={{fontSize:12,color:MT,fontWeight:400}}>{s.startJam}{s.endJam?`–${s.endJam}`:""} · {s.operator} {s.status==="open"?"🟢 Aktif":""}</span>
-            </button>
-          ))}
-        </div>
+        <label htmlFor="report-shift" style={{display:"block",fontSize:12,fontWeight:700,color:TX,marginBottom:6}}>Pilih Shift</label>
+        <select id="report-shift" value={selectedShiftId || "all"} onChange={(e)=>setSelectedShiftId(e.target.value==="all" ? "all" : orderedShifts.find((x)=>String(x.id)===e.target.value)?.id)} style={{width:"100%",maxWidth:420,minHeight:40,padding:"0 10px",border:`1px solid ${BD}`,borderRadius:8,background:W,fontFamily:"inherit",fontSize:14}}>
+          <option value="all">Semua Shift</option>
+          {orderedShifts.map((x)=><option key={x.id} value={x.id}>Shift {x.shiftNum} · {x.tgl} {x.bln} {x.thn} · {x.startJam}{x.endJam?`–${x.endJam}`:""} · {x.operator}{x.status==="open"?" (Aktif)":""}</option>)}
+        </select>
       </div>
 
       <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>{shiftLabel} — {isReportLoading ? "memuat..." : `${shiftTrx.length} transaksi`}</div>
       {showPaxMetrics && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:10,marginBottom:12}}>
         {[{l:"Total Pax",v:isReportLoading?"Memuat...":fmtNum(totalPax),s:"jumlah pengunjung dari transaksi ber-Pax"},{l:"Rata-rata Belanja / Pax",v:totalPax?fmt(spendPerPax):"—",s:"pendapatan dibagi jumlah Pax"}].map(card=><div key={card.l} style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}><div style={{fontSize:12,color:MT,marginBottom:4}}>{card.l}</div><div style={{fontSize:15,fontWeight:700,color:G}}>{card.v}</div><div style={{fontSize:12,color:MT,marginTop:2}}>{card.s}</div></div>)}
       </div>}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:10,marginBottom:20}}>
-        {[
-          {l:"Total Pendapatan",v:fmt(rev),c:G,s:`dari ${shiftTrx.length} trx`,key:"income"},
-          {l:"Hasil Bersih",v:fmt(omsetSummary.netSubtotal),c:"#1a5fb4",s:"subtotal dikurangi diskon",key:"net-subtotal"},
-          {l:"Total Biaya Service",v:fmt(omsetSummary.service),c:"#1a5fb4",s:"akumulasi service transaksi",key:"service"},
-          {l:"Total Biaya Pajak",v:fmt(omsetSummary.pajak),c:"#1a5fb4",s:"akumulasi pajak transaksi",key:"tax"},
+      {(() => {
+        const stats = [
+          {l:"Total Pendapatan",v:fmt(rev),c:TX,s:`dari ${shiftTrx.length} trx`,key:"income"},
+          {l:"Penjualan setelah diskon",v:fmt(omsetSummary.netSubtotal),c:TX,s:"subtotal dikurangi diskon",key:"net-subtotal"},
+          {l:"Total Biaya Service",v:fmt(omsetSummary.service),c:TX,s:"akumulasi service transaksi",key:"service"},
+          {l:"Total Biaya Pajak",v:fmt(omsetSummary.pajak),c:TX,s:"akumulasi pajak transaksi",key:"tax"},
           {l:"Total Pengeluaran",v:fmt(reportTotalExpenses),c:"#c62828",s:`${(selShift?.expenses || []).length || 0} catatan`,key:"expense"},
-          {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:"#8a5a00",s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
-          {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?G:"#c62828",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
-          {l:"Margin",v:sub>0?`${((netProfit/(sub||1))*100).toFixed(1)}%`:"-",c:"#1a5fb4",s:hasModal?"laba bersih / sub total":"belum ada modal",key:"margin"},
-            ...(freeTrxList.length?[{l:"Trx Gratis",v:`${freeTrxList.length} trx`,c:"#6b7280",s:`Modal gratis ${fmt(freeModal)} · tidak masuk pendapatan`,key:"free-trx"}]:[]),
-            ...(showResepHpp?[{l:"HPP dari Resep",v:hasHppResep?fmt(hppResep):"Belum ada resep",c:"#1a5fb4",s:hasHppResep?`${resepMissingCount.n>0?`${resepMissingCount.n} item tanpa resep`:"estimasi otomatis"}`:"-",key:"hppresep"}]:[]),
-        ].map((s,i)=>{
-          const selected = detailType === s.key;
-          const cardStyle = {background:selected ? (s.key === "income" ? "#eef8f0" : "#fff1f1") : W,border:`1px solid ${selected ? (s.key === "income" ? G : "#c62828") : BD}`,borderRadius:8,padding:"12px 14px",boxShadow:"0 1px 4px rgba(0,0,0,0.04)",textAlign:"left",fontFamily:"inherit",cursor:"default",width:"100%",height:"100%"};
-          const content = (
-            <>
-              <div style={{fontSize:12,color:MT,marginBottom:4}}>{s.l}</div>
-              <div style={{fontSize:15,fontWeight:700,color:s.c}}>{s.v}</div>
-              <div style={{fontSize:12,color:MT,marginTop:2}}>{s.s}</div>
-            </>
-          );
-
-          if (s.key === "income" || s.key === "expense") {
-            return (
-              <button
-                key={i}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setDetailType(detailType === s.key ? null : s.key)}
-                style={{...cardStyle, cursor:"pointer"}}
-              >
-                {content}
-              </button>
-            );
-          }
-
-          return (
-            <div key={i} style={cardStyle}>
-              {content}
-            </div>
-          );
-        })}
-      </div>
+          {l:"Total Modal",v:hasModal?fmt(mod):"Belum diinput",c:TX,s:hasModal?`dari sub ${fmt(sub)}`:"-",key:"modal"},
+          {l:"Laba Bersih",v:fmt(netProfit),c:netProfit>=0?TX:"#c62828",s:hasModal?`margin ${sub>0?((netProfit/(sub||1))*100).toFixed(1):0}%`:"-",key:"profit"},
+            ...(freeTrxList.length?[{l:"Trx Gratis",v:`${freeTrxList.length} trx`,c:TX,s:`Modal gratis ${fmt(freeModal)} · tidak masuk pendapatan`,key:"free-trx"}]:[]),
+            ...(showResepHpp?[{l:"HPP dari Resep",v:hasHppResep?fmt(hppResep):"Belum ada resep",c:TX,s:hasHppResep?`${resepMissingCount.n>0?`${resepMissingCount.n} item tanpa resep`:"estimasi otomatis"}`:"-",key:"hppresep"}]:[]),
+        ];
+        const headline = ["income", "expense", "profit"];
+        const toggle = (key) => setDetailType(detailType === key ? null : key);
+        return <>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10,marginBottom:10}}>
+            {headline.map((key) => stats.find((s) => s.key === key)).map((s) => {
+              const Tag_ = s.key === "profit" ? "div" : "button";
+              const selected = detailType === s.key;
+              return <Tag_ key={s.key} {...(Tag_ === "button" ? { type: "button", "aria-pressed": selected, onClick: () => toggle(s.key) } : {})}
+                style={{background:W,border:`2px solid ${selected ? G : BD}`,borderRadius:8,padding:"14px 16px",textAlign:"left",fontFamily:"inherit",cursor:Tag_ === "button" ? "pointer" : "default"}}>
+                <div style={{fontSize:12,color:MT,marginBottom:4}}>{s.l}</div>
+                <div style={{fontSize:24,fontWeight:700,color:s.c}}>{s.v}</div>
+                <div style={{fontSize:12,color:MT,marginTop:2}}>{s.s}</div>
+              </Tag_>;
+            })}
+          </div>
+          <dl style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"4px 16px",marginBottom:20}}>
+            {stats.filter((s) => !headline.includes(s.key)).map((s) => <div key={s.key} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"8px 0",borderBottom:`1px solid ${LT}`}}>
+              <dt style={{fontSize:14}}>{s.l} <span style={{fontSize:12,color:MT}}>{s.s}</span></dt>
+              <dd style={{fontSize:14,fontWeight:700,color:s.c,whiteSpace:"nowrap"}}>{s.v}</dd>
+            </div>)}
+          </dl>
+        </>;
+      })()}
 
       <section style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:20}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
@@ -530,15 +516,15 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         ) : pettyCashReportShifts.length ? (
           <div style={{overflowX:"auto"}}>
             <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:12}}>
-              <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
+              <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:["Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].includes(label)?"right":"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
               <tbody>{pettyCashReportShifts.map((shift) => {
                 const summary = getPettyCashSummary(shift);
                 return <tr key={shift.id}>
                   <td style={{padding:"7px 6px"}}>{getShiftDateKey(shift) || "-"}</td>
                   <td style={{padding:"7px 6px"}}>Shift {shift.shiftNum || "-"}</td>
-                  <td style={{padding:"7px 6px"}}>{fmt(summary.openingCash)}</td>
-                  <td style={{padding:"7px 6px"}}>{fmt(summary.totalExpenses)}</td>
-                  <td style={{padding:"7px 6px",fontWeight:700,color:summary.remaining < 0 ? "#b42318" : G}}>{fmt(summary.remaining)}</td>
+                  <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.openingCash)}</td>
+                  <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.totalExpenses)}</td>
+                  <td style={{padding:"7px 6px",textAlign:"right",fontWeight:700,color:summary.remaining < 0 ? "#b42318" : G}}>{fmt(summary.remaining)}</td>
                 </tr>;
               })}</tbody>
             </table>
@@ -597,7 +583,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                     <thead>
                       <tr>
                         {["No","Kategori","Nama Item","Jumlah Terjual","Harga Satuan","Total"].map((label) => (
-                          <th key={label} style={{padding:"5px 6px",textAlign:label === "No" || label === "Jumlah Terjual" ? "right" : "left",borderBottom:`1px solid ${BD}`,color:MT,fontWeight:700}}>{label}</th>
+                          <th key={label} style={{padding:"5px 6px",textAlign:["No","Jumlah Terjual","Harga Satuan","Total"].includes(label) ? "right" : "left",borderBottom:`1px solid ${BD}`,color:MT,fontWeight:700}}>{label}</th>
                         ))}
                       </tr>
                     </thead>

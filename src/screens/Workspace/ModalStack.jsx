@@ -127,7 +127,7 @@ export default function ModalStack({
             <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Petty Cash Shift</div>
             <div style={{ fontSize: 12, color: MT, marginBottom: 8 }}>Sisa Petty Cash shift sebelumnya otomatis diteruskan ke shift ini.</div>
             <div style={{ fontSize: 12, color: G, fontWeight: 700, marginBottom: 18 }}>Saldo bawaan: {fmt(openingCashCarryIn)}</div>
-            <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Tambahan modal Petty Cash (Rp)</label>
+            <label htmlFor="opening-cash-amount" style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Tambahan modal Petty Cash (Rp)</label>
             <input
               id="opening-cash-amount"
               name="openingCashAmount"
@@ -151,12 +151,12 @@ export default function ModalStack({
         <Modal label="Catat pengeluaran" onClose={isSavingExpense ? undefined : () => setExpenseModal(false)}
           style={{ position: "fixed", inset: 0, background: "rgba(10,20,15,0.68)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500 }}>
           <div style={{ background: W, width: 500, maxWidth: "92vw", borderRadius: 16, padding: 24, boxShadow: "0 30px 80px rgba(0,0,0,0.3)" }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Masukan Pengeluaran</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Catat Pengeluaran</div>
             <div style={{ fontSize: 12, color: MT, marginBottom: 8 }}>Catat pengeluaran dari Petty Cash. Pendapatan penjualan tidak menambah saldo ini.</div>
             <div style={{ fontSize: 12, color: G, fontWeight: 700, marginBottom: 18 }}>Sisa Petty Cash: {fmt(pettyCashRemaining)}</div>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
-                <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Deskripsi</label>
+                <label htmlFor="expense-deskripsi" style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Deskripsi</label>
                 <input id="expense-deskripsi" name="expenseDeskripsi" value={expenseForm.deskripsi} onChange={(e) => setExpenseForm(f => ({ ...f, deskripsi: e.target.value }))} placeholder="Contoh: Beli gula, bayar listrik, dll" style={{ width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 13, fontFamily: "inherit" }} />
               </div>
               <div>
@@ -180,7 +180,7 @@ export default function ModalStack({
                 </div>
               </div>
               <div>
-                <label style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Jumlah Pengeluaran (Rp)</label>
+                <label htmlFor="expense-jumlah" style={{ display: "block", fontSize: 12, color: MT, fontWeight: 700, marginBottom: 6 }}>Jumlah Pengeluaran (Rp)</label>
                 <input id="expense-jumlah" name="expenseJumlah" value={expenseForm.jumlah} onChange={(e) => setExpenseForm(f => ({ ...f, jumlah: e.target.value.replace(/\D/g, "") }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 8, border: `1.5px solid ${BD}`, fontSize: 18, fontWeight: 700, fontFamily: "inherit" }} />
                 {expenseAmount > 0 && expenseAmount > pettyCashRemaining && <div role="alert" style={{ marginTop: 6, color: "#b42318", fontSize: 12, fontWeight: 700 }}>Pengeluaran melebihi sisa Petty Cash.</div>}
               </div>
