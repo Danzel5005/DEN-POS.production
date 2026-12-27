@@ -1,7 +1,7 @@
 import { useState, memo } from "react";
 import { calcPrice } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
-import { G, OR, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
+import { G, OR, W, BD, TX, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
 import BillDetailModal from "../components/BillDetailModal.jsx";
 import { formatItemNote } from "../../electron/modifier-format.js";
