@@ -24,6 +24,7 @@ import { useBills } from "./hooks/useBills.js";
 import { useCart } from "./hooks/useCart.js";
 import { useHistory } from "./hooks/useHistory.js";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner.js";
+import { useMediaQuery } from "./hooks/useMediaQuery.js";
 import { useCustomers } from "./hooks/useCustomers.js";
 import { useReceiptPrinting } from "./hooks/useReceiptPrinting.js";
 import { useAdvancedData } from "./hooks/useAdvancedData.js";
@@ -393,6 +394,18 @@ function KasirWorkspace() {
     })();
   }, [licenseH.licenseStatus?.valid]);
 
+  // ── Layar ≥1200px: keranjang jadi panel tetap dan tampil kecuali disembunyikan.
+  // Di bawah itu tetap laci yang dibuka lewat drawerOpen.
+  const cartDocked = useMediaQuery("(min-width: 1200px)");
+  const [cartHidden, setCartHidden] = useState(false);
+  const cartOpen = cartDocked ? !cartHidden : cartH.drawerOpen;
+  const setCartOpen = useCallback((open) => {
+    if (cartDocked) setCartHidden(!open);
+    cartH.setDrawerOpen(open);
+  }, [cartDocked, cartH.setDrawerOpen]);
+  // Memuat open bill memanggil setDrawerOpen(true); tampilkan lagi panelnya.
+  useEffect(() => { if (cartH.drawerOpen) setCartHidden(false); }, [cartH.drawerOpen]);
+
   // ── Hotkeys
   useEffect(() => {
     const handler = (e) => {
@@ -406,13 +419,13 @@ function KasirWorkspace() {
         case "L": navigate("laporan"); break;
         case "M": navigate("kelola"); break;
         case "F": navigate("fitur-lanjutan"); break;
-        case "P": cartH.setDrawerOpen(d => !d); break;
+        case "P": setCartOpen(!cartOpen); break;
         case "/": e.preventDefault(); navigate("menu"); setTimeout(() => searchRef.current?.focus(), 80); break;
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [navigate]);
+  }, [navigate, cartOpen, setCartOpen]);
 
   // ── Wiring lintas-hook (pengganti fungsi lama yang dulu di satu scope)
   // Semua dibungkus useCallback supaya stabil sebagai props ke views/ yang
@@ -639,7 +652,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             search={menuH.search} setSearch={menuH.setSearch} displayMenu={menuH.displayMenu} cats={menuH.cats}
             cashDrawer={settingsH.settings.cashDrawer} printerName={settingsH.settings.printerName} currentUser={authH.currentUser}
             canManualOpenCashDrawer={!!window.kasirAPI && !window.kasirAndroid && isAdmin(authH.currentUser)} toast_={toastH.toast_}
-            cart={cartH.cart} drawerOpen={cartH.drawerOpen} setDrawerOpen={cartH.setDrawerOpen}
+            cart={cartH.cart} drawerOpen={cartOpen} setDrawerOpen={setCartOpen} docked={cartDocked}
             receiptAdditionalValues={cartH.receiptAdditionalValues} receiptAdditionals={cartH.receiptAdditionals} updateReceiptAdditionalValue={cartH.updateReceiptAdditionalValue}
             pax={cartH.pax} setPax={cartH.setPax} tableNumber={cartH.tableNumber} setTableNumber={cartH.setTableNumber}
             paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true}
