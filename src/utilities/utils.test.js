@@ -14,7 +14,7 @@ if (typeof globalThis.window === "undefined") {
   globalThis.window = globalThis;
 }
 
-import { LS, api, isVoided, nonVoided, healVoidedTrx } from "./utils.js";
+import { LS, api, isVoided, nonVoided, salesSummary, healVoidedTrx } from "./utils.js";
 
 describe("utils.js - Void helpers", () => {
   describe("isVoided", () => {
@@ -448,5 +448,17 @@ describe("utils.js - LocalStorage Helper (LS) & API Wrapper", () => {
       await api.stockMovements({ productId: "M1" });
       expect(mockKasirAPI.stockMovements).toHaveBeenCalledWith({ productId: "M1" });
     });
+  });
+});
+
+describe("salesSummary", () => {
+  it("tidak menghitung transaksi void, baik total maupun pax", () => {
+    const list = [
+      { total: 72000, pax: 2 },
+      { total: 118000, pax: 4, status: "voided" },
+      { total: 45000, pax: 1, voided: true },
+      { total: 60000 },
+    ];
+    expect(salesSummary(list)).toEqual({ total: 132000, pax: 2 });
   });
 });

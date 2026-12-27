@@ -2,6 +2,7 @@ import { memo, useState, useCallback, useEffect } from "react";
 import { csvByDay, trxRow, receiptExtraFields, trxHeaderWith } from "../utilities/csvbuild.js";
 import { isFreeTrx } from "../utilities/calculations.js";
 import { fmt } from "../utilities/receipt.js";
+import { salesSummary } from "../utilities/utils.js";
 import { formatItemNote } from "../../electron/modifier-format.js";
 import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS, inp, row } from "../constants/design.js";
@@ -225,8 +226,8 @@ function ViewRiwayat({
               fontFamily:"inherit", fontSize:10, fontWeight:600 }}>Hapus Semua</button>}
         </div>
         <div className="history-summary" style={{ width:"100%", fontSize:10, color:MT }}>
-          {totalCount} transaksi total · Menampilkan {Math.min(groupLimit, groupTotal)} dari {groupTotal} {groupUnit} · Total: <b style={{ color:G }}>{fmt(history.reduce((s,t) => s + t.total, 0))}</b>
-          {' · '}{history.reduce((s,t) => s + (t.pax||0), 0)} pax
+          {totalCount} transaksi total · Menampilkan {Math.min(groupLimit, groupTotal)} dari {groupTotal} {groupUnit} · Total: <b style={{ color:G }}>{fmt(salesSummary(history).total)}</b>
+          {' · '}{salesSummary(history).pax} pax
         </div>
       </div>
 
@@ -258,8 +259,7 @@ function ViewRiwayat({
           !Object.keys(histByDay).length && !isLoading
             ? <div style={{ textAlign:"center", color:MT, marginTop:70, fontSize:13 }}>Tidak ada transaksi</div>
             : dayEntries.slice(0, groupLimit).map(([dayLabel, dayTrx], dayIdx) => {
-                const dayTotal = dayTrx.reduce((s,t) => s + t.total, 0);
-                const dayPax = dayTrx.reduce((s,t) => s + (t.pax||0), 0);
+                const { total: dayTotal, pax: dayPax } = salesSummary(dayTrx);
                 const isExpanded = expandedDays && Object.prototype.hasOwnProperty.call(expandedDays, dayLabel)
                   ? expandedDays[dayLabel]
                   : dayIdx === 0;
@@ -289,8 +289,7 @@ function ViewRiwayat({
                 const group = histByShift[shiftKey];
                 const isUncategorized = shiftKey === "Tanpa Shift";
                 const shift = shiftsById.get(shiftKey) || group.shift;
-                const shiftTotal = group.trxs.reduce((s,t) => s + t.total, 0);
-                const shiftPax = group.trxs.reduce((s,t) => s + (t.pax||0), 0);
+                const { total: shiftTotal, pax: shiftPax } = salesSummary(group.trxs);
                 const label = isUncategorized
                   ? "Tanpa Shift"
                   : shiftLabels[shiftKey] || `Shift ${shift?.shiftNum || "?"}`;
