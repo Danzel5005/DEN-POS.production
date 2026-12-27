@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { DEFAULT_RECEIPT_ADDITIONALS } from "../constants/receiptAdditionals.js";
 import { DEFAULT_ADVANCED_FEATURES, normalizeAdvancedFeatures, DEFAULT_LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis, normalizeBahanHabisMode } from "../constants/advancedFeatures.js";
 import {
@@ -90,6 +90,8 @@ function useSettings({ toast_, onChange }) {
   const [receiptHeaderInput, setReceiptHeaderInput] = useState("");
   const [receiptFooterInput, setReceiptFooterInput] = useState("");
   const logoRef = useRef();
+
+  useEffect(() => { window.kasirAPI?.setUiScale?.(settings.uiScale || 1); }, [settings.uiScale]);
 
   // deps kosong aman: hanya setter, tidak baca state apapun.
   const loadInitial = useCallback((savedLogo, savedSettings, savedCats = []) => {

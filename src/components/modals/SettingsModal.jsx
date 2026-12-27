@@ -16,6 +16,7 @@ import {
   LicenseSettingsTab,
   UpdateSettingsTab,
   BugReportSettingsTab,
+  DisplaySettingsTab,
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
 import Modal from "../Modal.jsx";
@@ -25,7 +26,7 @@ const SETTINGS_GROUPS = [
   ["Kasir", [["cart", "Tampilan Keranjang"], ["modifier", "Tag & Modifier"], ["printer", "Printer"], ["kds", "KDS"]]],
   ["Data", [["backup", "Backup"], ["cloud", "Sync Cloud"], ["trash", "Tempat Sampah"]]],
   ["Akses", [["users", "Kelola Pengguna"]]],
-  ["Aplikasi", [["advanced", "Fitur Lanjutan"], ["license", "Status Lisensi"], ["update", "Pembaruan Aplikasi"], ["bug", "Laporkan Bug"]]],
+  ["Aplikasi", [["display", "Ukuran Huruf"], ["advanced", "Fitur Lanjutan"], ["license", "Status Lisensi"], ["update", "Pembaruan Aplikasi"], ["bug", "Laporkan Bug"]]],
 ];
 
 function SettingsTabButton({ tab, activeTab, onSelect, children }) {
@@ -35,6 +36,7 @@ function SettingsTabButton({ tab, activeTab, onSelect, children }) {
 function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, applyStockView, advancedData, updateProps }) {
   const panelProps = { settingsH, menu, cats, advancedData };
   switch (tab) {
+    case "display": return <DisplaySettingsTab {...panelProps} />;
     case "printer": return <PrinterSettingsTab {...panelProps} />;
     case "warung": return <WarungSettingsTab {...panelProps} />;
     case "payment": return <PaymentSettingsTab {...panelProps} />;
@@ -74,7 +76,7 @@ export default function SettingsModal({ settingsH, authH, menu = [], cats = [], 
       <div style={{ display: "flex", flex: 1, minHeight: 0, marginBottom: 14, border: `1px solid ${BD}`, borderRadius: RADIUS.md, overflow: "hidden" }}>
         <aside className="settings-modal-tabs" style={{ width: 146, minWidth: 146, boxSizing: "border-box", background: G, display: "flex", flexDirection: "column", flexShrink: 0, overflowY: "auto" }}>
           {SETTINGS_GROUPS.map(([group, tabs]) => {
-            const visible = tabs.filter(([key]) => (!isAndroid || !["backup", "cloud", "update", "bug"].includes(key)));
+            const visible = tabs.filter(([key]) => (key !== "display" || !!window.kasirAPI?.setUiScale) && (!isAndroid || !["backup", "cloud", "update", "bug"].includes(key)));
             return visible.length > 0 && <div key={group}>
               <div style={{ padding: "10px 13px 4px", color: "#cfe5d8", fontSize: 12, fontWeight: 700 }}>{group}</div>
               {visible.map(([key, label]) => <SettingsTabButton key={key} tab={key} activeTab={tab} onSelect={selectTab}>{label}</SettingsTabButton>)}

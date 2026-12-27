@@ -1,6 +1,11 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 const kasirAPI = {
+  // Ukuran tampilan. Hanya angka dalam rentang wajar yang diteruskan.
+  setUiScale: (factor) => {
+    const n = Number(factor);
+    webFrame.setZoomFactor(n >= 0.9 && n <= 1.3 ? n : 1);
+  },
   // Transactions
   // trx-load menarik seluruh tabel; hanya untuk mode kompatibilitas/alat bantu,
   // bukan jalur startup (startup memakai loadTrxFiltered).

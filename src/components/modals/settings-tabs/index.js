@@ -15,3 +15,4 @@ export * from "./ModifierSettingsTab.jsx";
 export * from "./LicenseSettingsTab.jsx";
 export * from "./UpdateSettingsTab.jsx";
 export * from "./BugReportSettingsTab.jsx";
+export * from "./DisplaySettingsTab.jsx";
