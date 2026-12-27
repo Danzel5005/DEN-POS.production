@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, useCallback } from "react";
 import { fmt } from "../utilities/receipt.js";
 import { G, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../constants/design.js";
+import Icon from "../components/Icon.jsx";
 import StockBadge from "../components/StockBadge.jsx";
 import StockAlertPanel from "../components/StockAlertPanel.jsx";
 import { isAdvancedFeatureOn } from "../constants/advancedFeatures.js";
@@ -12,6 +13,7 @@ import { modalInfo } from "../utilities/resepHpp.js";
 import { api } from "../utilities/utils.js";
 import { DEFAULT_LOW_STOCK_THRESHOLD } from "../utilities/stock.js";
 import ImportExcelPanel from "../components/advanced/ImportExcelPanel.jsx";
+import MoreMenu from "../components/MoreMenu.jsx";
 
 // ViewKelola — kelola menu, kategori (CRUD).
 function ViewKelola({
@@ -28,6 +30,7 @@ toast_ = null,                        // optional feedback hook
 onImported,
 }) {
   const [stockInItem, setStockInItem] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [opnameOpen, setOpnameOpen] = useState(false);
   const [stokBanyakOpen, setStokBanyakOpen] = useState(false);
 
@@ -89,9 +92,9 @@ onImported,
     }
     return (
       <>
-        <span>Modal: {item.modal ? fmt(item.modal) : <span style={{ color: "#e8a040" }}>Belum diisi</span>}</span>
+        <span>Modal: {item.modal ? fmt(item.modal) : <span style={{ color: "#8a5a00" }}>Belum diisi</span>}</span>
         {info?.missing?.length > 0 && (
-          <span style={{ display: "block", color: "#e8a040" }}>Resep tidak lengkap, memakai modal manual</span>
+          <span style={{ display: "block", color: "#8a5a00" }}>Resep tidak lengkap, memakai modal manual</span>
         )}
       </>
     );
@@ -136,33 +139,36 @@ onImported,
         <div style={{display:"flex",gap:8,alignItems:"center"}}>
           {/* Search bar */}
           <div style={{display:"flex",alignItems:"center",gap:8,background:COLOR_PALETTE.grayLight,border:`1px solid ${BD}`,borderRadius:RADIUS.md,padding:"6px 10px",minWidth:200}}>
-            <span style={{color:MT,fontSize:13}}>&#128269;</span>
+            <span style={{color:MT,display:"flex"}}><Icon name="search"/></span>
             <input 
               id="kelola-search" name="kelolaSearch"
               value={search} 
               onChange={e=>setSearch(e.target.value)} 
               placeholder="Cari menu..." 
-              style={{border:"none",background:"transparent",outline:"none",fontSize:12,fontFamily:"inherit",width:"100%"}}
+              style={{border:"none",background:"transparent",fontSize:12,fontFamily:"inherit",width:"100%"}}
             />
             {search&&<button onClick={()=>setSearch("")} style={{border:"none",background:"none",cursor:"pointer",color:MT,fontSize:12}}>&#10005;</button>}
           </div>
+          <button onClick={openAdd} style={{background:G,color:W,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>+ Tambah Menu</button>
+          <MoreMenu label="Stok & kategori">
           <button onClick={()=>setCatModal(true)} style={{background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Kelola Kategori</button>
           {menuManual.filter(m=>m.stok!==null&&m.stok!==undefined).length>0 && (
             <button onClick={()=>setStokBanyakOpen(true)} style={{background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>Stok Masuk Banyak</button>
           )}
-          <button onClick={openAdd} style={{background:G,color:W,border:"none",borderRadius:RADIUS.md,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.small.fontSize,fontWeight:700}}>+ Tambah Menu</button>
-        {menu.length>0 && (
-         <button onClick={()=>setConfirmDel({type:"allMenu"})}
-          style={{background:"#fef0f0",color:"#e84040",border:"none",borderRadius:7,padding:"6px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700}}>
-           Hapus Semua Menu
-         </button>)}
+          </MoreMenu>
+          <details className="more-menu">
+            <summary className="btn btn-ghost">Lainnya</summary>
+            <div>
+              <button type="button" className="btn btn-ghost" onClick={(e)=>{ e.currentTarget.closest("details").open=false; setImportOpen(o=>!o); }}>Impor menu dari Excel</button>
+              {menu.length>0 && <button type="button" className="btn btn-ghost" style={{color:COLOR_PALETTE.danger}} onClick={(e)=>{ e.currentTarget.closest("details").open=false; setConfirmDel({type:"allMenu"}); }}>Hapus Semua Menu</button>}
+            </div>
+          </details>
         </div>
       </div>
 <div style={{flex:1,overflowY:"auto",padding:"10px 16px"}}>
-      <details style={{marginBottom:12}}>
-        <summary style={{cursor:"pointer",fontSize:12,fontWeight:700,color:G,padding:"8px 0"}}>Import menu dari Excel</summary>
+      {importOpen && <div style={{marginBottom:12}}>
         <ImportExcelPanel menu={menu} cats={cats} advancedData={advancedData} toast_={toast_} onImported={onImported} />
-      </details>
+      </div>}
       {menu.length > 0 && (
         <div style={{padding:"10px 16px 0",flexShrink:0}}>
           <StockAlertPanel
@@ -193,11 +199,11 @@ onImported,
                       <div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>{modalLineOf(item)}</div>
 {showResepHpp&&advancedData&&advancedData.hppFor(item.id)!=null&&(()=>{const h=advancedData.hppFor(item.id);const m=advancedData.marginFor(item.id,item.harga);return(<div style={{fontSize:TYPOGRAPHY.label.fontSize,color:MT}}>HPP: {fmt(h)}{m&&<span style={{color:m.profit>=0?G:"#d32f2f"}}> &middot; margin {(Number(m.marginPct) * 100).toFixed(0)}%</span>}</div>);})()}
                       <div style={{display:"flex",gap:5,marginTop:6}}>
-                        <button onClick={()=>openEdit(item)} style={{flex:1,background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Edit</button>
+                        <button onClick={()=>openEdit(item)} style={{flex:1,background:COLOR_PALETTE.infoLight,color:COLOR_PALETTE.info,border:"none",borderRadius:RADIUS.sm,minHeight:36,cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Edit</button>
                         {!auto && item.stok !== null && item.stok !== undefined && (
-                          <button onClick={()=>setStockInItem(item)} style={{flex:1,background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Stok Masuk</button>
+                          <button onClick={()=>setStockInItem(item)} style={{flex:1,background:"#e8f5ee",color:G,border:"none",borderRadius:RADIUS.sm,minHeight:36,whiteSpace:"nowrap",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Stok Masuk</button>
                         )}
-                        <button onClick={()=>setConfirmDel({type:"item",id:item.id})} style={{flex:1,background:COLOR_PALETTE.dangerLight,color:COLOR_PALETTE.danger,border:"none",borderRadius:RADIUS.sm,padding:"4px 0",cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Hapus</button>
+                        <button onClick={()=>setConfirmDel({type:"item",id:item.id})} aria-label={`Hapus ${item.nama}`} style={{background:"none",color:MT,border:"none",borderRadius:RADIUS.sm,padding:"0 6px",minHeight:36,cursor:"pointer",fontFamily:"inherit",fontSize:TYPOGRAPHY.label.fontSize,fontWeight:600}}>Hapus</button>
                       </div>
                     </div>
                   </div>;

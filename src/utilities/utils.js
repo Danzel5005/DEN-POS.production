@@ -48,6 +48,12 @@ const isNonSales = (t) => !!t && t.type === "NON_SALES";
 // nonVoided — filter helper for any sales total that must exclude voids.
 const nonVoided = (list) => (Array.isArray(list) ? list.filter((t) => !isVoided(t)) : []);
 
+// salesSummary — total rupiah dan pax dari transaksi yang tidak di-void.
+const salesSummary = (list) => nonVoided(list).reduce(
+  (sum, t) => ({ total: sum.total + (t.total || 0), pax: sum.pax + (t.pax || 0) }),
+  { total: 0, pax: 0 },
+);
+
 // stockDeltasFromTrxBrowser — mirror of main process stockDeltasFromTrx for the
 // localStorage fallback (Langkah 2b). Unit per item memakai baseQty ?? qty dan
 // item tanpa id / qty 0 dilewati.
@@ -720,4 +726,4 @@ async deleteTrx(id, opts) {
   async deleteQris(key)   { if(window.kasirAPI?.deleteQris) return window.kasirAPI.deleteQris(key); const m=LS("ykk_qris")||{}; delete m[key]; LS("ykk_qris",m); },
 };
 
-export { LS, api, isVoided, isNonSales, nonVoided, healVoidedTrx };
+export { LS, api, isVoided, isNonSales, nonVoided, salesSummary, healVoidedTrx };

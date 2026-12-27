@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { G, W, BD, TX, MT, LT, inp, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 const teksOtomatis = (bahan, ids) => {
   const nama = bahan.filter((b) => ids.includes(b.id)).map((b) => b.nama);
@@ -26,8 +27,7 @@ export default function CatatanModal({ item, bahan = [], isNew = false, porsiMak
   };
 
   return (
-    <div role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+    <Modal label="Catatan item" onClose={onClose}
       style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:350, padding:8, boxSizing:"border-box" }}>
       <form role="dialog" aria-modal="true" aria-labelledby="catatan-title"
         onSubmit={(e) => { e.preventDefault(); onSave({ catatan, tanpaBahan }, porsi); }}
@@ -66,6 +66,6 @@ export default function CatatanModal({ item, bahan = [], isNew = false, porsiMak
           {isNew ? "Tambah ke Keranjang" : "Simpan Catatan"}
         </button>
       </form>
-    </div>
+    </Modal>
   );
 }

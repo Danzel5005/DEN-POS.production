@@ -16,7 +16,7 @@ import { G, W, LT, BD, TX, MT } from "../constants/design.js";
 import { fmt } from "../utilities/receipt.js";
 
 const EXPENSE_COLOR = "#dc2626";
-const PROFIT_COLOR = "#e87c2a";
+const PROFIT_COLOR = "#b45309";
 // Lebar dasar grafik (konstan). Kalau jumlah jam membuat tiap kolom lebih
 // sempit dari MIN_COL_W, lebar bertambah (adaptif) dan area bisa di-scroll.
 const BASE_WIDTH = 689;
@@ -84,7 +84,7 @@ export default function CashFlowChart({ hourly = [], hourRange = null, mode = "h
 
   if (!hasSeries) {
     return (
-      <div style={{ background: W, border: `1px solid ${BD}`, borderRadius: 9, padding: "12px 14px", color: MT, fontSize: 12 }}>
+      <div style={{ background: W, border: `1px solid ${BD}`, borderRadius: 8, padding: "12px 14px", color: MT, fontSize: 12 }}>
         {isDay ? "Belum ada data arus kas per hari pada periode ini." : "Belum ada data arus kas per jam pada periode ini."}
       </div>
     );
@@ -112,13 +112,13 @@ export default function CashFlowChart({ hourly = [], hourRange = null, mode = "h
     .join(" ");
 
   return (
-    <div style={{ background: W, border: `1px solid ${BD}`, borderRadius: 9, padding: "12px 14px", width: BASE_WIDTH, maxWidth: "100%", boxSizing: "border-box" }}>
+    <div style={{ background: W, border: `1px solid ${BD}`, borderRadius: 8, padding: "12px 14px", width: BASE_WIDTH, maxWidth: "100%", boxSizing: "border-box" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: TX }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: TX }}>
           {isDay ? "Grafik Arus Kas per Hari" : "Grafik Arus Kas per Jam"}
         </div>
         {scrollable && (
-          <div style={{ fontSize: 10, color: MT, whiteSpace: "nowrap" }}>◂ geser ▸</div>
+          <div style={{ fontSize: 12, color: MT, whiteSpace: "nowrap" }}>◂ geser ▸</div>
         )}
       </div>
 
@@ -158,7 +158,7 @@ export default function CashFlowChart({ hourly = [], hourRange = null, mode = "h
                     onMouseEnter={() => setHover({ i, kind: "expense" })}
                   />
                   {/* Label jam */}
-                  <text x={cx} y={chartH + 24} textAnchor="middle" fontSize={10} fill={MT}>{b.label}</text>
+                  <text x={cx} y={chartH + 24} textAnchor="middle" fontSize={12} fill={MT}>{b.label}</text>
                 </g>
               );
             })}
@@ -226,7 +226,7 @@ export default function CashFlowChart({ hourly = [], hourRange = null, mode = "h
 
 function Legend({ color, label }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10, color: MT }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: MT }}>
       <span style={{ width: 10, height: 10, borderRadius: 2, background: color, display: "inline-block" }} />
       {label}
     </span>
@@ -261,7 +261,7 @@ function HoverTip({ row, kind, cx, baselineY, chartWidth, signedScale, scale }) 
     <g pointerEvents="none">
       <line x1={cx} y1={baselineY + cfg.off} x2={cx} y2={above ? y + tipH : y} stroke={cfg.color} strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
       <rect x={x} y={y} width={tipW} height={tipH} rx={4} fill={TX} opacity={0.92} />
-      <text x={x + tipW / 2} y={y + tipH / 2 + 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill={W}>
+      <text x={x + tipW / 2} y={y + tipH / 2 + 3.5} textAnchor="middle" fontSize={12} fontWeight={700} fill={W}>
         {textStr}
       </text>
     </g>

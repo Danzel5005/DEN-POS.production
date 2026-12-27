@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { G, W, BD, LT, MT, TX, row, RADIUS, TYPOGRAPHY } from "../../constants/design.js";
 import { money } from "../advanced/PanelStyles.js";
+import Modal from "../Modal.jsx";
 
 // RestockBanyakModal — tambah stok BANYAK bahan dalam satu simpan.
 // qty = TAMBAHAN (delta), bukan stok akhir, dan diterapkan di main process
@@ -44,8 +45,8 @@ export default function RestockBanyakModal({ bahan = [], onClose, onDone, toast_
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1100, padding:8, boxSizing:"border-box" }}
-      onClick={onClose}>
+    <Modal label="Restock bahan" onClose={busy ? undefined : onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1100, padding:8, boxSizing:"border-box" }}>
       <div style={{ background:W, borderRadius:RADIUS.lg || RADIUS.md, width:"min(560px, 96vw)", maxHeight:"90vh", display:"flex", flexDirection:"column", boxShadow:"0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}>
         <div style={{ padding:"12px 16px", borderBottom:`1px solid ${BD}`, ...row }}>
@@ -57,7 +58,7 @@ export default function RestockBanyakModal({ bahan = [], onClose, onDone, toast_
         </div>
 
         <div style={{ padding:"10px 16px 6px" }}>
-          <input id="restock-search" name="restockSearch" value={search} onChange={(e) => setSearch(e.target.value)}
+          <input data-nodirty id="restock-search" name="restockSearch" value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama bahan..." aria-label="Cari bahan"
             style={{ width:"100%", boxSizing:"border-box", border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"6px 8px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, background:W }} />
         </div>
@@ -112,6 +113,6 @@ export default function RestockBanyakModal({ bahan = [], onClose, onDone, toast_
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

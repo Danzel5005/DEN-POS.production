@@ -4,6 +4,7 @@ import { fmt } from "../../utilities/receipt.js";
 import { getPettyCashSummary } from "../../utilities/pettyCash.js";
 import { isSandboxShift } from "../../utilities/shiftState.js";
 import { printCloseDay } from "../../utilities/closeDayPrint.js";
+import Modal from "../Modal.jsx";
 
 export default function CloseShiftModal({ authH, confirmCloseShift, pendingAttendance = [], settingsH = null, toast_ = null }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -49,7 +50,8 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
     }
   };
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
+    <Modal label="Tutup shift" onClose={isClosing ? undefined : () => authH.setClosingShift(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"24px 22px", width:340, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ fontSize:32, marginBottom:8 }}>🔒</div>
         <div style={{ fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, marginBottom:6 }}>
@@ -67,7 +69,7 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
         {!sandbox && pettyCashRemaining !== 0 && <div role="alert" style={{ background:"#fff7e6", border:"1px solid #f0c36d", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#805b00", textAlign:"left" }}>
           Sisa Petty Cash {fmt(pettyCashRemaining)} akan dicatat sebagai sisa akhir shift dan dibawa ke shift berikutnya. Saldo pada shift ini akan di-reset saat shift baru dimulai.
         </div>}
-        {pendingAttendance.length > 0 && <div role="alert" style={{ background:"#fff0e8", border:"1px solid #e87c2a", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#8a3b00", textAlign:"left" }}>
+        {pendingAttendance.length > 0 && <div role="alert" style={{ background:"#fff0e8", border:"1px solid #b45309", borderRadius:RADIUS.md, padding:"9px 12px", marginBottom:12, fontSize:TYPOGRAPHY.label.fontSize, color:"#8a3b00", textAlign:"left" }}>
           <b>{pendingAttendance.length} user web-app belum presensi keluar:</b> {pendingAttendance.map((item) => item.name).join(", ")}. Anda dapat menunggu atau menutup shift dengan menandai mereka keluar.
         </div>}
         <div style={{ display:"flex", gap:8 }}>
@@ -88,6 +90,6 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
           style={{ width:"100%", marginTop:8, padding:10, background:isClosing?"#a9b7b0":COLOR_PALETTE.primary, color:W, border:"none", borderRadius:RADIUS.md, cursor:isClosing?"wait":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
         >{isClosing ? "Menutup & mencetak..." : "Tutup & Cetak Laporan"}</button>
       </div>
-    </div>
+    </Modal>
   );
 }

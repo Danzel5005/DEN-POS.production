@@ -7,7 +7,7 @@
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 120, textAlign: "right" }}>
         <span style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>Total</span>
-        <span style={{ fontSize: 20, fontWeight: 800, color: OR }}>
+        <span style={{ fontSize: 20, fontWeight: 800, color: TX }}>
           {fmt(tot)}
         </span>
       </div>
@@ -36,7 +36,7 @@
           style={{
             padding: `${SPACING.xs} ${SPACING.md}`,
             background: OR,
-            color: W,
+            color: TX,
             border: "none",
             borderRadius: RADIUS.md,
             cursor: "pointer",

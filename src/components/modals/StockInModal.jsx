@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { G, W, BD, LT, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { api } from "../../utilities/utils.js";
+import Modal from "../Modal.jsx";
 
 // StockInModal — catat stok masuk (restock) untuk satu item.
 // Dibuka dari StockAlertPanel (tombol "Stok Masuk") atau dari baris item.
@@ -45,8 +46,8 @@ export default function StockInModal({ item, onClose, onDone, toast_ }) {
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}
-      onClick={onClose}>
+    <Modal label="Stok masuk" onClose={busy ? undefined : onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg || RADIUS.md, width:"min(420px, 92vw)", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}>
         <div style={{ padding:"12px 16px", borderBottom:`1px solid ${BD}`, ...row }}>
@@ -67,22 +68,22 @@ export default function StockInModal({ item, onClose, onDone, toast_ }) {
             <span style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT }}>Jumlah masuk</span>
             <input id="stockin-qty" name="stockInQty" autoFocus value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))}
               placeholder="0" inputMode="numeric"
-              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, outline:"none" }} />
+              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize }} />
           </label>
 
           <label style={{ display:"flex", flexDirection:"column", gap:4 }}>
             <span style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT }}>Harga modal terbaru / satuan (opsional)</span>
             <input id="stockin-modal" name="stockInModal" value={modal} onChange={(e) => setModal(e.target.value.replace(/\D/g, ""))}
               placeholder="mis. 5000" inputMode="numeric"
-              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, outline:"none" }} />
-            <span style={{ fontSize:9, color:MT }}>Dikosongkan = modal lama dipertahankan.</span>
+              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize }} />
+            <span style={{ fontSize:12, color:MT }}>Dikosongkan = modal lama dipertahankan.</span>
           </label>
 
           <label style={{ display:"flex", flexDirection:"column", gap:4 }}>
             <span style={{ fontSize:TYPOGRAPHY.label.fontSize, color:MT }}>Catatan (opsional)</span>
             <input id="stockin-note" name="stockInNote" value={note} onChange={(e) => setNote(e.target.value)}
               placeholder="mis. beli dari supplier A"
-              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, outline:"none" }} />
+              style={{ border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize }} />
           </label>
 
           <div style={{ display:"flex", gap:8, justifyContent:"flex-end", marginTop:4 }}>
@@ -97,6 +98,6 @@ export default function StockInModal({ item, onClose, onDone, toast_ }) {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
