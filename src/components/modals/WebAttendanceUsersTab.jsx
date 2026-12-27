@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../utilities/utils.js";
+import ConfirmationModal from "./ConfirmationModal.jsx";
 
 const ROLES = ["kasir", "bar", "purchasing", "manager", "admin"];
 const roleLabel = (role) => role[0].toUpperCase() + role.slice(1);
@@ -17,6 +18,7 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [revoking, setRevoking] = useState(null);
   const [newMember, setNewMember] = useState({ email: "", role: "kasir" });
   const [added, setAdded] = useState("");
   const [radius, setRadius] = useState(20);
@@ -56,7 +58,7 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
     setBusy("");
   };
   const revoke = async (user) => {
-    if (!window.confirm(`Cabut akses web-app untuk ${user.username}?`)) return;
+    setRevoking(null);
     setBusy(user.user_id); setError("");
     const result = await api.deviceAttendanceExchange({ action: "member-revoke", userId: user.user_id });
     if (result?.ok) await refresh(); else setError(result?.error || "Gagal mencabut akses.");
@@ -95,7 +97,9 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
     {loading ? <p style={{ padding: 12 }}>Memuat pengguna…</p> : !users.length ? <p style={{ padding: 12, color: "#777" }}>Belum ada pengguna yang terhubung ke toko ini.</p> : <div style={{ display: "grid", gap: 8 }}>{users.map((user) => <div key={user.user_id} style={{ display: "flex", alignItems: "center", gap: 10, borderBottom: "1px solid #eee", padding: "9px 0" }}>
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 12 }}>{user.name} (@{user.username})</b><small style={{ color: "#777" }}>{user.membership_status === "active" ? "Aktif" : "Akses dicabut"}</small></div>
       <select aria-label={`Role ${user.username}`} value={user.web_role} disabled={busy === user.user_id || user.membership_status !== "active"} onChange={(event) => update(user.user_id, event.target.value)} style={{ height: 36, border: "1px solid #ccc", borderRadius: 8, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>
-      {user.membership_status === "active" && <button onClick={() => revoke(user)} disabled={busy === user.user_id} style={{ color: "#b91c1c", border: "1px solid #f1b5b5", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}>Cabut</button>}
+      {user.membership_status === "active" && <button onClick={() => setRevoking(user)} disabled={busy === user.user_id} style={{ color: "#b91c1c", border: "1px solid #f1b5b5", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}>Cabut</button>}
     </div>)}</div>}
+    <ConfirmationModal isOpen={!!revoking} message={`Cabut akses web-app untuk ${revoking?.username}?`}
+      onConfirm={() => revoke(revoking)} onCancel={() => setRevoking(null)} />
   </section>;
 }

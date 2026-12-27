@@ -18,6 +18,7 @@ import {
   BugReportSettingsTab,
 } from "./settings-tabs/index.js";
 import { useDeviceSync } from "../../hooks/useDeviceSync.js";
+import Modal from "../Modal.jsx";
 
 const SETTINGS_TABS = [
   ["printer", "Printer"],
@@ -71,7 +72,7 @@ export default function SettingsModal({ settingsH, authH, menu = [], cats = [], 
   const deviceH = useDeviceSync({ toast_: settingsH?.toast_, isAdmin: true });
   const close = () => settingsH.setSettingsModal(false);
 
-  return <div className="settings-modal-backdrop" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 700 }} onClick={(event) => event.target === event.currentTarget && close()}>
+  return <Modal label="Pengaturan" onClose={close} className="settings-modal-backdrop" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 700 }}>
     <div className="settings-modal-panel" style={{ background: W, borderRadius: RADIUS.lg, padding: 20, width: "min(920px, calc(100vw - 24px))", height: "min(640px, calc(100dvh - 24px))", minWidth: 0, minHeight: 0, boxSizing: "border-box", boxShadow: "0 20px 60px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div style={{ ...row, marginBottom: 14 }}>
         <span style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G }}>Pengaturan</span>
@@ -87,5 +88,5 @@ export default function SettingsModal({ settingsH, authH, menu = [], cats = [], 
       </div>
       <div style={{ ...row }}><button onClick={close} style={{ marginLeft: "auto", padding: "8px 16px", background: COLOR_PALETTE.primaryLight, color: G, border: "none", borderRadius: RADIUS.md, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700 }}>Tutup</button></div>
     </div>
-  </div>;
+  </Modal>;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { W, BD, MT, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { api } from "../../utilities/utils.js";
+import Modal from "../Modal.jsx";
 
 const LABELS = {
   all:      "Hapus SEMUA riwayat?",
@@ -43,12 +44,13 @@ export default function ConfirmDelModal({ confirmDel, setConfirmDel, executeConf
   };
 
   const wrap = (children) => (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
+    <Modal label="Konfirmasi hapus" onClose={() => setConfirmDel(null)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"20px", width:285, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ fontSize:28, marginBottom:8 }}>&#128465;</div>
         {children}
       </div>
-    </div>
+    </Modal>
   );
 
   const btnBase = { flex:1, padding:9, borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:600 };

@@ -4,6 +4,7 @@ import { fmt } from "../../utilities/receipt.js";
 import { getPettyCashSummary } from "../../utilities/pettyCash.js";
 import { isSandboxShift } from "../../utilities/shiftState.js";
 import { printCloseDay } from "../../utilities/closeDayPrint.js";
+import Modal from "../Modal.jsx";
 
 export default function CloseShiftModal({ authH, confirmCloseShift, pendingAttendance = [], settingsH = null, toast_ = null }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -49,7 +50,8 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
     }
   };
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
+    <Modal label="Tutup shift" onClose={isClosing ? undefined : () => authH.setClosingShift(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"24px 22px", width:340, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ fontSize:32, marginBottom:8 }}>🔒</div>
         <div style={{ fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, marginBottom:6 }}>
@@ -88,6 +90,6 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
           style={{ width:"100%", marginTop:8, padding:10, background:isClosing?"#a9b7b0":COLOR_PALETTE.primary, color:W, border:"none", borderRadius:RADIUS.md, cursor:isClosing?"wait":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
         >{isClosing ? "Menutup & mencetak..." : "Tutup & Cetak Laporan"}</button>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,4 +1,5 @@
 import { W, BD, MT, TX, RADIUS, TYPOGRAPHY } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 // MenuListModal — modal daftar SEMUA menu (dibuka dari tombol
 // "Lihat semua menu" di panel Resep & HPP pada halaman Fitur Lanjutan).
@@ -14,10 +15,8 @@ import { W, BD, MT, TX, RADIUS, TYPOGRAPHY } from "../../constants/design.js";
 //   onClose  - callback tutup
 export default function MenuListModal({ list = [], search = "", onSearch, onPick, onClose }) {
   return (
-    <div
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100 }}
-      onClick={onClose}
-    >
+    <Modal label="Daftar menu" onClose={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100 }}>
       <div
         style={{ background: W, borderRadius: RADIUS.lg, width: "min(520px, 92vw)", maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}
@@ -38,6 +37,7 @@ export default function MenuListModal({ list = [], search = "", onSearch, onPick
 
         <div style={{ padding: "10px 16px 6px" }}>
           <input
+            data-nodirty
             id="menu-list-search"
             name="menuListSearch"
             value={search}
@@ -67,6 +67,6 @@ export default function MenuListModal({ list = [], search = "", onSearch, onPick
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

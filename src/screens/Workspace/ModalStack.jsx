@@ -10,6 +10,7 @@ import CloseShiftModal from "../../components/modals/CloseShiftModal.jsx";
 import ConfirmDelModal from "../../components/modals/ConfirmDelModal.jsx";
 import { G, OR, W, LT, TX, BD, MT } from "../../constants/design.js";
 import { fmt } from "../../utilities/receipt.js";
+import Modal from "../../components/Modal.jsx";
 
 export default function ModalStack({
   payModal,
@@ -120,7 +121,8 @@ export default function ModalStack({
 
       {/* ══ MODAL: PETTY CASH ══════════════════════════════════════════════ */}
       {openingCashModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(10,20,15,0.72)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500 }}>
+        <Modal label="Petty Cash awal shift"
+          style={{ position: "fixed", inset: 0, background: "rgba(10,20,15,0.72)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500 }}>
           <div style={{ background: W, width: 420, maxWidth: "92vw", borderRadius: 16, padding: 24, boxShadow: "0 30px 80px rgba(0,0,0,0.3)" }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Petty Cash Shift</div>
             <div style={{ fontSize: 12, color: MT, marginBottom: 8 }}>Sisa Petty Cash shift sebelumnya otomatis diteruskan ke shift ini.</div>
@@ -141,12 +143,13 @@ export default function ModalStack({
               <button type="button" onClick={handleSaveOpeningCash} style={{ background: G, color: W, border: "none", borderRadius: 8, padding: "10px 18px", cursor: "pointer", fontFamily: "inherit", fontWeight: 700 }}>Simpan</button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ══ MODAL: MASUKAN PENGELUARAN ══════════════════════════════════════ */}
       {expenseModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(10,20,15,0.68)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500 }}>
+        <Modal label="Catat pengeluaran" onClose={isSavingExpense ? undefined : () => setExpenseModal(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(10,20,15,0.68)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500 }}>
           <div style={{ background: W, width: 500, maxWidth: "92vw", borderRadius: 16, padding: 24, boxShadow: "0 30px 80px rgba(0,0,0,0.3)" }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: G, marginBottom: 6 }}>Masukan Pengeluaran</div>
             <div style={{ fontSize: 12, color: MT, marginBottom: 8 }}>Catat pengeluaran dari Petty Cash. Pendapatan penjualan tidak menambah saldo ini.</div>
@@ -187,7 +190,7 @@ export default function ModalStack({
               <button onClick={handleSaveExpense} disabled={cannotSaveExpense} style={{ background: cannotSaveExpense ? "#a9b7b0" : G, color: W, border: "none", borderRadius: 8, padding: "10px 18px", cursor: isSavingExpense ? "wait" : cannotSaveExpense ? "not-allowed" : "pointer", fontFamily: "inherit", fontWeight: 700 }}>{isSavingExpense ? "Menyimpan..." : "Simpan"}</button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ══ MODAL: KONFIRMASI HAPUS ════════════════════════════════════════ */}

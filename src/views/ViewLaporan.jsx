@@ -17,6 +17,8 @@ import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilit
 import { hasCustomRecipe, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
 import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, stockPeriod, withLegacyOutflow } from "../utilities/stockReport.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
+import Modal from "../components/Modal.jsx";
+import ConfirmationModal from "../components/modals/ConfirmationModal.jsx";
 
 function AttendanceReportSection({ toast_, currentUser }) {
   const [rows, setRows] = useState([]);
@@ -254,6 +256,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const [detailType, setDetailType] = useState(null);
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState(null);
   const [selectedIncomeMethod, setSelectedIncomeMethod] = useState(null);
+  const [settleAsk, setSettleAsk] = useState(null);
 
   const getExpenseCategoryLabel = (key) => {
     const normalizedKey = String(key || "lainnya").trim();
@@ -263,6 +266,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const cashFlow = showCashFlow ? buildCashFlow(shiftTrx, selectedShiftList, getExpenseCategoryLabel, labelOf) : null;
 //Pelunasan manual (buku hutang): tandai piutang pelanggan jadi lunas.
   const handleSettleDebt = async (debt) => {
+    setSettleAsk(null);
     const name = String(debt?.name || "").trim();
     if (!name) return;
     const targets = (shiftTrx || []).filter((t) => {
@@ -274,7 +278,6 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       return total - bayar > 0;
     });
     if (!targets.length) { if (toast_) toast_("Tidak ada piutang untuk ditandai lunas.", "info"); return; }
-    if (typeof window !== "undefined" && window.confirm && !window.confirm(`Tandai lunas piutang "${name}" sebesar ${fmt(debt.total)}`)) return;
     try {
       for (const t of targets) {
         await api.settleTrx(t.id, currentUser?.username || null);
@@ -697,7 +700,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
                       <span style={{color:"#dc2626"}}>{fmt(d.total)}</span>
                       <button
                         type="button"
-                        onClick={() => handleSettleDebt(d)}
+                        onClick={() => setSettleAsk(d)}
                         style={{background:G,color:"#fff",border:"none",borderRadius:8,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer"}}
                       >Tandai Lunas</button>
                     </span>
@@ -713,7 +716,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
 
       {selectedExpenseCategory && (
-        <div onClick={() => setSelectedExpenseCategory(null)} style={{position:"fixed", inset:0, background:"rgba(17,24,39,0.28)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:50, padding:16}}>
+        <Modal label="Rincian pengeluaran" onClose={() => setSelectedExpenseCategory(null)}
+          style={{position:"fixed", inset:0, background:"rgba(17,24,39,0.28)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:50, padding:16}}>
           <div onClick={(e) => e.stopPropagation()} style={{width:"min(420px, 92vw)", background:W, border:`1px solid ${BD}`, borderRadius:12, boxShadow:"0 18px 50px rgba(0,0,0,0.18)", padding:"14px 16px"}}>
             <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10}}>
               <div style={{fontSize:12,fontWeight:700,color:TX}}>{selectedExpenseCategory.label}</div>
@@ -729,11 +733,12 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
               ))}
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {selectedIncomeMethod && (
-        <div onClick={() => setSelectedIncomeMethod(null)} style={{position:"fixed", inset:0, background:"rgba(17,24,39,0.28)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:50, padding:16}}>
+        <Modal label="Rincian pemasukan" onClose={() => setSelectedIncomeMethod(null)}
+          style={{position:"fixed", inset:0, background:"rgba(17,24,39,0.28)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:50, padding:16}}>
           <div onClick={(e) => e.stopPropagation()} style={{width:"min(420px, 92vw)", background:W, border:`1px solid ${BD}`, borderRadius:12, boxShadow:"0 18px 50px rgba(0,0,0,0.18)", padding:"14px 16px"}}>
             <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10}}>
               <div style={{fontSize:12,fontWeight:700,color:TX}}>{selectedIncomeMethod}</div>
@@ -749,7 +754,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
               ))}
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Breakdown per metode - dynamic from settings */}
@@ -837,6 +842,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           </div>
         ))}
       </div>
+      <ConfirmationModal isOpen={!!settleAsk} message={settleAsk ? `Tandai lunas piutang "${settleAsk.name}" sebesar ${fmt(settleAsk.total)}?` : ""}
+        onConfirm={() => handleSettleDebt(settleAsk)} onCancel={() => setSettleAsk(null)} />
     </div>
   );
 }

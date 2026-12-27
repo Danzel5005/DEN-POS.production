@@ -5,6 +5,7 @@ import { METODE_COLORS, G, OR, W, BD, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PAL
 import { resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
 import { isFreeTrx } from "../../utilities/calculations.js";
 import { formatItemModifiers, formatItemNote } from "../../../electron/modifier-format.js";
+import Modal from "../Modal.jsx";
 
 export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null, receiptStyle = "resto" }) {
   const [isPrinting, setIsPrinting] = useState(false);
@@ -43,7 +44,8 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
+    <Modal label="Struk" onClose={isPrinting ? undefined : () => setReceipt(null)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, width:295, borderRadius:RADIUS.lg, boxShadow:"0 20px 60px rgba(0,0,0,0.3)", display:"flex", flexDirection:"column", maxHeight:"80vh", padding:0, fontFamily:"'Courier New',monospace", position:"relative" }}>
         {isPrinting && (
           <div style={{ position:"absolute", inset:0, background:"rgba(255,255,255,0.93)", zIndex:5, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
@@ -219,6 +221,6 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

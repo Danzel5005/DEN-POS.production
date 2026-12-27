@@ -4,6 +4,7 @@ import { NON_SALES_CODES } from "../../constants/nonSales.js";
 import { buildKodePatch } from "../../utilities/trxKode.js";
 import { fmt } from "../../utilities/receipt.js";
 import { api } from "../../utilities/utils.js";
+import Modal from "../Modal.jsx";
 
 const lbl = { fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display: "block" };
 
@@ -40,7 +41,8 @@ export default function KodeModal({ trx, settings, users = [], actor = "", onClo
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 310 }} onClick={() => { if (!saving) onClose(); }}>
+    <Modal label="Ubah Kode dan Kategori" onClose={saving ? undefined : onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 310 }}>
       <div role="dialog" aria-label="Ubah Kode & Kategori" style={{ background: W, borderRadius: RADIUS.lg, padding: 20, width: 400, maxWidth: "95vw", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ fontSize: 16, fontWeight: 700, color: G }}>Ubah Kode &amp; Kategori</div>
         <div style={{ fontSize: 12, color: MT, marginBottom: 14 }}>#{trx.id}</div>
@@ -80,6 +82,6 @@ export default function KodeModal({ trx, settings, users = [], actor = "", onClo
           <button onClick={save} disabled={!patch || saving} style={{ flex: 1, padding: 9, background: patch && !saving ? G : "#6b6b66", color: W, border: "none", borderRadius: RADIUS.md, cursor: patch && !saving ? "pointer" : "not-allowed", fontWeight: 700, fontFamily: "inherit" }}>{saving ? "Menyimpan..." : "Simpan"}</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

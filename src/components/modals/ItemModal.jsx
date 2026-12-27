@@ -2,6 +2,7 @@ import { fmt } from "../../utilities/receipt.js";
 import { G, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { isAdvancedFeatureOn } from "../../constants/advancedFeatures.js";
 import { modalInfo } from "../../utilities/resepHpp.js";
+import Modal from "../Modal.jsx";
 
 export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = null, advancedData = null, stokResep = {} }) {
   // Gunakan fmt dari prop kalau ada (backward compat), fallback ke import lokal
@@ -22,10 +23,8 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
   const stokAuto = menuH.editTarget ? stokResep[String(menuH.editTarget.id)] : null;
 
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}
-      onClick={e => { if (e.target === e.currentTarget) menuH.setItemModal(false); }}
-    >
+    <Modal label="Data menu" onClose={() => menuH.setItemModal(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"18px", width:400, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)", maxHeight:"92vh", overflowY:"auto" }}>
 
         {/* Header */}
@@ -204,6 +203,6 @@ export default function ItemModal({ menuH, photoRef, fmt: fmtProp, settingsH = n
           style={{ width:"100%", padding:10, background:G, color:W, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
         >{menuH.editTarget ? "Simpan Perubahan" : "Tambahkan ke Menu"}</button>
       </div>
-    </div>
+    </Modal>
   );
 }

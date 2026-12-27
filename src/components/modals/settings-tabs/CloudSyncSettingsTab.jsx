@@ -5,6 +5,7 @@ import {
 } from "../../../constants/design.js";
 import { isAdmin } from "../../../utilities/permissions.js";
 import { SaveButton } from "./shared.jsx";
+import ConfirmationModal from "../ConfirmationModal.jsx";
 
 // CloudSyncSettingsTab — UI admin untuk pairing + kirim data ke cloud
 // (PLAN-WEBSYNC). Auto-send tiap 5 menit dijalankan di main process; tab ini
@@ -86,6 +87,7 @@ async function copyText(text, toast_) {
 }
 
 export function CloudSyncSettingsTab({ authH, deviceH }) {
+  const [askRotate, setAskRotate] = useState(false);
   // deviceH disuntik dari SettingsPanel; kalau tidak ada (mis. di luar modal) → pesan.
   const d = deviceH;
   const admin = isAdmin(authH?.currentUser);
@@ -231,9 +233,7 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
           </button>
           <button
             style={{ ...ghostBtn(false), color: COLOR_PALETTE.danger, borderColor: COLOR_PALETTE.danger }}
-            onClick={() => {
-              if (window.confirm("Regenerasi kredensial? Perangkat harus dipasangkan ulang dari awal.")) d.rotate();
-            }}
+            onClick={() => setAskRotate(true)}
           >
             Regenerasi kredensial
           </button>
@@ -251,6 +251,8 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
           </div>
         )}
       </Section>
+      <ConfirmationModal isOpen={askRotate} message="Regenerasi kredensial? Perangkat harus dipasangkan ulang dari awal."
+        onConfirm={() => { setAskRotate(false); d.rotate(); }} onCancel={() => setAskRotate(false)} />
     </div>
   );
 }

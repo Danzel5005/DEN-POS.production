@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { G, W, BD, TX, MT, inp, RADIUS, COLOR_PALETTE } from "../../constants/design.js";
 import { VOID_REASONS } from "../../hooks/useHistoryVoid.js";
+import Modal from "../Modal.jsx";
 
 // VoidModal — confirmation dialog for marking a transaction as void.
 // Void never deletes the sale: it flags it so reports exclude it while the
@@ -14,8 +15,8 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 	const canVoid = !!voidReason && !!String(voidApprovedBy || "").trim() && !isVoiding;
 
 	return (
-		<div style={{ position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:310 }}
-			onClick={() => { if (!isVoiding) onClose?.(); }}>
+		<Modal label="Void transaksi" onClose={isVoiding ? undefined : onClose}
+		  style={{ position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:310 }}>
 			<div style={{background:W,borderRadius:RADIUS.lg,padding:"20px",width:400,maxWidth:"95vw",boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}
 				onClick={(e) => e.stopPropagation()}>
 				<div style={{ fontSize: 18, fontWeight: 700, color: COLOR_PALETTE.danger, marginBottom: 4 }}>Void Transaksi #{voidTargetId}</div>
@@ -52,7 +53,7 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 					</button>
 				</div>
 			</div>
-		</div>
+		</Modal>
 	);
 };
 

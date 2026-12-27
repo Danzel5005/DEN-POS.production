@@ -412,6 +412,7 @@ function KasirWorkspace() {
       const tagName = e.target.tagName;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tagName)) return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
       switch (e.key.toUpperCase()) {
         case "K": navigate("menu"); break;
         case "O": navigate("bills"); break;

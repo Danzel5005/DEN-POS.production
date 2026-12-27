@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { G, W, BD, LT, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { api } from "../../utilities/utils.js";
+import Modal from "../Modal.jsx";
 
 // OpnameModal — hitung stok fisik. Daftar item berstok (bukan tak terbatas)
 // dengan input hasil hitung; selisih dihitung otomatis dan disimpan sebagai
@@ -51,8 +52,8 @@ export default function OpnameModal({ menu, onClose, onDone, toast_ }) {
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}
-      onClick={onClose}>
+    <Modal label="Stok opname" onClose={busy ? undefined : onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, width:"min(560px, 94vw)", maxHeight:"90vh", display:"flex", flexDirection:"column", boxShadow:"0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}>
         <div style={{ padding:"12px 16px", borderBottom:`1px solid ${BD}`, ...row }}>
@@ -64,7 +65,7 @@ export default function OpnameModal({ menu, onClose, onDone, toast_ }) {
         </div>
 
         <div style={{ padding:"9px 16px", borderBottom:`1px solid ${BD}` }}>
-          <input id="opname-search" name="opnameSearch" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari item..."
+          <input data-nodirty id="opname-search" name="opnameSearch" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari item..."
             style={{ width:"100%", border:`1px solid ${BD}`, borderRadius:RADIUS.sm, padding:"7px 9px", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, boxSizing:"border-box" }} />
         </div>
 
@@ -99,6 +100,6 @@ export default function OpnameModal({ menu, onClose, onDone, toast_ }) {
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { FALLBACK_TAG_KEY, resolveTagReference } from "../../utilities/categoryTags.js";
+import Modal from "../Modal.jsx";
 
 // TagManager — CRUD tag registry. Rename hanya mengubah label (key stabil),
 // tag "Lainnya" terkunci, dan menghapus tag memindahkan kategorinya ke
@@ -37,10 +38,8 @@ export default function TagManager({ settingsH, menuH, onClose }) {
   };
 
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:500 }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
+    <Modal label="Kelola tag" onClose={onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:500 }}>
       <div data-testid="tag-manager" style={{ background:W, borderRadius:RADIUS.lg, padding:"20px", width:420, maxWidth:"95vw", maxHeight:"85vh", overflowY:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ ...row, marginBottom:14 }}>
           <span style={{ fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, color:G }}>Kelola Tag</span>
@@ -125,6 +124,6 @@ export default function TagManager({ settingsH, menuH, onClose }) {
           <button onClick={submitNew} style={{ padding:"8px 14px", background:G, color:W, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}>+ Tambah</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

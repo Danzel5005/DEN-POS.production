@@ -1,9 +1,17 @@
+import { useState } from "react";
 import { fmt, getCashPaymentNote } from "../../utilities/receipt.js";
 import { formatItemNote } from "../../../electron/modifier-format.js";
 import { EMPTY_NON_SALES, NON_SALES_CODES } from "../../constants/nonSales.js";
 import { G, OR, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
+
+// Uang pas plus pecahan di atas total, paling banyak empat tombol.
+export const quickCash = (total) => [...new Set([total, ...[5000, 10000, 20000, 50000, 100000].map((step) => Math.ceil(total / step) * step)])]
+  .filter((amount) => amount >= total && amount > 0)
+  .slice(0, 4);
 
 export default function PayModal({ cartH, processPayment, setPayModal, paymentMethods = [], receiptAdditionals = [], paxEnabled = false, tableEnabled = false, customer, customerEnabled = true, users = [] }) {
+  const [paying, setPaying] = useState(false);
   const nonSales = cartH.nonSalesMode || EMPTY_NON_SALES;
   const nonSalesLabel = NON_SALES_CODES.find((entry) => entry.kode === nonSales.kode)?.label || "";
   const setNonSales = (patch) => cartH.setNonSalesMode?.((prev) => ({ ...(prev || nonSales), ...patch }));
@@ -20,7 +28,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
 
   // Category labels and colors
   const categoryConfig = {
-    cash: { label: "TUNAI", color: COLOR_PALETTE.secondary, colorLight: COLOR_PALETTE.secondaryLight },
+    cash: { label: "TUNAI", color: "#8a5a00", colorLight: COLOR_PALETTE.secondaryLight },
     debit: { label: "DEBIT", color: COLOR_PALETTE.info, colorLight: COLOR_PALETTE.infoLight },
     qris: { label: "QRIS", color: G, colorLight: COLOR_PALETTE.primaryLight },
     custom: { label: "LAINNYA", color: COLOR_PALETTE.warning, colorLight: "#fff3e0" },
@@ -45,10 +53,8 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
   const cashPaymentColor = cashPaymentNote?.startsWith("Kurang") ? COLOR_PALETTE.danger : G;
 
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}
-      onClick={e => { if (e.target === e.currentTarget) setPayModal(false); }}
-    >
+    <Modal label="Pembayaran" onClose={paying ? undefined : () => setPayModal(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, width:400, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)", display:"flex", flexDirection:"column", maxHeight:"80vh", padding:0 }}>
 
         {/* Header */}
@@ -66,9 +72,7 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
                       </span>
                     ))}
                 </>
-              ) : (
-                <span>—</span>
-              )}
+              ) : null}
               {cartH.activeBill ? ` · Bill #${cartH.activeBill.id}` : ""}
             </span>
           </div>
@@ -77,9 +81,9 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
         {/* Body (scrollable) */}
         <div style={{ padding:"0 20px 20px 20px", overflowY:"auto", flex:"1 1 auto" }}>
 
-          {(customerEnabled || tableEnabled || paxEnabled) && (
+          {((customerEnabled && customer?.name) || tableEnabled || paxEnabled) && (
             <div style={{ background: COLOR_PALETTE.infoLight, borderRadius:RADIUS.md, padding:"8px 11px", marginBottom:11, fontSize:TYPOGRAPHY.label.fontSize, color:TX }}>
-              {customerEnabled && <div>Nama Pelanggan: <b>{customer?.name || "-"}</b></div>}
+              {customerEnabled && customer?.name && <div>Nama Pelanggan: <b>{customer.name}</b></div>}
               {tableEnabled && <div>Table: <b>{cartH.tableNumber || "-"}</b></div>}
               {paxEnabled && <div>Pax: <b>{Number(cartH.pax) > 0 ? cartH.pax : "-"}</b></div>}
             </div>
@@ -170,16 +174,24 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
               id="pay-amount"
               name="payAmount"
               type="text"
+              inputMode="numeric"
               value={cartH.paid}
               onChange={e => cartH.setPaid(e.target.value.replace(/\D/g, ""))}
               placeholder="Masukkan jumlah uang..."
               autoFocus
               style={{ ...inp, fontSize:TYPOGRAPHY.body.fontSize, marginBottom:8, border:`2px solid ${cartH.paidNum >= cartH.total ? "#a8d5b8" : BD}` }}
             />
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:8 }}>
+              {quickCash(cartH.total).map((amount) => (
+                <button key={amount} type="button" className="btn btn-ghost" style={{ flex:"1 1 auto" }} onClick={() => cartH.setPaid(String(amount))}>
+                  {amount === cartH.total ? "Uang pas" : fmt(amount)}
+                </button>
+              ))}
+            </div>
             {hasCashPayment && (
               <div style={{ background:cashPaymentNote?.startsWith("Kurang") ? COLOR_PALETTE.dangerLight : COLOR_PALETTE.primaryLight, border:`1px solid ${cashPaymentNote?.startsWith("Kurang") ? COLOR_PALETTE.danger : "#a8d5b8"}`, borderRadius:RADIUS.md, padding:"7px 10px", marginBottom:8, ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentColor }}>
                 <span>{cashPaymentLabel}</span>
-                {!cashPaymentNote && <span style={{ fontWeight:700 }}>{fmt(cartH.paidNum)}</span>}
+                {!cashPaymentNote && <span style={{ fontWeight:700, fontSize:24 }}>{fmt(cartH.paidNum)}</span>}
               </div>
             )}
           </>)}
@@ -220,13 +232,13 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
             >Batal</button>
             {!processPayment.__isAsync ? (
               <button
-                onClick={processPayment}
+                onClick={() => { setPaying(true); Promise.resolve(processPayment()).finally(() => setPaying(false)); }}
                 disabled={!cartH.canPay}
                 style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : LT, color:cartH.canPay ? TX : MT, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
               >Konfirmasi Bayar</button>
             ) : (
               <button
-                onClick={() => processPayment().then(() => setPayModal(false))}
+                onClick={() => { setPaying(true); processPayment().then(() => setPayModal(false)).finally(() => setPaying(false)); }}
                 disabled={!cartH.canPay}
                 style={{ padding:10, border:"none", borderRadius:RADIUS.md, background:cartH.canPay ? OR : LT, color:cartH.canPay ? TX : MT, cursor:cartH.canPay ? "pointer" : "not-allowed", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
               >Konfirmasi Bayar</button>
@@ -234,6 +246,6 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

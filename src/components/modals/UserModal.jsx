@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { G, W, LT, BD, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 export default function UserModal({ authH, setUserModal }) {
   const { users, addUser, deleteUser, currentUser } = authH;
@@ -16,10 +17,8 @@ export default function UserModal({ authH, setUserModal }) {
   };
 
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}
-      onClick={e => { if (e.target === e.currentTarget) setUserModal(false); }}
-    >
+    <Modal label="Kelola pengguna" onClose={() => setUserModal(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"18px", width:420, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)", maxHeight:"92vh", overflowY:"auto" }}>
 
         {/* Header */}
@@ -107,7 +106,7 @@ export default function UserModal({ authH, setUserModal }) {
           >+ Tambah Pengguna</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

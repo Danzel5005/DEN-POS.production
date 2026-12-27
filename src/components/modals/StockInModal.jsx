@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { G, W, BD, LT, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { api } from "../../utilities/utils.js";
+import Modal from "../Modal.jsx";
 
 // StockInModal — catat stok masuk (restock) untuk satu item.
 // Dibuka dari StockAlertPanel (tombol "Stok Masuk") atau dari baris item.
@@ -45,8 +46,8 @@ export default function StockInModal({ item, onClose, onDone, toast_ }) {
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}
-      onClick={onClose}>
+    <Modal label="Stok masuk" onClose={busy ? undefined : onClose}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.35)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg || RADIUS.md, width:"min(420px, 92vw)", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}>
         <div style={{ padding:"12px 16px", borderBottom:`1px solid ${BD}`, ...row }}>
@@ -97,6 +98,6 @@ export default function StockInModal({ item, onClose, onDone, toast_ }) {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
