@@ -11,7 +11,7 @@ export function ReceiptSettingsTab({ settingsH }) {
   const headerText = settingsH.settings.receiptHeaderText || "";
   const footerText = settingsH.settings.receiptFooterText || "";
   const headerFooterCard = <div style={{ padding: 12, background: COLOR_PALETTE.infoLight, borderRadius: RADIUS.md, marginBottom: 12, border: "1px solid #b8ccf0" }}>
-    <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, marginBottom: 4 }}>🏪 Header &amp; Footer Resi</div>
+    <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, marginBottom: 4 }}>Header &amp; Footer Struk</div>
     <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 10 }}>Atur teks tambahan di bawah logo (header) dan di bagian paling bawah resi (footer). Logo diubah lewat tab "Nama Warung" atau klik logo di header aplikasi.</div>
     <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600, color: G, marginBottom: 6 }}>Header (di bawah logo):</div>
     <textarea id="receipt-header-text" name="receiptHeaderText" autoComplete="off" rows={2} value={settingsH.receiptHeaderInput} onChange={(event) => settingsH.setReceiptHeaderInput(event.target.value)} placeholder={"Contoh: Cabang Sukamaju\nTelp/WA: 0812-xxxx-xxxx"} style={{ ...fieldStyle, width: "100%", resize: "vertical", fontFamily: "inherit", marginBottom: 6, boxSizing: "border-box" }} />
@@ -28,7 +28,7 @@ export function ReceiptSettingsTab({ settingsH }) {
   </div>;
   const receiptStyle = settingsH.settings.receiptStyle === "warung" ? "warung" : "resto";
   const styleCard = <div style={{ padding: 12, background: LT, borderRadius: RADIUS.md, marginBottom: 12, border: `1px solid ${BD}` }}>
-    <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, marginBottom: 8 }}>🧾 Gaya Resi</div>
+    <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, marginBottom: 8 }}>Gaya Struk</div>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>{[["warung", "Warung", "Kategori di baris item, total per tag di bawah."], ["resto", "Resto", "Ringkas, satu baris SUBTOTAL ITEMS."]].map(([key, label, hint]) => <div key={key}>
       <button type="button" aria-pressed={receiptStyle === key} onClick={() => settingsH.setReceiptStyle(key)} style={{ width: "100%", padding: 8, background: receiptStyle === key ? G : BD, color: receiptStyle === key ? W : MT, border: 0, borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700 }}>{label}</button>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 5 }}>{hint}</div>

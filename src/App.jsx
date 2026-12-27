@@ -24,6 +24,7 @@ import { useBills } from "./hooks/useBills.js";
 import { useCart } from "./hooks/useCart.js";
 import { useHistory } from "./hooks/useHistory.js";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner.js";
+import { useMediaQuery } from "./hooks/useMediaQuery.js";
 import { useCustomers } from "./hooks/useCustomers.js";
 import { useReceiptPrinting } from "./hooks/useReceiptPrinting.js";
 import { useAdvancedData } from "./hooks/useAdvancedData.js";
@@ -337,10 +338,8 @@ function KasirWorkspace() {
   const [receipt, setReceipt]   = useState(null);
   const [kodeTrx, setKodeTrx]   = useState(null); // transaksi yang sedang diubah Kode & Kategorinya
 
-  const [dataPath, setDataPath] = useState("");
   const dataLoadedRef = useRef(false);
 
-  const logoRef   = settingsH.logoRef;
   const searchRef = useRef();
   useBarcodeScanner({
     menu: menuH.menu,
@@ -372,9 +371,9 @@ function KasirWorkspace() {
     if (!licenseH.licenseStatus?.valid || dataLoadedRef.current) return;
     dataLoadedRef.current = true;
     (async () => {
-      const [savedMenu, savedLogo, savedBills, savedCats, savedSettings, dp, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
+      const [savedMenu, savedLogo, savedBills, savedCats, savedSettings, savedShifts, savedUsers, savedCustomers, savedResep, savedBahanBaku, savedSupplier, savedLoyalty] = await Promise.all([
         api.loadMenu(), api.loadLogo(), api.loadBills(),
-        api.loadCats(), api.loadSettings(), api.getDataPath(), api.loadShifts(), api.loadUsers(), api.loadCustomers(),
+        api.loadCats(), api.loadSettings(), api.loadShifts(), api.loadUsers(), api.loadCustomers(),
         api.loadResep(), api.loadBahanBaku(), api.loadSupplier(), api.loadLoyaltyTiers(),
       ]);
       // Riwayat TIDAK dimuat penuh saat startup: api.loadTrx() menarik seluruh
@@ -389,9 +388,20 @@ function KasirWorkspace() {
       authH.loadInitial(savedShifts, savedUsers);
       customersH.loadInitial(savedCustomers);
         advDataH.loadInitial(savedResep, savedBahanBaku, savedSupplier, savedLoyalty);
-      setDataPath(dp);
     })();
   }, [licenseH.licenseStatus?.valid]);
+
+  // ── Layar ≥1200px: keranjang jadi panel tetap dan tampil kecuali disembunyikan.
+  // Di bawah itu tetap laci yang dibuka lewat drawerOpen.
+  const cartDocked = useMediaQuery("(min-width: 1200px)");
+  const [cartHidden, setCartHidden] = useState(false);
+  const cartOpen = cartDocked ? !cartHidden : cartH.drawerOpen;
+  const setCartOpen = useCallback((open) => {
+    if (cartDocked) setCartHidden(!open);
+    cartH.setDrawerOpen(open);
+  }, [cartDocked, cartH.setDrawerOpen]);
+  // Memuat open bill memanggil setDrawerOpen(true); tampilkan lagi panelnya.
+  useEffect(() => { if (cartH.drawerOpen) setCartHidden(false); }, [cartH.drawerOpen]);
 
   // ── Hotkeys
   useEffect(() => {
@@ -399,6 +409,7 @@ function KasirWorkspace() {
       const tagName = e.target.tagName;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tagName)) return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
       switch (e.key.toUpperCase()) {
         case "K": navigate("menu"); break;
         case "O": navigate("bills"); break;
@@ -406,13 +417,13 @@ function KasirWorkspace() {
         case "L": navigate("laporan"); break;
         case "M": navigate("kelola"); break;
         case "F": navigate("fitur-lanjutan"); break;
-        case "P": cartH.setDrawerOpen(d => !d); break;
+        case "P": setCartOpen(!cartOpen); break;
         case "/": e.preventDefault(); navigate("menu"); setTimeout(() => searchRef.current?.focus(), 80); break;
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [navigate]);
+  }, [navigate, cartOpen, setCartOpen]);
 
   // ── Wiring lintas-hook (pengganti fungsi lama yang dulu di satu scope)
   // Semua dibungkus useCallback supaya stabil sebagai props ke views/ yang
@@ -437,7 +448,7 @@ function KasirWorkspace() {
     };
 
     if (duplicate) {
-      const addToExisting = await askConfirm(`Nomor table ${table} sudah ada, apakah ingin menambahkan item ini pada nomor table tersebut?`);
+      const addToExisting = await askConfirm(`Nomor meja ${table} sudah ada, apakah ingin menambahkan item ini pada meja tersebut?`);
       if (addToExisting) {
         const saved = await cartH.saveOpenBill({ ...options, mergeBillId: duplicate.id });
         if (saved) {
@@ -451,7 +462,7 @@ function KasirWorkspace() {
       cartH.setActiveBill(null);
       cartH.setTableNumber("");
       cartH.setDrawerOpen(true);
-      toastH.toast_("Nomor Table dikosongkan. Isi data keranjang lalu simpan Open Bill.", "ok");
+      toastH.toast_("Nomor meja dikosongkan. Isi data keranjang lalu simpan Open Bill.", "ok");
       return false;
     }
 
@@ -599,6 +610,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
   } else {
     content = (
     <div
+     className="workspace-root"
      style={{
       height:"100vh",
       display:"flex",
@@ -617,18 +629,17 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         historyH={historyH}
         view={view}
         navigate={navigate}
-        logoRef={logoRef}
         changeShiftJenis={changeShiftJenis}
       />
       <UpdateBanner state={appUpdate.state} blockReason={updateBlocked} onInstall={installUpdate} />
       {isSandboxShift(authH.activeShift) && (
-        <div role="status" style={{background:"#fff3d6",borderBottom:"1px solid #f0c36d",color:"#805b00",padding:"5px 16px",fontSize:11,fontWeight:700,textAlign:"center",flexShrink:0}}>
+        <div role="status" style={{background:"#fff3d6",borderBottom:"1px solid #f0c36d",color:"#805b00",padding:"5px 16px",fontSize:12,fontWeight:700,textAlign:"center",flexShrink:0}}>
           SHIFT UJI COBA · Transaksi dan stok kembali seperti semula saat shift ditutup · Sync Cloud dihentikan
         </div>
       )}
 
       {/* ══ BODY ══════════════════════════════════════════════════════════════ */}
-      <div style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>
+      <div className="workspace-body" style={{flex:1,display:"flex",overflow:"hidden",position:"relative"}}>
 
         <Suspense fallback={<AppSkeleton />}>
 
@@ -639,7 +650,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             search={menuH.search} setSearch={menuH.setSearch} displayMenu={menuH.displayMenu} cats={menuH.cats}
             cashDrawer={settingsH.settings.cashDrawer} printerName={settingsH.settings.printerName} currentUser={authH.currentUser}
             canManualOpenCashDrawer={!!window.kasirAPI && !window.kasirAndroid && isAdmin(authH.currentUser)} toast_={toastH.toast_}
-            cart={cartH.cart} drawerOpen={cartH.drawerOpen} setDrawerOpen={cartH.setDrawerOpen}
+            cart={cartH.cart} drawerOpen={cartOpen} setDrawerOpen={setCartOpen} docked={cartDocked}
             receiptAdditionalValues={cartH.receiptAdditionalValues} receiptAdditionals={cartH.receiptAdditionals} updateReceiptAdditionalValue={cartH.updateReceiptAdditionalValue}
             pax={cartH.pax} setPax={cartH.setPax} tableNumber={cartH.tableNumber} setTableNumber={cartH.setTableNumber}
             paxEnabled={settingsH.settings.receiptPaxEnabled === true} tableEnabled={settingsH.settings.receiptTableEnabled === true}
@@ -707,6 +718,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             onEditKode={isAdmin(authH.currentUser) ? setKodeTrx : null}
             nonSalesEnabled={settingsH.settings.nonSalesEnabled !== false}
             setReceipt={setReceipt}
+            paxEnabled={settingsH.settings.receiptPaxEnabled === true}
             // New: shift-based view
             viewMode={historyH.viewMode} setViewMode={historyH.setViewMode}
             shiftIdFilter={historyH.shiftIdFilter} setShiftIdFilter={historyH.setShiftIdFilter}
@@ -771,10 +783,8 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       </div>
 
       {/* FOOTER */}
-      <footer style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",...row,flexShrink:0}}>
-        <span style={{fontSize:9,color:MT}}>Terima kasih berkunjung ke <span style={{color:OR,fontWeight:600}}>{settingsH.settings.warungName || "Warung"}</span></span>
-        {dataPath&&<span style={{fontSize:8,color:"#ccc",overflow:"hidden",textOverflow:"ellipsis",maxWidth:300}}>{dataPath}</span>}
-        <span style={{fontSize:9,color:MT}}>v{APP_VERSION}</span>
+      <footer className="workspace-footer" style={{background:W,borderTop:`1px solid ${BD}`,padding:"3px 16px",display:"flex",justifyContent:"flex-end",flexShrink:0}}>
+        <span style={{fontSize:12,color:MT}}>v{APP_VERSION}</span>
       </footer>
 
       <ModalStack

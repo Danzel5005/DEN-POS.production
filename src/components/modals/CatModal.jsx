@@ -2,6 +2,7 @@ import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { FALLBACK_TAG_KEY, resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
 import TagManager from "./TagManager.jsx";
+import Modal from "../Modal.jsx";
 
 export default function CatModal({ menuH, settingsH }) {
   const [tagModalCat, setTagModalCat] = useState(null);
@@ -34,10 +35,8 @@ export default function CatModal({ menuH, settingsH }) {
   };
 
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}
-      onClick={e => { if (e.target === e.currentTarget) menuH.setCatModal(false); }}
-    >
+    <Modal label="Kelola kategori" onClose={() => menuH.setCatModal(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"20px", width:380, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
 
         {/* Header */}
@@ -127,9 +126,8 @@ export default function CatModal({ menuH, settingsH }) {
 
         {/* Tag Modal */}
         {tagModalCat && (
-          <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}
-            onClick={e => { if (e.target === e.currentTarget) setTagModalCat(null); }}
-          >
+          <Modal label="Atur tag kategori" onClose={() => setTagModalCat(null)}
+            style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:400 }}>
             <div style={{ background:W, borderRadius:RADIUS.lg, padding:"20px", width:320, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
               <div style={{ ...row, marginBottom:14 }}>
                 <span style={{ fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, color:G }}>Tambah Tag</span>
@@ -171,7 +169,7 @@ export default function CatModal({ menuH, settingsH }) {
               </div>
 
             </div>
-          </div>
+          </Modal>
         )}
 
         {showTagManager && (
@@ -195,6 +193,6 @@ export default function CatModal({ menuH, settingsH }) {
           >+ Tambah</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

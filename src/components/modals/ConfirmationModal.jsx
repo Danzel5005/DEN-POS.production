@@ -1,20 +1,12 @@
-import { useCallback, useEffect } from "react";
 import { G, W, BD, MT, TX, LT, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 function ConfirmationModal({ isOpen, onConfirm, onCancel, title, message, confirmText = "Ya", cancelText = "Tidak" }) {
-  useEffect(() => {
-    const handleEsc = (e) => {
-      if (e.key === "Escape" && isOpen) onCancel();
-    };
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, [isOpen, onCancel]);
-
   if (!isOpen) return null;
 
   return (
-    <div style={styles.overlay} onClick={onCancel}>
-      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+    <Modal label={title || "Konfirmasi"} onClose={onCancel} style={styles.overlay}>
+      <div style={styles.modal}>
         <div style={styles.header}>
           <h3 style={styles.title}>{title || "Konfirmasi"}</h3>
           <button style={styles.closeButton} onClick={onCancel}>
@@ -35,7 +27,7 @@ function ConfirmationModal({ isOpen, onConfirm, onCancel, title, message, confir
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

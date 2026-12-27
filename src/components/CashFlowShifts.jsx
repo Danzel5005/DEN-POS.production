@@ -5,7 +5,7 @@ import { fmt } from "../utilities/receipt.js";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { G, W, BD, TX, MT } from "../constants/design.js";
 
-const card = { background: W, border: `1px solid ${BD}`, borderRadius: 9, padding: "12px 14px" };
+const card = { background: W, border: `1px solid ${BD}`, borderRadius: 8, padding: "12px 14px" };
 const button = { padding: "8px 12px", background: W, color: G, border: `1px solid ${BD}`, borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700 };
 
 export function filterCashFlowShifts(shifts, search) {
@@ -42,20 +42,20 @@ export function CashFlowShift({ shift, loadAllForReport, labelExpense, labelInco
   return (
     <section aria-label={`Arus kas Shift ${shift.shiftNum}`} style={{ ...card, display: "grid", gap: 10, minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: TX }}>Shift {shift.shiftNum} · {shift.hari} {shift.tgl} {shift.bln} {shift.thn}</div>
-      <div style={{ fontSize: 11, color: MT }}>{shift.startJam}{shift.endJam ? `–${shift.endJam}` : ""} · {shift.operator || shift.username || "-"}{shift.username ? ` (@${shift.username})` : ""} · {shift.status === "open" ? "Aktif" : "Ditutup"}</div>
+      <div style={{ fontSize: 12, color: MT }}>{shift.startJam}{shift.endJam ? `–${shift.endJam}` : ""} · {shift.operator || shift.username || "-"}{shift.username ? ` (@${shift.username})` : ""} · {shift.status === "open" ? "Aktif" : "Ditutup"}</div>
       {!result ? <div role="status">Memuat arus kas…</div> : result.error ? (
         <div role="alert">Gagal memuat arus kas. <button type="button" style={button} onClick={() => setAttempt(n => n + 1)}>Coba lagi</button></div>
       ) : (
         <>
-          {multiDay && <div style={{ fontSize: 11, color: "#b87a00" }}>Data shift mencakup lebih dari sehari ({cashFlow.spanDays} hari berisi data). Grafik ditampilkan per hari.</div>}
+          {multiDay && <div style={{ fontSize: 12, color: "#8a5a00" }}>Data shift mencakup lebih dari sehari ({cashFlow.spanDays} hari berisi data). Grafik ditampilkan per hari.</div>}
           {cashFlow.hasData ? <CashFlowChart mode={multiDay ? "day" : "hour"} data={multiDay ? cashFlow.daily : null} hourly={cashFlow.hourly} hourRange={hourRange} /> : <div style={{ color: MT, fontSize: 12 }}>Belum ada data arus kas pada shift ini.</div>}
           {[["Pemasukan per Sumber", cashFlow.incomeBySource], ["Pengeluaran per Kategori", cashFlow.expenseBySource]].map(([title, entries]) => entries.length > 0 && (
             <div key={title} style={card}>
-              <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 8 }}>{title}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>{title}</div>
               {entries.map(item => <div key={item.key} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12 }}><span>{item.label}</span><span style={{ color: MT }}>{fmt(item.total)}</span></div>)}
             </div>
           ))}
-          {cashFlow.outstanding > 0 && <div style={card}><div style={{ fontSize: 11, fontWeight: 700 }}>Piutang</div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>Total belum dibayar</span><span style={{ color: "#dc2626" }}>{fmt(cashFlow.outstanding)}</span></div></div>}
+          {cashFlow.outstanding > 0 && <div style={card}><div style={{ fontSize: 12, fontWeight: 700 }}>Piutang</div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>Total belum dibayar</span><span style={{ color: "#dc2626" }}>{fmt(cashFlow.outstanding)}</span></div></div>}
         </>
       )}
     </section>
@@ -88,7 +88,7 @@ function AllShiftsModal({ shifts, onClose, ...displayProps }) {
           <button type="button" style={button} onClick={onClose} aria-label="Tutup semua shift">Tutup</button>
         </div>
         <label style={{ display: "grid", gap: 6, fontSize: 12, marginBottom: 12 }}>Cari nomor shift atau username operator
-          <input autoFocus type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="Nomor shift / username" style={{ padding: 10, border: `1px solid ${BD}`, borderRadius: 7, font: "inherit" }} />
+          <input autoFocus type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="Nomor shift / username" style={{ padding: 10, border: `1px solid ${BD}`, borderRadius: 8, font: "inherit" }} />
         </label>
         <nav aria-label="Halaman shift" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
           <button type="button" style={button} disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Sebelumnya</button>

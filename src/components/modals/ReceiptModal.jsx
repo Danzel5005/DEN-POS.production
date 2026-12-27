@@ -5,6 +5,7 @@ import { METODE_COLORS, G, OR, W, BD, MT, TX, row, RADIUS, TYPOGRAPHY, COLOR_PAL
 import { resolveCategoryTag, resolveTagReference } from "../../utilities/categoryTags.js";
 import { isFreeTrx } from "../../utilities/calculations.js";
 import { formatItemModifiers, formatItemNote } from "../../../electron/modifier-format.js";
+import Modal from "../Modal.jsx";
 
 export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, receiptAdditionals, qrisImages, paymentMethods = [], customerEnabled = true, paxEnabled = false, tableEnabled = false, cats = [], categoryTags = null, receiptStyle = "resto" }) {
   const [isPrinting, setIsPrinting] = useState(false);
@@ -43,16 +44,17 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
+    <Modal label="Struk" onClose={isPrinting ? undefined : () => setReceipt(null)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, width:295, borderRadius:RADIUS.lg, boxShadow:"0 20px 60px rgba(0,0,0,0.3)", display:"flex", flexDirection:"column", maxHeight:"80vh", padding:0, fontFamily:"'Courier New',monospace", position:"relative" }}>
         {isPrinting && (
           <div style={{ position:"absolute", inset:0, background:"rgba(255,255,255,0.93)", zIndex:5, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
             <div style={{ width:"100%", maxWidth:240 }}>
               <div style={{ fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700, color:G, marginBottom:10, textAlign:"center" }}>
-                {progress >= 100 ? "Resi selesai" : "Mencetak resi..."}
+                {progress >= 100 ? "Struk selesai" : "Mencetak struk..."}
               </div>
               <div style={{ height:8, width:"100%", background:"#e9ecef", borderRadius:RADIUS.full, overflow:"hidden", marginBottom:8 }}>
-                <div style={{ height:"100%", width:`${progress}%`, background:`linear-gradient(90deg, ${G} 0%, ${OR} 100%)`, transition:"width 0.2s ease" }} />
+                <div style={{ height:"100%", width:`${progress}%`, background:`linear-gradient(90deg, ${G} 0%, #4a8a66 100%)`, transition:"width 0.2s ease" }} />
               </div>
               <div style={{ display:"grid", gap:6 }}>
                 {[1,2,3,4].map((s) => (
@@ -123,7 +125,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           {(customerEnabled || tableEnabled || paxEnabled) && (
             <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:TX, marginBottom:8 }}>
               {customerEnabled && <div>Nama Pelanggan: <b>{receipt.customerNama || "-"}</b></div>}
-              {tableEnabled && <div>Table: <b>{receipt.tableNumber || "-"}</b></div>}
+              {tableEnabled && <div>Meja: <b>{receipt.tableNumber || "-"}</b></div>}
               {paxEnabled && <div>Pax: <b>{Number(receipt.pax) > 0 ? receipt.pax : "-"}</b></div>}
             </div>
           )}
@@ -172,9 +174,9 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           {(receipt.service || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Service</span><span>{fmt(receipt.service)}</span></div>}
           {isFree && <div style={{ textAlign:"center", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:700, color:"#3730a3", marginTop:4 }}>GRATIS · Diskon 100%</div>}
           <div style={{ ...row, fontSize:TYPOGRAPHY.body.fontSize, fontWeight:700, marginTop:3 }}>
-            <span>TOTAL</span><span style={{ color:OR }}>{fmt(receipt.total)}</span>
+            <span>TOTAL</span><span>{fmt(receipt.total)}</span>
           </div>
-          {paymentKey === "cash" && <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentNote ? OR : G, fontWeight:700, marginTop:4 }}>
+          {paymentKey === "cash" && <div style={{ ...row, fontSize:TYPOGRAPHY.small.fontSize, color:cashPaymentNote ? "#b45309" : G, fontWeight:700, marginTop:4 }}>
             <span>{cashPaymentNote || (isFree ? "GRATIS" : "LUNAS")}</span>
             {!cashPaymentNote && <span>{fmt(receipt.bayar)}</span>}
           </div>}
@@ -211,7 +213,7 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
               onClick={handlePrint}
               disabled={isPrinting}
               style={{ padding:8, border:`1px solid ${G}`, borderRadius:RADIUS.md, background:isPrinting?"#d7e8dd":COLOR_PALETTE.primaryLight, color:G, cursor:isPrinting?"default":"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700, opacity:isPrinting?0.8:1 }}
-            >{isPrinting ? "Mencetak..." : "Cetak Resi"}</button>
+            >{isPrinting ? "Mencetak..." : "Cetak Struk"}</button>
             <button
               onClick={() => setReceipt(null)}
               style={{ padding:8, background:G, color:W, border:"none", borderRadius:RADIUS.md, cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.small.fontSize, fontWeight:700 }}
@@ -219,6 +221,6 @@ export default function ReceiptModal({ receipt, logo, printReceipt, setReceipt, 
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

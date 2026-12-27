@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { G, W, BD, LT, MT, TX, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { bahanBakuUsage } from "../../utilities/resepHpp.js";
 import { supplierLabel } from "../../utilities/supplier.js";
+import Modal from "../Modal.jsx";
 
 // BahanDetailModal — modal detail satu bahan baku (dibuka dari daftar Bahan
 // Baku pada halaman Fitur Lanjutan). Menampilkan Stok, Minimum, Harga Satuan,
@@ -39,10 +40,8 @@ export default function BahanDetailModal({ bahan, resep, menu, suppliers, onClos
   );
 
   return (
-    <div
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200 }}
-      onClick={onClose}
-    >
+    <Modal label="Detail bahan" onClose={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200 }}>
       <div
         style={{ background: W, borderRadius: RADIUS.lg, width: "min(460px, 92vw)", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}
@@ -100,6 +99,6 @@ export default function BahanDetailModal({ bahan, resep, menu, suppliers, onClos
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

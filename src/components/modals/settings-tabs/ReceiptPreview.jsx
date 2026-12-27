@@ -30,11 +30,11 @@ export function ReceiptPreview({ settingsH, menu = [], cats = [] }) {
 
   return (
     <div style={{ border: `1px solid ${BD}`, borderRadius: RADIUS.md, background: LT, padding: 10 }}>
-      <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, color: G, marginBottom: 8 }}>Preview Resi</div>
+      <div style={{ fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700, color: G, marginBottom: 8 }}>Pratinjau Struk</div>
       <div ref={boxRef} style={{ maxHeight: "min(400px, calc(100dvh - 260px))", overflowY: "auto", overflowX: "hidden", border: `1px solid ${BD}` }}>
         <div style={{ width: paperPx * scale, height: height * scale, margin: "0 auto", overflow: "hidden" }}>
         {/* allow-same-origin tanpa allow-scripts: hanya untuk mengukur tinggi isi */}
-        <iframe title="Preview Resi" sandbox="allow-same-origin" srcDoc={html} scrolling="no"
+        <iframe title="Pratinjau Struk" sandbox="allow-same-origin" srcDoc={html} scrolling="no"
           onLoad={handleLoad}
           style={{ width: paperPx, height, border: 0, display: "block", transform: `scale(${scale})`, transformOrigin: "0 0" }} />
         </div>

@@ -175,7 +175,7 @@ export default function ModifierEditor({ settingsH, advancedData }) {
         </button>
         {expanded && (
           <div style={{ display:"grid", gap:8, marginTop:8 }}>
-            {!bahanBaku.length && <div style={{ fontSize:TYPOGRAPHY.small.fontSize, color:"#888" }}>
+            {!bahanBaku.length && <div style={{ fontSize:TYPOGRAPHY.small.fontSize, color:"#5f5f5a" }}>
               Belum ada bahan baku. Tambahkan bahan baku terlebih dahulu.
             </div>}
             {list.map((effect, index) => {
@@ -246,7 +246,7 @@ export default function ModifierEditor({ settingsH, advancedData }) {
   };
 
   if (!registry.length) {
-    return <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#888" }}>Belum ada tag. Tambahkan tag dulu di Kelola Kategori.</div>;
+    return <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#5f5f5a" }}>Belum ada tag. Tambahkan tag dulu di Kelola Kategori.</div>;
   }
 
   return (
@@ -339,7 +339,7 @@ export default function ModifierEditor({ settingsH, advancedData }) {
       ))}
 
       <button onClick={addGroup} disabled={saving} style={btn(G, W)}>+ Grup Modifier</button>
-      <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#888", marginTop:8 }}>
+      <div style={{ fontSize:TYPOGRAPHY.label.fontSize, color:"#5f5f5a", marginTop:8 }}>
         Adjustment per unit penjualan. Contoh 2000 = +Rp2.000, -1000 = -Rp1.000, kosong = Rp0. Harga akhir tidak pernah negatif.
       </div>
     </div>

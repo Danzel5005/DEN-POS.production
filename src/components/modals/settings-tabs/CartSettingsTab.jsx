@@ -9,7 +9,7 @@ export function CartSettingsTab({ settingsH, menu, cats }) {
   const [section, setSection] = useState("resi");
   return <div>
     <div role="tablist" style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-      {[["resi", "Resi"], ["harga", "Keranjang & Harga"]].map(([key, label]) => (
+      {[["resi", "Struk"], ["harga", "Keranjang & Harga"]].map(([key, label]) => (
         <button key={key} role="tab" aria-selected={section === key} onClick={() => setSection(key)} style={{ flex: 1, padding: "9px 10px", background: section === key ? G : W, color: section === key ? W : MT, border: `1px solid ${section === key ? G : BD}`, borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.small.fontSize, fontWeight: 700 }}>{label}</button>
       ))}
     </div>

@@ -238,10 +238,10 @@ export default function AttendanceAdminTab() {
     <h3 style={{ color: G, fontSize: 16, fontWeight: 700 }}>Presensi karyawan</h3>
     <p style={{ color: MT, fontSize: 12, margin: "6px 0 14px" }}>Login dengan akun admin web DEN POS. Form ini berada di aplikasi desktop; tidak perlu membuka software lain.</p>
     <form onSubmit={login} style={{ display: "grid", gap: 10, maxWidth: 420 }}>
-      <label style={{ fontSize: 12 }}>Email admin<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 9, border: `1px solid ${BD}`, borderRadius: 6 }} /></label>
-      <label style={{ fontSize: 12 }}>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 9, border: `1px solid ${BD}`, borderRadius: 6 }} /></label>
+      <label style={{ fontSize: 12 }}>Email admin<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 9, border: `1px solid ${BD}`, borderRadius: 8 }} /></label>
+      <label style={{ fontSize: 12 }}>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 9, border: `1px solid ${BD}`, borderRadius: 8 }} /></label>
       {error && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{error}</p>}
-      <button disabled={busy} style={{ justifySelf: "start", padding: "9px 16px", border: 0, borderRadius: 6, background: G, color: W, fontWeight: 700 }}>{busy ? "Memeriksa…" : "Login admin"}</button>
+      <button disabled={busy} style={{ justifySelf: "start", padding: "9px 16px", border: 0, borderRadius: 8, background: G, color: W, fontWeight: 700 }}>{busy ? "Memeriksa…" : "Login admin"}</button>
     </form>
   </section>;
 
@@ -257,7 +257,7 @@ export default function AttendanceAdminTab() {
   return <section style={{ color: "#222", fontSize: 12 }}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
       <div><h3 style={{ color: G, fontSize: 16, fontWeight: 700 }}>Presensi karyawan</h3><p style={{ color: MT }}>Login: {session.user.email} · {loading ? "Memuat…" : "Realtime aktif"}</p></div>
-      <div style={{ display: "flex", gap: 8 }}><button onClick={loadData} disabled={loading} style={{ border: `1px solid ${BD}`, padding: "7px 10px", borderRadius: 5 }}>Muat ulang</button><button onClick={() => attendanceCloud.auth.signOut()} style={{ border: `1px solid ${BD}`, padding: "7px 10px", borderRadius: 5 }}>Keluar</button></div>
+      <div style={{ display: "flex", gap: 8 }}><button onClick={loadData} disabled={loading} style={{ border: `1px solid ${BD}`, padding: "7px 10px", borderRadius: 8 }}>Muat ulang</button><button onClick={() => attendanceCloud.auth.signOut()} style={{ border: `1px solid ${BD}`, padding: "7px 10px", borderRadius: 8 }}>Keluar</button></div>
     </div>
     {error && <p role="alert" style={{ background: "#fff1f1", color: "#991b1b", padding: 9, marginBottom: 10 }}>{error}</p>}
     {notice && <p role="status" style={{ background: "#e8f5ee", color: G, padding: 9, marginBottom: 10 }}>{notice}</p>}
@@ -265,14 +265,14 @@ export default function AttendanceAdminTab() {
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 16, alignItems: "start" }}>
       <div>
         <h4 style={{ fontWeight: 700, marginBottom: 8 }}>Lokasi presensi</h4>
-        <form onSubmit={saveLocation} style={{ display: "grid", gap: 7, padding: 10, border: `1px solid ${BD}`, borderRadius: 7, marginBottom: 10 }}>
+        <form onSubmit={saveLocation} style={{ display: "grid", gap: 7, padding: 10, border: `1px solid ${BD}`, borderRadius: 8, marginBottom: 10 }}>
           <input aria-label="Nama lokasi" placeholder="Nama lokasi" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} style={{ padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} />
           <Suspense fallback={<p style={{ color: MT }}>Memuat peta…</p>}>
             <LocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={(fields) => setDraft((current) => ({ ...current, ...fields }))} />
           </Suspense>
           <div style={{ display: "flex", gap: 6 }}><input aria-label="Latitude" type="number" step="any" placeholder="Latitude" value={draft.latitude} onChange={(event) => setDraft({ ...draft, latitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /><input aria-label="Longitude" type="number" step="any" placeholder="Longitude" value={draft.longitude} onChange={(event) => setDraft({ ...draft, longitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></div>
           <div style={{ display: "flex", gap: 6 }}><label style={{ flex: 1 }}>Radius (m)<input type="number" min="1" max="1000" value={draft.radius_m} onChange={(event) => setDraft({ ...draft, radius_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label><label style={{ flex: 1 }}>Akurasi maks. (m)<input type="number" min="1" max="1000" value={draft.max_accuracy_m} onChange={(event) => setDraft({ ...draft, max_accuracy_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label></div>
-          <div style={{ display: "flex", gap: 6 }}><button disabled={busy} style={{ flex: 1, padding: 8, border: 0, borderRadius: 5, background: G, color: W, fontWeight: 700 }}>{draft.id ? "Simpan perubahan" : "Tambah lokasi"}</button><button type="button" onClick={() => setDraft(EMPTY_LOCATION)} style={{ padding: "7px 10px", border: `1px solid ${BD}`, borderRadius: 5 }}>Reset</button></div>
+          <div style={{ display: "flex", gap: 6 }}><button disabled={busy} style={{ flex: 1, padding: 8, border: 0, borderRadius: 8, background: G, color: W, fontWeight: 700 }}>{draft.id ? "Simpan perubahan" : "Tambah lokasi"}</button><button type="button" onClick={() => setDraft(EMPTY_LOCATION)} style={{ padding: "7px 10px", border: `1px solid ${BD}`, borderRadius: 8 }}>Reset</button></div>
         </form>
         {!locations.length ? <p style={{ color: MT }}>Belum ada lokasi.</p> : locations.map((location) => <div key={location.id} style={{ borderBottom: `1px solid ${BD}`, padding: "8px 0" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}><b>{location.name}</b><button onClick={() => setLocationStatus(location, location.status === "active" ? "inactive" : "active")} disabled={busy} style={{ color: location.status === "active" ? "#a33" : G }}>{location.status === "active" ? "Nonaktifkan" : "Aktifkan"}</button></div>
@@ -284,7 +284,7 @@ export default function AttendanceAdminTab() {
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 5 }}>
           <h4 style={{ fontWeight: 700 }}>Perangkat karyawan</h4>
-          <button onClick={requestLocationRefresh} disabled={busy} style={{ border: `1px solid ${BD}`, padding: "6px 8px", borderRadius: 5 }}>Minta refresh lokasi</button>
+          <button onClick={requestLocationRefresh} disabled={busy} style={{ border: `1px solid ${BD}`, padding: "6px 8px", borderRadius: 8 }}>Minta refresh lokasi</button>
         </div>
         {pairDistance !== null && <p style={{ margin: "6px 0", color: MT }}>Jarak dua perangkat dengan lokasi terbaru: {pairDistance} m.</p>}
         {!devices.length ? <p style={{ color: MT, marginTop: 8 }}>Belum ada perangkat terdaftar.</p> : devices.map((device) => {

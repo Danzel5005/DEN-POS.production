@@ -1,4 +1,5 @@
 import { W, BD, MT, TX, RADIUS, TYPOGRAPHY } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 // SupplierListModal — modal daftar SEMUA supplier (dibuka dari tombol
 // "Lihat semua supplier" di panel Supplier pada halaman Fitur Lanjutan).
@@ -12,10 +13,8 @@ import { W, BD, MT, TX, RADIUS, TYPOGRAPHY } from "../../constants/design.js";
 //   onClose  - callback tutup
 export default function SupplierListModal({ list = [], search = "", onSearch, onClose }) {
   return (
-    <div
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100 }}
-      onClick={onClose}
-    >
+    <Modal label="Daftar supplier" onClose={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100 }}>
       <div
         style={{ background: W, borderRadius: RADIUS.lg, width: "min(520px, 92vw)", maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 10px 40px rgba(0,0,0,0.25)" }}
         onClick={(e) => e.stopPropagation()}
@@ -36,6 +35,7 @@ export default function SupplierListModal({ list = [], search = "", onSearch, on
 
         <div style={{ padding: "10px 16px 6px" }}>
           <input
+            data-nodirty
             id="supplier-list-search"
             name="supplierListSearch"
             value={search}
@@ -63,6 +63,6 @@ export default function SupplierListModal({ list = [], search = "", onSearch, on
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

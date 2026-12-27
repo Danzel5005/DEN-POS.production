@@ -1,11 +1,10 @@
 import { G, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
+import Modal from "../Modal.jsx";
 
 export default function PrinterModal({ settingsH }) {
   return (
-    <div
-      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}
-      onClick={e => { if (e.target === e.currentTarget) settingsH.setPrinterModal(false); }}
-    >
+    <Modal label="Pilih printer" onClose={() => settingsH.setPrinterModal(false)}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300 }}>
       <div style={{ background:W, borderRadius:RADIUS.lg, padding:"20px", width:380, maxWidth:"95vw", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
 
         {/* Header */}
@@ -46,6 +45,6 @@ export default function PrinterModal({ settingsH }) {
           ))
         }
       </div>
-    </div>
+    </Modal>
   );
 }
