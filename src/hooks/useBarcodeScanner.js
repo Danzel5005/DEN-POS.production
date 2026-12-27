@@ -38,7 +38,7 @@ function useBarcodeScanner({ menu, search, setSearch, setView, addToCart, toast_
     const onKeyDown = (event) => {
       const targetTag = event.target?.tagName || "";
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (targetTag === "INPUT" || targetTag === "TEXTAREA" || targetTag === "SELECT" || event.target?.isContentEditable) return;
+      if (targetTag === "INPUT" || targetTag === "TEXTAREA" || targetTag === "SELECT" || event.target?.isContentEditable || event.target?.closest?.("[data-control]")) return;
       if (event.key === "Enter") {
         flushScan();
         return;

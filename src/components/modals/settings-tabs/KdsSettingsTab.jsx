@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BD, G, LT, MT, TX, W, inp, RADIUS, TYPOGRAPHY } from "../../../constants/design.js";
 import { api } from "../../../utilities/utils.js";
 import { SaveButton } from "./shared.jsx";
+import Select from "../../controls/Select.jsx";
 
 const EMPTY_KDS_SETTINGS = { enabled: false, stations: [], unmappedStationId: "" };
 
@@ -88,10 +89,10 @@ export function KdsSettingsTab({ settingsH, cats = [], deviceH }) {
     </section>)}
     <label style={{ display: "grid", gap: 6, borderTop: `1px solid ${BD}`, paddingTop: 10, fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600 }}>
       Kategori tanpa station
-      <select value={draft.unmappedStationId || ""} onChange={(event) => setDraft({ ...draft, unmappedStationId: event.target.value })} style={inp}>
+      <Select value={draft.unmappedStationId || ""} onChange={(event) => setDraft({ ...draft, unmappedStationId: event.target.value })} style={inp}>
         <option value="">Tidak dikirim</option>
         {draft.stations.map((station) => <option key={station.id} value={station.id}>{station.label}</option>)}
-      </select>
+      </Select>
     </label>
     <SaveButton onClick={() => save(draft)}>Simpan Pengaturan KDS</SaveButton>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: `1px solid ${BD}`, fontSize: TYPOGRAPHY.label.fontSize }}>

@@ -3,6 +3,7 @@ import { G, W, BD, MT, row, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../../c
 import { fieldStyle, SaveButton } from "./shared.jsx";
 import { api } from "../../../utilities/utils.js";
 import { isThermalPrinterName } from "../../../utilities/printer.js";
+import Select from "../../controls/Select.jsx";
 
 export function PrinterSettingsTab({ settingsH }) {
   const isAndroid = typeof window !== "undefined" && !!window.kasirAndroid;
@@ -91,17 +92,17 @@ export function PrinterSettingsTab({ settingsH }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 9 }}>
         <label style={{ fontSize: TYPOGRAPHY.label.fontSize }}>
           Pin
-          <select aria-label="Pin cash drawer" value={cashDrawer.pin} onChange={(event) => settingsH.setCashDrawer({ pin: Number(event.target.value) })} style={{ ...fieldStyle, width: 120, marginLeft: 6 }}>
+          <Select aria-label="Pin cash drawer" value={cashDrawer.pin} onChange={(event) => settingsH.setCashDrawer({ pin: Number(event.target.value) })} style={{ ...fieldStyle, width: 120, marginLeft: 6 }}>
             <option value={0}>Pin 2 (default)</option>
             <option value={1}>Pin 5</option>
-          </select>
+          </Select>
         </label>
         <label style={{ fontSize: TYPOGRAPHY.label.fontSize }}>
           Mode perintah
-          <select aria-label="Mode perintah cash drawer" value={cashDrawer.command} onChange={(event) => settingsH.setCashDrawer({ command: event.target.value })} style={{ ...fieldStyle, width: 230, marginLeft: 6 }}>
+          <Select aria-label="Mode perintah cash drawer" value={cashDrawer.command} onChange={(event) => settingsH.setCashDrawer({ command: event.target.value })} style={{ ...fieldStyle, width: 230, marginLeft: 6 }}>
             <option value="escp">ESC/POS standar</option>
             <option value="dle">ESC/POS real-time (alternatif)</option>
-          </select>
+          </Select>
         </label>
       </div>
       {settingsH.settings.printerName && !isThermalPrinterName(settingsH.settings.printerName) && (

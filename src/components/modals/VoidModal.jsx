@@ -2,6 +2,7 @@ import { memo } from "react";
 import { G, W, BD, TX, MT, inp, RADIUS, COLOR_PALETTE } from "../../constants/design.js";
 import { VOID_REASONS } from "../../hooks/useHistoryVoid.js";
 import Modal from "../Modal.jsx";
+import Select from "../controls/Select.jsx";
 
 // VoidModal — confirmation dialog for marking a transaction as void.
 // Void never deletes the sale: it flags it so reports exclude it while the
@@ -26,9 +27,9 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 				</div>
 				<div style={{ marginBottom: 10 }}>
 					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Alasan Void *</label>
-					<select id="void-reason" name="voidReason" value={voidReason} onChange={(event) => setVoidReason(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
+					<Select id="void-reason" name="voidReason" value={voidReason} onChange={(event) => setVoidReason(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
 						{VOID_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-					</select>
+					</Select>
 				</div>
 				<div style={{ marginBottom: 10 }}>
 					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Catatan Tambahan</label>
@@ -36,10 +37,10 @@ const VoidModal = ({ voidTargetId, voidReason, setVoidReason, voidNote, setVoidN
 				</div>
 				<div style={{ marginBottom: 10 }}>
 					<label style={{ fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display:"block" }}>Disetujui oleh *</label>
-					<select id="void-approved-by" name="voidApprovedBy" value={voidApprovedBy} onChange={(event) => setVoidApprovedBy(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
+					<Select id="void-approved-by" name="voidApprovedBy" value={voidApprovedBy} onChange={(event) => setVoidApprovedBy(event.target.value)} disabled={isVoiding} style={{ ...inp, width: "100%" }}>
 						<option value="">— Pilih penyetuju —</option>
 						{approvers.map((user) => <option key={user.username || user.nama} value={user.nama}>{user.nama}{user.role === "admin" ? " (admin)" : ""}</option>)}
-					</select>
+					</Select>
 					{!approvers.length && <div style={{ fontSize: 12, color: MT, marginTop: 4 }}>Belum ada pengguna terdaftar untuk dipilih sebagai penyetuju.</div>}
 				</div>
 				<div style={{ display: "flex", gap: 8, marginTop: 14 }}>

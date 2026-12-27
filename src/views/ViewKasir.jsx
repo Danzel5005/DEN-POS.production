@@ -10,6 +10,7 @@ import { resolveCategoryTag, visibleModifierGroups } from "../utilities/category
 import { formatSnapshotLine, formatItemNote } from "../../electron/modifier-format.js";
 import { api } from "../utilities/utils.js";
 import { NON_SALES_CODES, EMPTY_NON_SALES } from "../constants/nonSales.js";
+import Select from "../components/controls/Select.jsx";
 
 const qtyBtn = { width:40, height:40, borderRadius:8, border:`1px solid ${BD}`, background:LT, color:TX, cursor:"pointer", fontSize:18, fontFamily:"inherit", flexShrink:0 };
 
@@ -266,10 +267,10 @@ function ViewKasir({
             ))}
           {nonSalesEnabled && <label style={{display:"block",fontSize:12,color:MT,fontWeight:600,marginTop:8}}>
             Kode &amp; Kategori
-            <select id="cart-non-sales-kode" name="nonSalesKode" value={nonSalesMode.active ? nonSalesMode.kode : ""} onChange={event=>{ const kode = event.target.value; setNonSalesMode(prev=>kode ? {...prev,active:true,kode} : EMPTY_NON_SALES); }} style={{...inp,fontSize:12,marginTop:3,width:"100%"}}>
+            <Select id="cart-non-sales-kode" name="nonSalesKode" value={nonSalesMode.active ? nonSalesMode.kode : ""} onChange={event=>{ const kode = event.target.value; setNonSalesMode(prev=>kode ? {...prev,active:true,kode} : EMPTY_NON_SALES); }} style={{...inp,fontSize:12,marginTop:3,width:"100%"}}>
               <option value="">Normal</option>
               {NON_SALES_CODES.map(({kode,label})=><option key={kode} value={kode}>{kode} — {label}</option>)}
-            </select>
+            </Select>
             {nonSalesMode.active && <div style={{fontSize:12,color:"#805b00",marginTop:4}}>Tanpa pembayaran, PB1, dan service charge.</div>}
           </label>}
           {manualDiscountConfig.enabled && <label style={{display:"block",fontSize:12,color:MT,fontWeight:600,marginTop:8}}>
@@ -278,11 +279,11 @@ function ViewKasir({
               <input aria-label="Diskon manual" type="number" min="0" max={manualDiscountConfig.type === "percentage" ? 100 : undefined} step="any" value={manualDiscountValue} onChange={event=>setManualDiscountValue(event.target.value)} placeholder="Isi diskon" style={{...inp,fontSize:12}} />
               <span>{manualDiscountConfig.type === "fixed" ? "Rp" : "%"}</span>
             </div>
-            <select aria-label="Jenis diskon" value={manualDiscountJenis || "LAINNYA"} onChange={event=>setManualDiscountJenis(event.target.value)} style={{...inp,fontSize:12,marginTop:4,width:"100%"}}>
+            <Select aria-label="Jenis diskon" value={manualDiscountJenis || "LAINNYA"} onChange={event=>setManualDiscountJenis(event.target.value)} style={{...inp,fontSize:12,marginTop:4,width:"100%"}}>
               <option value="LAINNYA">Lainnya</option>
               <option value="MEMBER">Member</option>
               <option value="VOUCHER">Voucher</option>
-            </select>
+            </Select>
           </label>}
         </div>}
 

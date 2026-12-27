@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../utilities/utils.js";
 import ConfirmationModal from "./ConfirmationModal.jsx";
+import Select from "../controls/Select.jsx";
 
 const ROLES = ["kasir", "bar", "purchasing", "manager", "admin"];
 const roleLabel = (role) => role[0].toUpperCase() + role.slice(1);
@@ -89,14 +90,14 @@ export default function WebAttendanceUsersTab({ isAdmin }) {
     <div className="mb-3 flex items-center justify-between"><div><h3 style={{ fontWeight: 700, fontSize: 15 }}>Pengguna Web-App</h3><p style={{ color: "#777", fontSize: 12 }}>Atur role dan akses dari DEN POS.</p></div><button onClick={refresh} disabled={loading} style={{ border: "1px solid #ddd", padding: "7px 10px", borderRadius: 8 }}>Muat ulang</button></div>
     <form onSubmit={add} style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 8, marginBottom: 12 }}>
       <label style={{ color: "#555", fontSize: 12, flex: "1 1 200px" }}>Email akun Web-App<input type="email" required maxLength={254} autoComplete="off" value={newMember.email} onChange={(event) => setNewMember({ ...newMember, email: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 36, marginTop: 4, border: "1px solid #ccc", borderRadius: 8, padding: "0 8px" }} /></label>
-      <label style={{ color: "#555", fontSize: 12 }}>Role<select value={newMember.role} onChange={(event) => setNewMember({ ...newMember, role: event.target.value })} style={{ display: "block", height: 36, marginTop: 4, border: "1px solid #ccc", borderRadius: 8, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>
+      <label style={{ color: "#555", fontSize: 12 }}>Role<Select value={newMember.role} onChange={(event) => setNewMember({ ...newMember, role: event.target.value })} style={{ display: "block", height: 36, marginTop: 4, border: "1px solid #ccc", borderRadius: 8, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</Select></label>
       <button type="submit" disabled={busy === "add" || loading} style={{ height: 36, background: "#1a5c38", color: "white", border: 0, borderRadius: 8, padding: "0 12px", fontWeight: 700 }}>{busy === "add" ? "Menambahkan…" : "Tambah"}</button>
     </form>
     {added && <p role="status" style={{ color: "#1a5c38", background: "#eef7f1", padding: 9, fontSize: 12 }}>{added}</p>}
     {error && <p role="alert" style={{ color: "#b91c1c", background: "#fff1f1", padding: 9, fontSize: 12 }}>{error}</p>}
     {loading ? <p style={{ padding: 12 }}>Memuat pengguna…</p> : !users.length ? <p style={{ padding: 12, color: "#777" }}>Belum ada pengguna yang terhubung ke toko ini.</p> : <div style={{ display: "grid", gap: 8 }}>{users.map((user) => <div key={user.user_id} style={{ display: "flex", alignItems: "center", gap: 10, borderBottom: "1px solid #eee", padding: "9px 0" }}>
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 12 }}>{user.name} (@{user.username})</b><small style={{ color: "#777" }}>{user.membership_status === "active" ? "Aktif" : "Akses dicabut"}</small></div>
-      <select aria-label={`Role ${user.username}`} value={user.web_role} disabled={busy === user.user_id || user.membership_status !== "active"} onChange={(event) => update(user.user_id, event.target.value)} style={{ height: 36, border: "1px solid #ccc", borderRadius: 8, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>
+      <Select aria-label={`Role ${user.username}`} value={user.web_role} disabled={busy === user.user_id || user.membership_status !== "active"} onChange={(event) => update(user.user_id, event.target.value)} style={{ height: 36, border: "1px solid #ccc", borderRadius: 8, padding: "0 6px" }}>{ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</Select>
       {user.membership_status === "active" && <button onClick={() => setRevoking(user)} disabled={busy === user.user_id} style={{ color: "#b91c1c", border: "1px solid #f1b5b5", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}>Cabut</button>}
     </div>)}</div>}
     <ConfirmationModal isOpen={!!revoking} message={`Cabut akses web-app untuk ${revoking?.username}?`}

@@ -40,8 +40,11 @@ export default function Modal({ onClose, label, children, ...props }) {
       else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey);
+    const onControl = () => { dirty.current = true; };
+    node.addEventListener("ui-change", onControl);
     return () => {
       document.removeEventListener("keydown", onKey);
+      node.removeEventListener("ui-change", onControl);
       stack.splice(stack.indexOf(node), 1);
       if (opener.current?.isConnected) opener.current.focus?.();
     };

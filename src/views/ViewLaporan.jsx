@@ -20,6 +20,8 @@ import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPe
 import Modal from "../components/Modal.jsx";
 import ConfirmationModal from "../components/modals/ConfirmationModal.jsx";
 import MoreMenu from "../components/MoreMenu.jsx";
+import Select from "../components/controls/Select.jsx";
+import DatePicker from "../components/controls/DatePicker.jsx";
 
 function AttendanceReportSection({ toast_, currentUser }) {
   const [rows, setRows] = useState([]);
@@ -457,10 +459,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       {/* ── Selector Shift ── */}
       <div style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:18}}>
         <label htmlFor="report-shift" style={{display:"block",fontSize:12,fontWeight:700,color:TX,marginBottom:6}}>Pilih Shift</label>
-        <select id="report-shift" value={selectedShiftId || "all"} onChange={(e)=>setSelectedShiftId(e.target.value==="all" ? "all" : orderedShifts.find((x)=>String(x.id)===e.target.value)?.id)} style={{width:"100%",maxWidth:420,minHeight:40,padding:"0 10px",border:`1px solid ${BD}`,borderRadius:8,background:W,fontFamily:"inherit",fontSize:14}}>
+        <Select id="report-shift" value={selectedShiftId || "all"} onChange={(e)=>setSelectedShiftId(e.target.value==="all" ? "all" : orderedShifts.find((x)=>String(x.id)===e.target.value)?.id)} style={{width:"100%",maxWidth:420,minHeight:40,padding:"0 10px",border:`1px solid ${BD}`,borderRadius:8,background:W,fontFamily:"inherit",fontSize:14}}>
           <option value="all">Semua Shift</option>
           {orderedShifts.map((x)=><option key={x.id} value={x.id}>Shift {x.shiftNum} · {x.tgl} {x.bln} {x.thn} · {x.startJam}{x.endJam?`–${x.endJam}`:""} · {x.operator}{x.status==="open"?" (Aktif)":""}</option>)}
-        </select>
+        </Select>
       </div>
 
       <div style={{fontSize:12,fontWeight:700,color:G,marginBottom:10}}>{shiftLabel} — {isReportLoading ? "memuat..." : `${shiftTrx.length} transaksi`}</div>
@@ -507,8 +509,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
           <div style={{fontSize:12,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
           <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT}}>
-            <label>Dari <input aria-label="Dari tanggal Petty Cash" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
-            <label>Sampai <input aria-label="Sampai tanggal Petty Cash" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Dari <DatePicker aria-label="Dari tanggal Petty Cash" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Sampai <DatePicker aria-label="Sampai tanggal Petty Cash" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
           </div>
         </div>
         {invalidReportRange ? (
@@ -769,8 +771,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
           <div style={{fontSize:12,fontWeight:700,color:G}}>Filter Tanggal CSV</div>
           <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT}}>
-            <label>Dari <input aria-label="Dari tanggal CSV" type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
-            <label>Sampai <input aria-label="Sampai tanggal CSV" type="date" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Dari <DatePicker aria-label="Dari tanggal CSV" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Sampai <DatePicker aria-label="Sampai tanggal CSV" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
             {hasReportRange && <button type="button" onClick={() => { setReportFrom(""); setReportTo(""); }} style={{padding:"5px 10px",background:W,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>Hapus Filter</button>}
           </div>
         </div>
