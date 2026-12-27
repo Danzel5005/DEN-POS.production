@@ -4,6 +4,7 @@ import { formatItemNote } from "../../../electron/modifier-format.js";
 import { EMPTY_NON_SALES, NON_SALES_CODES } from "../../constants/nonSales.js";
 import { G, OR, W, LT, BD, TX, MT, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import Modal from "../Modal.jsx";
+import Select from "../controls/Select.jsx";
 
 // Uang pas plus pecahan di atas total, paling banyak empat tombol.
 export const quickCash = (total) => [...new Set([total, ...[5000, 10000, 20000, 50000, 100000].map((step) => Math.ceil(total / step) * step)])]
@@ -156,10 +157,10 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
           {nonSales.active && <div style={{ marginBottom:11 }}>
             <label htmlFor="non-sales-approved-by" style={{ display:"block", fontSize:TYPOGRAPHY.label.fontSize, color:MT, fontWeight:600, marginBottom:4 }}>DISETUJUI OLEH *</label>
             {approvers.length ? (
-              <select id="non-sales-approved-by" name="nonSalesApprovedBy" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} style={{ ...inp, marginBottom:8 }}>
+              <Select id="non-sales-approved-by" name="nonSalesApprovedBy" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} style={{ ...inp, marginBottom:8 }}>
                 <option value="">— Pilih penyetuju —</option>
                 {approvers.map((nama) => <option key={nama} value={nama}>{nama}</option>)}
-              </select>
+              </Select>
             ) : (
               <input id="non-sales-approved-by" name="nonSalesApprovedBy" type="text" value={nonSales.approvedBy || ""} onChange={(e) => setNonSales({ approvedBy: e.target.value })} placeholder="Nama penyetuju" style={{ ...inp, marginBottom:8 }} />
             )}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { LOGIN_NOTICE_KEY } from "../hooks/useAuth.js";
 import { SHIFT_JENIS_OPTIONS } from "../utilities/shiftState.js";
 import { SnakeLoader } from "../components/SnakeLoader.jsx";
+import Select from "../components/controls/Select.jsx";
 
 export default function LoginScreen({
   authH,
@@ -83,7 +84,7 @@ export default function LoginScreen({
         {authH.loginForm.error&&<div style={{color:"#c62828",fontSize:12,fontWeight:600,marginBottom:10,textAlign:"center"}}>{authH.loginForm.error}</div>}
         <div style={{marginBottom:12}}>
           <label style={{fontSize:12,color:MT,fontWeight:600,display:"block",marginBottom:4}}>JENIS SHIFT</label>
-          <select
+          <Select
             id="login-jenis-shift"
             name="jenisShift"
             value={jenis}
@@ -92,7 +93,7 @@ export default function LoginScreen({
             style={{width:"100%",padding:"10px 12px",boxSizing:"border-box",border:`1.5px solid ${BD}`,borderRadius:8,fontSize:13,fontFamily:"inherit",background:W}}
           >
             {SHIFT_JENIS_OPTIONS.map(({value,label})=><option key={value} value={value}>{label}</option>)}
-          </select>
+          </Select>
           {jenis==="PERBAIKAN_UJI_COBA"&&<div style={{fontSize:12,color:"#805b00",marginTop:5,lineHeight:1.5}}>Transaksi, stok, dan Petty Cash dikembalikan seperti semula saat shift ditutup. Perubahan menu, harga, dan pengaturan tetap tersimpan.</div>}
           {jenis==="TANPA_TRANSAKSI"&&<div style={{fontSize:12,color:MT,marginTop:5,lineHeight:1.5}}>Pembayaran tidak bisa diproses selama shift ini.</div>}
         </div>

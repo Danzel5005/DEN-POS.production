@@ -5,6 +5,7 @@ import { buildKodePatch } from "../../utilities/trxKode.js";
 import { fmt } from "../../utilities/receipt.js";
 import { api } from "../../utilities/utils.js";
 import Modal from "../Modal.jsx";
+import Select from "../controls/Select.jsx";
 
 const lbl = { fontSize: 12, fontWeight: 700, color: G, marginBottom: 5, display: "block" };
 
@@ -48,25 +49,25 @@ export default function KodeModal({ trx, settings, users = [], actor = "", onClo
         <div style={{ fontSize: 12, color: MT, marginBottom: 14 }}>#{trx.id}</div>
 
         <label htmlFor="edit-kode" style={lbl}>Kode &amp; Kategori</label>
-        <select id="edit-kode" value={form.kode} onChange={(e) => set({ kode: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
+        <Select id="edit-kode" value={form.kode} onChange={(e) => set({ kode: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
           <option value="">Normal</option>
           {NON_SALES_CODES.map(({ kode, label }) => <option key={kode} value={kode}>{kode} — {label}</option>)}
-        </select>
+        </Select>
 
         {form.kode ? <>
           <label htmlFor="edit-kode-approver" style={lbl}>Disetujui oleh *</label>
-          <select id="edit-kode-approver" value={form.approvedBy} onChange={(e) => set({ approvedBy: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
+          <Select id="edit-kode-approver" value={form.approvedBy} onChange={(e) => set({ approvedBy: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
             <option value="">— Pilih penyetuju —</option>
             {approvers.map((nama) => <option key={nama} value={nama}>{nama}</option>)}
-          </select>
+          </Select>
           <label htmlFor="edit-kode-note" style={lbl}>Keterangan *</label>
           <input id="edit-kode-note" value={form.note} onChange={(e) => set({ note: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }} />
         </> : wasCoded && <>
           <label htmlFor="edit-kode-metode" style={lbl}>Metode pembayaran *</label>
-          <select id="edit-kode-metode" value={form.metode} onChange={(e) => set({ metode: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
+          <Select id="edit-kode-metode" value={form.metode} onChange={(e) => set({ metode: e.target.value })} disabled={saving} style={{ ...inp, width: "100%", marginBottom: 10 }}>
             <option value="">— Pilih metode —</option>
             {methods.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-          </select>
+          </Select>
         </>}
 
         {patch && <div style={{ border: `1px solid ${BD}`, borderRadius: RADIUS.md, padding: "9px 11px", fontSize: 12 }}>

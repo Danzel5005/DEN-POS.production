@@ -8,6 +8,7 @@ import { METODE_LABELS } from "../constants/payments.js";
 import { G, OR, W, LT, BD, TX, MT, METODE_COLORS, inp, row } from "../constants/design.js";
 import { Tag } from "../components/Tag.jsx";
 import { compareShiftsActiveFirst, sortShiftsActiveFirst } from "../utilities/shiftState.js";
+import DatePicker from "../components/controls/DatePicker.jsx";
 
 // Human-readable labels for void reasons (kept in sync with useHistoryVoid.js).
 const VOID_REASON_LABELS = {
@@ -198,10 +199,10 @@ function ViewRiwayat({
         </div>
 
         <div style={{ display:"flex", gap:6, alignItems:"center", marginLeft:"auto", flexWrap:"wrap" }}>
-          <input type="date" id="history-from" name="historyFrom" value={fFrom} onChange={e => setFFrom(e.target.value)}
+          <DatePicker id="history-from" name="historyFrom" value={fFrom} onChange={e => setFFrom(e.target.value)}
             style={{ ...inp, width:"auto", padding:"4px 7px", fontSize:12 }}/>
           <span style={{ fontSize:12, color:MT }}>s/d</span>
-          <input type="date" id="history-to" name="historyTo" value={fTo} onChange={e => setFTo(e.target.value)}
+          <DatePicker id="history-to" name="historyTo" value={fTo} onChange={e => setFTo(e.target.value)}
             style={{ ...inp, width:"auto", padding:"4px 7px", fontSize:12 }}/>
           {(fFrom || fTo) &&
             <button onClick={() => { setFFrom(""); setFTo(""); }}

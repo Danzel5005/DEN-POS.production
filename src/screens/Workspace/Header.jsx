@@ -5,6 +5,7 @@ import { api } from "../../utilities/utils.js";
 import { shiftJenisLabel, isSandboxShift, isNoTrxShift } from "../../utilities/shiftState.js";
 import { ClockBadge } from "../../components/ClockBadge.jsx";
 import MoreMenu from "../../components/MoreMenu.jsx";
+import Select from "../../components/controls/Select.jsx";
 
 function KdsPendingBadge() {
   const [status, setStatus] = useState({ pendingCount: 0, error: null });
@@ -64,9 +65,9 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
           <div className="workspace-shift" style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:G,padding:"4px 9px",background:"#e8f5ee",borderRadius:8,border:"1px solid #a8d5b8",fontWeight:600}}>
             Shift {authH.activeShift.shiftNum}<span className="shift-detail"> · {authH.activeShift.startJam} · {authH.activeShift.operator}</span> ·
             {canChangeJenis
-              ? <select id="shift-jenis" name="shiftJenis" aria-label="Jenis shift" value={shift.jenis || "NORMAL"} onChange={(e)=>changeShiftJenis(e.target.value)} style={{border:"none",background:"transparent",color:jenisColor,fontFamily:"inherit",fontSize:12,fontWeight:700,padding:0,cursor:"pointer"}}>
+              ? <Select id="shift-jenis" name="shiftJenis" aria-label="Jenis shift" value={shift.jenis || "NORMAL"} onChange={(e)=>changeShiftJenis(e.target.value)} style={{border:"none",background:"transparent",minHeight:28,color:jenisColor,fontFamily:"inherit",fontSize:12,fontWeight:700,padding:0,cursor:"pointer"}}>
                   {["NORMAL","TANPA_TRANSAKSI"].map((value)=><option key={value} value={value}>{shiftJenisLabel(value)}</option>)}
-                </select>
+                </Select>
               : <b style={{color:jenisColor}}>{shiftJenisLabel(shift.jenis)}</b>}
           </div>
         )}

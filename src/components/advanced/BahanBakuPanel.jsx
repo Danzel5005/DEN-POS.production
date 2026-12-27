@@ -4,6 +4,7 @@ import BahanDetailModal from "../modals/BahanDetailModal.jsx";
 import BahanListModal from "../modals/BahanListModal.jsx";
 import RestockBanyakModal from "../modals/RestockBanyakModal.jsx";
 import { sectionTitle, card, label, input, btnPrimary, btnGhost, btnDanger, money } from "./PanelStyles.js";
+import Select from "../controls/Select.jsx";
 
 // Batas jumlah bahan yang tampil di daftar ringkas Bahan Baku. Bila daftar
 // (hasil filter) lebih banyak dari ini, sisanya disembunyikan dan muncul
@@ -134,12 +135,12 @@ function BahanBakuPanel({ advancedData, toast_, addUndo, suppliers, menu }) {
         </div>
         <div>
           <div style={label}>Supplier (opsional)</div>
-          <select id="bahan-supplier" name="bahanSupplier" style={input} value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
+          <Select id="bahan-supplier" name="bahanSupplier" style={input} value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
             <option value="">-- tanpa supplier --</option>
             {(suppliers || []).map((s) => (
               <option key={s.id} value={s.id}>{s.nama}</option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

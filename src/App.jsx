@@ -407,7 +407,7 @@ function KasirWorkspace() {
   useEffect(() => {
     const handler = (e) => {
       const tagName = e.target.tagName;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(tagName)) return;
+      if (["INPUT", "TEXTAREA"].includes(tagName) || e.target.closest?.("[data-control]")) return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       switch (e.key.toUpperCase()) {
