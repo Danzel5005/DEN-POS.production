@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.0 — Tampilan baru Kasir, Pengaturan, dan Laporan
+
+- **Pengaturan dibagi menjadi 8 kategori berikon.** Menu yang sejenis kini
+  berkumpul dalam satu kategori. Contoh: Backup, Sync Cloud, dan Tempat Sampah
+  ada di **Data**.
+- **Keranjang meluncur dari kanan** di semua ukuran layar dan tidak lagi
+  mempersempit daftar menu. Tutup keranjang untuk memilih menu lagi. Pindai
+  barcode tetap bisa saat keranjang terbuka.
+- **Laporan lebih ringkas.** Penjualan per Tag menampilkan 5 item yang terakhir
+  terjual, dengan tombol **Lihat Semua**. Ringkasan Petty Cash dibuka lewat
+  **Lihat Ringkasan**.
+- **Ukuran huruf dan tampilan bisa diatur** dari 70% sampai 130% di Pengaturan →
+  Tampilan & Fitur → Ukuran Huruf.
+- **Tombol, teks, dan kontras lebih mudah dibaca dan ditekan**, termasuk tata
+  letak ponsel. Dropdown dan pemilih tanggal memakai tampilan baru.
+- **Jendela dialog bisa ditutup dengan Escape** selama belum ada isian yang
+  diubah.
+- **Total Riwayat tidak lagi menghitung transaksi VOID.**
+- **Hotkey `P` tidak lagi mengisi kotak pencarian**, sehingga daftar menu tidak
+  ikut tersaring.
+
+---
+
 ## v1.5.8 — Peta lokasi presensi dan Kebijakan Privasi
 
 - **Lokasi presensi dipilih lewat peta.** Admin mengklik peta atau menggeser
