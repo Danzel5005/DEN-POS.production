@@ -4,7 +4,7 @@ const kasirAPI = {
   // Ukuran tampilan. Hanya angka dalam rentang wajar yang diteruskan.
   setUiScale: (factor) => {
     const n = Number(factor);
-    webFrame.setZoomFactor(n >= 0.9 && n <= 1.3 ? n : 1);
+    webFrame.setZoomFactor(n >= 0.7 && n <= 1.3 ? n : 1);
   },
   // Transactions
   // trx-load menarik seluruh tabel; hanya untuk mode kompatibilitas/alat bantu,

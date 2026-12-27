@@ -41,7 +41,7 @@ async function exportCloseDayPdf(reportData, { shiftLabel = "laporan", paperWidt
 // atau printer sistem (HTML). Mengembalikan { ok, error? }.
 async function printCloseDay({ shiftId, shiftLabel, printerName, paperWidthMm = 80, printHTML, toast_, bump = true }) {
   if (!printerName) {
-    toast_?.("Pilih printer di Pengaturan Printer", "err");
+    toast_?.("Pilih printer di Pengaturan > Perangkat", "err");
     return { ok: false, error: "Printer belum dipilih" };
   }
   const selection = getPrinterSelectionStatus(printerName);

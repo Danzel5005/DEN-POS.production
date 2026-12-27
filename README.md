@@ -54,7 +54,7 @@ Sync Cloud, KDS, dan Presensi memerlukan internet. Perilaku setiap fitur dijelas
 
 ## Data dan backup
 
-Data berada di `%APPDATA%\kasir-warung\data\`. DEN POS membuat backup harian dan menyimpan 30 yang terbaru di komputer yang sama. Agar data selamat bila komputer rusak, buat file `.denposbak` dari **Pengaturan → Backup** dan simpan di flashdisk atau komputer lain.
+Data berada di `%APPDATA%\kasir-warung\data\`. DEN POS membuat backup harian dan menyimpan 30 yang terbaru di komputer yang sama. Agar data selamat bila komputer rusak, buat file `.denposbak` dari **Pengaturan → Data → Backup** dan simpan di flashdisk atau komputer lain.
 
 Transaksi yang terhapus masih bisa dipulihkan dari Tempat Sampah selama 30 hari.
 
@@ -71,7 +71,7 @@ Tombol ini bekerja saat kursor tidak berada di kolom isian.
 
 ## Bila ada masalah
 
-Mulai dari [pemecahan masalah](docs/PEMECAHAN-MASALAH.md) untuk printer, scanner, lisensi, dan backup. Bila belum selesai, laporkan lewat **Pengaturan → Laporkan Bug** atau [GitHub Issues](https://github.com/Danzel5005/DEN-POS.production/issues). Issue bersifat publik, jadi jangan sertakan data pelanggan atau token lisensi.
+Mulai dari [pemecahan masalah](docs/PEMECAHAN-MASALAH.md) untuk printer, scanner, lisensi, dan backup. Bila belum selesai, laporkan lewat **Pengaturan → Pembaruan & Bantuan → Laporkan Bug** atau [GitHub Issues](https://github.com/Danzel5005/DEN-POS.production/issues). Issue bersifat publik, jadi jangan sertakan data pelanggan atau token lisensi.
 
 ## Untuk developer
 

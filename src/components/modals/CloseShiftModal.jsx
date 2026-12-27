@@ -31,7 +31,7 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
       });
       if (sandbox) {
         // Data shift uji coba hilang setelah ditutup: cetak dulu, baru dikembalikan.
-        if (!printerName) { toast_?.("Pilih printer di Pengaturan Printer untuk mencetak laporan.", "err"); return; }
+        if (!printerName) { toast_?.("Pilih printer di Pengaturan > Perangkat untuk mencetak laporan.", "err"); return; }
         await confirmCloseShift(false, print);
         return;
       }
@@ -39,7 +39,7 @@ export default function CloseShiftModal({ authH, confirmCloseShift, pendingAtten
       if (ok === false) return;
       if (!shift?.id) return;
       if (!printerName) {
-        toast_?.("Shift ditutup. Pilih printer di Pengaturan Printer untuk mencetak laporan.", "err");
+        toast_?.("Shift ditutup. Pilih printer di Pengaturan > Perangkat untuk mencetak laporan.", "err");
         return;
       }
       await print();

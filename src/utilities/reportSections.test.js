@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTagSections } from "./reportSections.js";
+import { buildTagSections, latestRows } from "./reportSections.js";
 import { normalizeConfig } from "./categoryTags.js";
 import { csvPerMenu } from "./csvbuild.js";
 import { formatSnapshotLine, formatLegacyAdditionals, formatItemModifiers } from "../../electron/modifier-format.js";
@@ -34,6 +34,18 @@ describe("reportSections: aggregation by tag", () => {
     expect(sections.find((s) => s.key === "makanan").total).toBe(20000);
     expect(sections.find((s) => s.key === "minuman").total).toBe(30000);
     expect(sections.find((s) => s.key === "lainnya").total).toBe(75000);
+  });
+
+  it("latestRows mengurutkan dari penjualan terakhir, apa pun urutan transaksinya", () => {
+    const sale = (nama, timestamp) => trx([{ nama, kategori: "kopi", harga: 1000, qty: 1 }], { timestamp });
+    const [{ rows }] = buildTagSections([
+      sale("Lama", "2026-12-01T01:00:00.000Z"),
+      sale("Laris", "2026-12-02T01:00:00.000Z"),
+      sale("Baru", "2026-12-04T01:00:00.000Z"),
+      sale("Laris", "2026-12-05T01:00:00.000Z"),
+    ], cats, tagConfig);
+
+    expect(latestRows(rows, 2).map((row) => row.nama)).toEqual(["Laris", "Baru"]);
   });
 
   it("hides empty sections", () => {

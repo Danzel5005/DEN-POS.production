@@ -136,7 +136,7 @@ Saat pertama kali memakai aplikasi, gunakan akun default ini:
 | --- | --- | --- |
 | `admin` | `admin123` | Administrator (bisa semua hal) |
 
->  **Wajib dilakukan:** Segera ganti password default lewat **Pengaturan → Kelola Pengguna → Ganti Password Saya**. Password `admin123` tidak aman untuk dipakai jangka panjang.
+>  **Wajib dilakukan:** Segera ganti password default lewat **Pengaturan → Pengguna → Ganti Password Saya**. Password `admin123` tidak aman untuk dipakai jangka panjang.
 
 ### Peran Pengguna (Role)
 
@@ -163,7 +163,7 @@ Ini halaman yang paling sering kamu pakai. Di sini kamu memilih menu dan mempros
 
 1. **Cari menu** dengan klik kategori atau ketik di kolom pencarian.
 2. **Klik menu** untuk menambahkannya ke keranjang. Bisa klik beberapa kali untuk menambah jumlah.
-3. **Buka keranjang** (klik tombol FAB atau tekan **P**).
+3. **Buka keranjang** (klik tombol FAB atau tekan **P**). Untuk menambah menu lagi, tutup keranjang dulu; pindai barcode tetap bisa saat keranjang terbuka.
 4. Periksa daftar belanjaan. Kamu bisa:
    - Mengubah jumlah (qty).
    - Menghapus item.
@@ -181,16 +181,16 @@ Ini halaman yang paling sering kamu pakai. Di sini kamu memilih menu dan mempros
 
 ### Modifier, Barcode, dan Laci Kas
 
-Kategori/tag yang memiliki konfigurasi modifier akan membuka pilihan tambahan saat menu dipilih. Contohnya ukuran, tingkat gula, suhu, atau topping; pilihan yang wajib ditentukan harus diisi sebelum item masuk ke keranjang. Modifier dapat menambah/mengurangi harga dan tercatat pada struk. Konfigurasi dikelola di **Pengaturan → Tag & Modifier**.
+Kategori/tag yang memiliki konfigurasi modifier akan membuka pilihan tambahan saat menu dipilih. Contohnya ukuran, tingkat gula, suhu, atau topping; pilihan yang wajib ditentukan harus diisi sebelum item masuk ke keranjang. Modifier dapat menambah/mengurangi harga dan tercatat pada struk. Konfigurasi dikelola di **Pengaturan → Kasir → Tag & Modifier**.
 
 > Pilihan seperti ukuran, gula, atau suhu hanya muncul jika admin telah membuat grup dan opsi modifier untuk tag tersebut; tidak otomatis tersedia untuk semua kategori minuman.
 
 - Scanner barcode bertindak seperti keyboard: fokuskan kolom pencarian di halaman Kasir, lalu scan barcode yang sudah disimpan pada data menu.
-- Jika laci kas terhubung ke port laci printer thermal, admin dapat menyalakan buka otomatis setelah pembayaran tunai berhasil atau memakai tombol **Buka Laci** di halaman Kasir. Pengaturan printer, pin, mode perintah, dan tes laci ada di **Pengaturan → Printer**. Pastikan jenis port, kabel, dan tegangan sesuai printer.
+- Jika laci kas terhubung ke port laci printer thermal, admin dapat menyalakan buka otomatis setelah pembayaran tunai berhasil atau memakai tombol **Buka Laci** di halaman Kasir. Pengaturan printer, pin, mode perintah, dan tes laci ada di **Pengaturan → Perangkat → Printer**. Pastikan jenis port, kabel, dan tegangan sesuai printer.
 
 ### Peringatan Stok Menipis
 
-- Kalau stok sebuah menu sudah menipis (di bawah batas yang kamu atur di **Pengaturan → Harga → Batas Stok Menipis**), akan muncul **badge peringatan**.
+- Kalau stok sebuah menu sudah menipis (di bawah batas yang kamu atur di **Pengaturan → Kasir → Keranjang & Harga → Batas Stok Menipis**), akan muncul **badge peringatan**.
 - Ada juga **panel peringatan stok** yang merangkum semua menu yang hampir habis, sehingga kamu tahu apa yang perlu segera ditambah.
 
 ---
@@ -265,7 +265,7 @@ Kalau ada transaksi yang perlu dibatalkan (misalnya pelanggan minta batal), guna
 
 > Transaksi void **tetap tercatat** untuk audit, tetapi tidak dihitung sebagai penjualan.
 
-Void dan hapus transaksi hanya tersedia untuk **admin**. Untuk transaksi yang dihapus, buka **Pengaturan → Tempat Sampah**: transaksi dapat dipulihkan atau dihapus permanen. Data dalam tempat sampah akan dibuang otomatis setelah 30 hari. Gunakan Void untuk pembatalan yang perlu tetap terlihat dalam audit.
+Void dan hapus transaksi hanya tersedia untuk **admin**. Untuk transaksi yang dihapus, buka **Pengaturan → Data → Tempat Sampah**: transaksi dapat dipulihkan atau dihapus permanen. Data dalam tempat sampah akan dibuang otomatis setelah 30 hari. Gunakan Void untuk pembatalan yang perlu tetap terlihat dalam audit.
 
 ---
 
@@ -436,7 +436,7 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 ### Cara Mengaktifkan Cloud Sync
 
 1. Login sebagai **admin**.
-2. Buka **Pengaturan → Sync Cloud**.
+2. Buka **Pengaturan → Data → Sync Cloud**.
 3. **Isi URL Backend.** Masukkan alamat server cloud (diberikan oleh pihak teknis/penjual). Klik **Simpan**.
 4. **Lihat bagian "Perangkat Ini".** Di sana tampil nama perangkat, **Device ID** (dapat disalin), dan tanggal perangkat didaftarkan.
 5. **Pairing Perangkat.**
@@ -475,7 +475,7 @@ Kalau admin web melakukan **revoke** (mencabut) perangkat, aplikasi akan menampi
 
 ### KDS dan Pertukaran Restock
 
-- **KDS:** buka **Pengaturan → KDS**, aktifkan KDS, buat station (misalnya Dapur/Bar), lalu pilih kategori yang dikirim ke tiap station. Pastikan Sync Cloud sudah terhubung. Tiket yang belum terkirim akan masuk antrean dan dicoba lagi saat jaringan tersedia; status antrean/error ditampilkan di aplikasi.
+- **KDS:** buka **Pengaturan → Perangkat → KDS**, aktifkan KDS, buat station (misalnya Dapur/Bar), lalu pilih kategori yang dikirim ke tiap station. Pastikan Sync Cloud sudah terhubung. Tiket yang belum terkirim akan masuk antrean dan dicoba lagi saat jaringan tersedia; status antrean/error ditampilkan di aplikasi.
 - **Permintaan restock dari Web-App:** POS menampilkan inbox permintaan. Admin memeriksa item dan jumlah, lalu memilih **Terima** atau **Tolak**. Stok baru berubah setelah diterima.
 
 ### Yang Bisa Dilihat di Web-App
@@ -492,22 +492,16 @@ Web-App menyediakan pemantauan data dan pengelolaan perangkat sesuai cabang yang
 
 ## 11. Pengaturan (Semua Tab Dijelaskan)
 
-Halaman **Pengaturan** **hanya bisa dibuka oleh admin**. Versi 1.5.3 memiliki 14 tab:
+Halaman **Pengaturan** **hanya bisa dibuka oleh admin**. Isinya dibagi dalam 8 kategori:
 
-1. Printer
-2. Nama Warung
-3. Metode Bayar
-4. QRIS
-5. Resi
-6. Tag & Modifier
-7. Harga
-8. Backup
-9. Kelola Pengguna
-10. Fitur Lanjutan
-11. Sync Cloud
-12. KDS
-13. Tempat Sampah
-14. Status Lisensi
+1. **Warung**: nama, alamat, telepon, logo
+2. **Pembayaran**: Metode Bayar, QRIS
+3. **Kasir**: Struk, Keranjang & Harga, Tag & Modifier
+4. **Perangkat**: Printer, KDS
+5. **Pengguna**
+6. **Data**: Backup, Sync Cloud, Tempat Sampah
+7. **Tampilan & Fitur**: Ukuran Huruf, Fitur Lanjutan
+8. **Pembaruan & Bantuan**: Pembaruan, Lisensi, Laporkan Bug
 
 Berikut penjelasan satu per satu.
 
@@ -520,7 +514,7 @@ Mengatur printer thermal untuk mencetak struk.
 - Test cetak untuk memastikan printer bekerja.
 - **Cash Drawer (desktop):** setelah memastikan printer benar-benar memiliki port laci RJ11/RJ12 dan laci terhubung, konfirmasi port, pilih pin 2/5 dan mode ESC/POS, lalu tes. Opsi otomatis membuka laci setelah pembayaran tunai berhasil. Aplikasi tidak dapat mendeteksi koneksi fisik laci.
 
-### 11.2 Tab Nama Warung 
+### 11.2 Warung 
 
 Identitas usaha kamu.
 
@@ -528,7 +522,7 @@ Identitas usaha kamu.
 - **Alamat** — alamat warung.
 - **Telepon** — nomor telepon/WA.
 
->  Logo warung bisa diganti dengan **mengklik logo** di bagian atas aplikasi.
+>  Logo warung bisa diganti lewat **Unggah logo** di kategori ini.
 
 ### 11.3 Tab Metode Bayar 
 
@@ -544,7 +538,7 @@ Mengatur gambar QRIS.
 - Upload **gambar QRIS** untuk setiap metode pembayaran yang menggunakan QRIS.
 - Gambar ini akan tampil saat pelanggan memilih bayar QRIS.
 
-### 11.5 Tab Resi 
+### 11.5 Tab Struk 
 
 Mengatur tampilan struk.
 
@@ -558,7 +552,7 @@ Mengatur tampilan struk.
 
 Atur grup pilihan untuk menu berdasarkan tag kategori. Setiap grup dapat diwajibkan atau opsional, mengizinkan satu atau beberapa pilihan, dan memiliki harga tambahan/pengurang. Pilihan dapat memiliki sub-opsi. Jika memakai resep bahan baku, modifier juga dapat mengatur efek bahan (tidak dipotong, ditambah, atau dikalikan). Pengaturan berlaku untuk semua kategori dengan tag yang sama.
 
-### 11.7 Tab Harga
+### 11.7 Tab Keranjang & Harga
 
 Mengatur stok minimum dan perhitungan harga transaksi.
 
@@ -578,7 +572,7 @@ Melindungi datamu dari kehilangan.
 
 >  **Kebiasaan baik:** Buat backup sebelum melakukan perubahan besar (misalnya impor Excel atau restore).
 
-### 11.9 Tab Kelola Pengguna
+### 11.9 Pengguna
 
 Mengatur akun yang bisa memakai aplikasi.
 
@@ -614,7 +608,7 @@ Aktifkan pengiriman tiket pesanan ke layar dapur/bar melalui perangkat yang suda
 
 Daftar transaksi yang dihapus. Admin dapat memulihkan transaksi ke Riwayat atau menghapusnya permanen. Transaksi yang tersimpan di sini akan dibuang otomatis setelah 30 hari.
 
-### 11.14 Tab Status Lisensi
+### 11.14 Tab Lisensi
 
 Menampilkan Hardware ID dan status lisensi perangkat. Lisensi Lifetime ditampilkan sebagai berlaku tanpa batas; lisensi berbatas waktu menampilkan jenis serta hitung mundur masa berlaku. Jika lisensi tidak aktif, tab ini menampilkan alasannya; aktivasi atau pemindahan perangkat tetap memerlukan token/ bantuan penjual.
 
@@ -624,7 +618,7 @@ Menampilkan Hardware ID dan status lisensi perangkat. Lisensi Lifetime ditampilk
 
 ###  Menemukan bug di aplikasi
 
-Buka **Pengaturan → Laporkan Bug**, tulis apa yang terjadi, lalu klik **Buka GitHub**. Browser membuka laporan yang sudah terisi; kirim dari sana dengan akun GitHub. Laporan bisa dibaca siapa saja, jadi jangan tulis data pelanggan atau password. Data transaksi tidak ikut terkirim.
+Buka **Pengaturan → Pembaruan & Bantuan → Laporkan Bug**, tulis apa yang terjadi, lalu klik **Buka GitHub**. Browser membuka laporan yang sudah terisi; kirim dari sana dengan akun GitHub. Laporan bisa dibaca siapa saja, jadi jangan tulis data pelanggan atau password. Data transaksi tidak ikut terkirim.
 
 ###  Lisensi tidak cocok setelah pindah perangkat
 
@@ -633,7 +627,7 @@ Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, l
 ###  Printer thermal gagal mencetak
 
 1. Pastikan printer sudah **terhubung** dan menyala.
-2. Cek **Pengaturan → Printer** — pilih printer yang benar.
+2. Cek **Pengaturan → Perangkat → Printer** — pilih printer yang benar.
 3. Sesuaikan **lebar kertas** dengan kertas printer (default 80 mm).
 4. Coba test cetak.
 
@@ -646,11 +640,11 @@ Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, l
 ###  Data tidak tampil / transaksi hilang
 
 1. Cek file data dan backup.
-2. Buka **Pengaturan → Backup**, lakukan **restore** dari backup terakhir kalau perlu.
+2. Buka **Pengaturan → Data → Backup**, lakukan **restore** dari backup terakhir kalau perlu.
 
 ###  Fitur lanjutan tidak muncul
 
-Pastikan kamu sudah login sebagai **admin** dan sudah menyalakan **master switch** di **Pengaturan → Fitur Lanjutan**. Coba keluar dan masuk lagi kalau masih belum muncul.
+Pastikan kamu sudah login sebagai **admin** dan sudah menyalakan **master switch** di **Pengaturan → Tampilan & Fitur → Fitur Lanjutan**. Coba keluar dan masuk lagi kalau masih belum muncul.
 
 ### Impor Excel gagal sebagian
 
@@ -679,7 +673,7 @@ Pastikan Sync Cloud sudah terhubung dan KDS aktif, lalu periksa pemetaan kategor
 
 ### Laci kas tidak terbuka
 
-Pastikan printer thermal memiliki port laci RJ11/RJ12, kabel dan tegangan laci sesuai, lalu konfirmasi port dan tes pin/mode dari **Pengaturan → Printer**. Perintah berhasil dikirim tidak selalu berarti laci fisik terbuka; periksa koneksi dan spesifikasi perangkat.
+Pastikan printer thermal memiliki port laci RJ11/RJ12, kabel dan tegangan laci sesuai, lalu konfirmasi port dan tes pin/mode dari **Pengaturan → Perangkat → Printer**. Perintah berhasil dikirim tidak selalu berarti laci fisik terbuka; periksa koneksi dan spesifikasi perangkat.
 
 ###  Lupa password admin
 
@@ -721,7 +715,7 @@ Selamat! Kamu sekarang sudah mengenal fitur-fitur DEN POS versi **1.5.3**, mulai
 -  Fitur Lanjutan (dan cara menyalakannya)
 -  Laporan, petty cash, hutang/piutang, dan ekspor
 -  Cloud Sync, akses cabang, KDS, dan pertukaran restock
--  Seluruh 14 tab Pengaturan
+-  Seluruh kategori Pengaturan
 
 ### Saran Penggunaan Sehari-hari
 

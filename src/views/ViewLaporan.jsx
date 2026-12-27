@@ -7,7 +7,7 @@ import { G, OR, W, LT, BD, TX, MT, METODE_COLORS } from "../constants/design.js"
 import { isVoided, isNonSales, api } from "../utilities/utils.js";
 import { buildInsights, buildOmsetSummary } from "../utilities/insights.js";
 import { buildCashFlow } from "../utilities/cashflow.js";
-import { buildTagSections } from "../utilities/reportSections.js";
+import { buildTagSections, latestRows } from "../utilities/reportSections.js";
 import { isAdmin } from "../utilities/permissions.js";
 import { logReportExport } from "../utilities/reportLog.js";
 import ReportExportLog from "../components/ReportExportLog.jsx";
@@ -22,6 +22,57 @@ import ConfirmationModal from "../components/modals/ConfirmationModal.jsx";
 import MoreMenu from "../components/MoreMenu.jsx";
 import Select from "../components/controls/Select.jsx";
 import DatePicker from "../components/controls/DatePicker.jsx";
+
+const TAG_PREVIEW_ROWS = 5;
+
+function TagTable({ section, rows }) {
+  return (
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%",minWidth:420,borderCollapse:"collapse",fontSize:12}}>
+        <thead>
+          <tr>
+            {["No","Kategori","Nama Item","Jumlah Terjual","Harga Satuan","Total"].map((label) => (
+              <th key={label} style={{padding:"5px 6px",textAlign:["No","Jumlah Terjual","Harga Satuan","Total"].includes(label) ? "right" : "left",borderBottom:`1px solid ${BD}`,color:MT,fontWeight:700}}>{label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={`${row.kategori}-${row.nama}-${index}`}>
+              <td style={{padding:"4px 6px",textAlign:"right",color:MT}}>{index + 1}</td>
+              <td style={{padding:"4px 6px"}}>{row.kategori}</td>
+              <td style={{padding:"4px 6px"}}>{row.nama}</td>
+              <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
+              {/* Harga satuan diturunkan dari pendapatan ternet supaya
+                  kolom Harga × Qty = Total (diskon sudah dialokasikan). */}
+              <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.qty > 0 ? Math.round(row.total / row.qty) : row.hargaSatuan)}</td>
+              <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td colSpan={5} style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700}}>{rows.length < section.rows.length ? `Total ${section.rows.length} item` : "Total"}</td>
+            <td style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700,color:G}}>{fmt(section.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ReportModal({ title, onClose, children }) {
+  return (
+    <Modal label={title} onClose={onClose}
+      style={{position:"fixed",inset:0,background:"rgba(17,24,39,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:500,padding:16}}>
+      <div style={{width:"min(760px, 100%)",maxHeight:"100%",boxSizing:"border-box",background:W,borderRadius:12,padding:"14px 16px",display:"flex",flexDirection:"column"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginBottom:10}}>
+          <div style={{fontSize:14,fontWeight:700,color:G}}>{title}</div>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Tutup</button>
+        </div>
+        <div style={{overflowY:"auto",minHeight:0,padding:3}}>{children}</div>
+      </div>
+    </Modal>
+  );
+}
 
 function AttendanceReportSection({ toast_, currentUser }) {
   const [rows, setRows] = useState([]);
@@ -233,7 +284,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const handlePrintReport = async () => {
     if (isPrintingReport) return;
     if (!printerName) {
-      toast_?.("Pilih printer di Pengaturan Printer", "err");
+      toast_?.("Pilih printer di Pengaturan > Perangkat", "err");
       return;
     }
     const target = closeDayTarget();
@@ -260,6 +311,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState(null);
   const [selectedIncomeMethod, setSelectedIncomeMethod] = useState(null);
   const [settleAsk, setSettleAsk] = useState(null);
+  const [showPettyCash, setShowPettyCash] = useState(false);
+  const [openTagKey, setOpenTagKey] = useState(null);
+  const openTag = tagSections.find((section) => section.key === openTagKey);
 
   const getExpenseCategoryLabel = (key) => {
     const normalizedKey = String(key || "lainnya").trim();
@@ -505,33 +559,12 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
         </>;
       })()}
 
-      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:20}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
+      <section style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px",marginBottom:20,display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+        <div>
           <div style={{fontSize:12,fontWeight:700,color:G}}>Ringkasan Petty Cash per Shift</div>
-          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT}}>
-            <label>Dari <DatePicker aria-label="Dari tanggal Petty Cash" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
-            <label>Sampai <DatePicker aria-label="Sampai tanggal Petty Cash" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
-          </div>
+          <div style={{fontSize:12,color:MT,marginTop:2}}>{pettyCashReportShifts.length ? `${pettyCashReportShifts.length} shift` : "Belum ada data"}{hasReportRange ? " pada rentang tanggal terpilih" : ""}</div>
         </div>
-        {invalidReportRange ? (
-          <div role="alert" style={{fontSize:12,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
-        ) : pettyCashReportShifts.length ? (
-          <div style={{overflowX:"auto"}}>
-            <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:12}}>
-              <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:["Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].includes(label)?"right":"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
-              <tbody>{pettyCashReportShifts.map((shift) => {
-                const summary = getPettyCashSummary(shift);
-                return <tr key={shift.id}>
-                  <td style={{padding:"7px 6px"}}>{getShiftDateKey(shift) || "-"}</td>
-                  <td style={{padding:"7px 6px"}}>Shift {shift.shiftNum || "-"}</td>
-                  <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.openingCash)}</td>
-                  <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.totalExpenses)}</td>
-                  <td style={{padding:"7px 6px",textAlign:"right",fontWeight:700,color:summary.remaining < 0 ? "#b42318" : G}}>{fmt(summary.remaining)}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-        ) : <div style={{fontSize:12,color:MT}}>Belum ada data Petty Cash untuk shift atau rentang tanggal ini.</div>}
+        <button type="button" className="btn btn-ghost" onClick={() => setShowPettyCash(true)}>Lihat Ringkasan</button>
       </section>
 
       {detailType && (
@@ -579,36 +612,11 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
           <div style={{display:"grid",gap:12}}>
             {tagSections.map((section) => (
               <div key={section.key} style={{background:W,border:`1px solid ${BD}`,borderRadius:8,padding:"12px 14px"}}>
-                <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Tag: {section.label}</div>
-                <div style={{overflowX:"auto"}}>
-                  <table style={{width:"100%",minWidth:420,borderCollapse:"collapse",fontSize:12}}>
-                    <thead>
-                      <tr>
-                        {["No","Kategori","Nama Item","Jumlah Terjual","Harga Satuan","Total"].map((label) => (
-                          <th key={label} style={{padding:"5px 6px",textAlign:["No","Jumlah Terjual","Harga Satuan","Total"].includes(label) ? "right" : "left",borderBottom:`1px solid ${BD}`,color:MT,fontWeight:700}}>{label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.rows.map((row, index) => (
-                        <tr key={`${row.kategori}-${row.nama}-${index}`}>
-                          <td style={{padding:"4px 6px",textAlign:"right",color:MT}}>{index + 1}</td>
-                          <td style={{padding:"4px 6px"}}>{row.kategori}</td>
-                          <td style={{padding:"4px 6px"}}>{row.nama}</td>
-                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmtNum(row.qty)}</td>
-                          {/* Harga satuan diturunkan dari pendapatan ternet supaya
-                              kolom Harga × Qty = Total (diskon sudah dialokasikan). */}
-                          <td style={{padding:"4px 6px",textAlign:"right"}}>{fmt(row.qty > 0 ? Math.round(row.total / row.qty) : row.hargaSatuan)}</td>
-                          <td style={{padding:"4px 6px",textAlign:"right",fontWeight:700}}>{fmt(row.total)}</td>
-                        </tr>
-                      ))}
-                      <tr>
-                        <td colSpan={5} style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700}}>Total</td>
-                        <td style={{padding:"5px 6px",textAlign:"right",borderTop:`1px solid ${BD}`,fontWeight:700,color:G}}>{fmt(section.total)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <div style={{fontSize:12,fontWeight:700,color:TX,marginBottom:8}}>Tag: {section.label}{section.rows.length > TAG_PREVIEW_ROWS && <span style={{fontWeight:400,color:MT}}> · {TAG_PREVIEW_ROWS} terbaru dari {section.rows.length} item</span>}</div>
+                <TagTable section={section} rows={latestRows(section.rows, TAG_PREVIEW_ROWS)} />
+                {section.rows.length > TAG_PREVIEW_ROWS && (
+                  <button type="button" className="btn btn-ghost" aria-label={`Lihat semua item tag ${section.label}`} style={{marginTop:10}} onClick={() => setOpenTagKey(section.key)}>Lihat Semua</button>
+                )}
               </div>
             ))}
           </div>
@@ -702,6 +710,40 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
 
       {advOn("attendance") && <AttendanceReportSection toast_={toast_} currentUser={currentUser} />}
 
+
+      {showPettyCash && (
+        <ReportModal title="Ringkasan Petty Cash per Shift" onClose={() => setShowPettyCash(false)}>
+          <div data-nodirty style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:MT,marginBottom:10}}>
+            <label>Dari <DatePicker aria-label="Dari tanggal Petty Cash" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+            <label>Sampai <DatePicker aria-label="Sampai tanggal Petty Cash" value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={{padding:5,border:`1px solid ${BD}`,borderRadius:8,fontFamily:"inherit"}} /></label>
+          </div>
+          {invalidReportRange ? (
+            <div role="alert" style={{fontSize:12,color:"#b42318"}}>Tanggal awal tidak boleh melewati tanggal akhir.</div>
+          ) : pettyCashReportShifts.length ? (
+            <div style={{overflowX:"auto"}}>
+              <table style={{width:"100%",minWidth:570,borderCollapse:"collapse",fontSize:12}}>
+                <thead><tr>{["Tanggal","Shift","Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].map((label) => <th key={label} style={{padding:"7px 6px",textAlign:["Petty Cash awal","Total pengeluaran","Sisa Petty Cash"].includes(label)?"right":"left",borderBottom:`1px solid ${BD}`,color:MT}}>{label}</th>)}</tr></thead>
+                <tbody>{pettyCashReportShifts.map((shift) => {
+                  const summary = getPettyCashSummary(shift);
+                  return <tr key={shift.id}>
+                    <td style={{padding:"7px 6px"}}>{getShiftDateKey(shift) || "-"}</td>
+                    <td style={{padding:"7px 6px"}}>Shift {shift.shiftNum || "-"}</td>
+                    <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.openingCash)}</td>
+                    <td style={{padding:"7px 6px",textAlign:"right"}}>{fmt(summary.totalExpenses)}</td>
+                    <td style={{padding:"7px 6px",textAlign:"right",fontWeight:700,color:summary.remaining < 0 ? "#b42318" : G}}>{fmt(summary.remaining)}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          ) : <div style={{fontSize:12,color:MT}}>Belum ada data Petty Cash untuk shift atau rentang tanggal ini.</div>}
+        </ReportModal>
+      )}
+
+      {openTag && (
+        <ReportModal title={`Penjualan tag ${openTag.label}`} onClose={() => setOpenTagKey(null)}>
+          <TagTable section={openTag} rows={openTag.rows} />
+        </ReportModal>
+      )}
 
       {selectedExpenseCategory && (
         <Modal label="Rincian pengeluaran" onClose={() => setSelectedExpenseCategory(null)}

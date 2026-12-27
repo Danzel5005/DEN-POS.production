@@ -4,7 +4,7 @@
 
 ## Aplikasi crash, layar error, atau menutup sendiri
 
-Buka **Pengaturan → Laporkan Bug → Buka File Log**. Di layar "Terjadi kesalahan pada tampilan" ada tombol yang sama. Bila aplikasi tidak bisa dibuka, ambil filenya langsung: tekan `Win + R`, ketik `%APPDATA%\kasir-warung\logs`, lalu Enter.
+Buka **Pengaturan → Pembaruan & Bantuan → Laporkan Bug → Buka File Log**. Di layar "Terjadi kesalahan pada tampilan" ada tombol yang sama. Bila aplikasi tidak bisa dibuka, ambil filenya langsung: tekan `Win + R`, ketik `%APPDATA%\kasir-warung\logs`, lalu Enter.
 
 - `crash.log` berisi waktu, versi aplikasi, dan pesan error. File lama ada di `crash.log.old`. Masing-masing paling besar 512 KB.
 - Token, lisensi, email, nomor panjang, teks dalam tanda kutip ganda, dan nama folder pengguna disensor otomatis. Nama yang tertulis polos di pesan error tidak bisa dikenali, jadi baca dulu isinya sebelum dikirim.
@@ -61,7 +61,7 @@ Lisensi memang terikat hardware ID dan epoch. Catat Hardware ID yang tampil pada
 
 ## Fitur lanjutan tidak muncul
 
-- Pastikan master switch fitur lanjutan menyala di Settings → Fitur Lanjutan. Halaman Fitur Lanjutan, tombol navigasi, dan hotkey `F` hanya tampil ketika master switch aktif.
+- Pastikan master switch fitur lanjutan menyala di Settings → Tampilan & Fitur → Fitur Lanjutan. Halaman Fitur Lanjutan, tombol navigasi, dan hotkey `F` hanya tampil ketika master switch aktif.
 - Pastikan pengguna yang login memiliki peran admin. Halaman Fitur Lanjutan bersifat khusus admin.
 - Grup per fitur (laporan tambahan, fitur pelanggan tambahan, bahan baku/supplier/harga) menyala secara terpisah. Aktifkan grup yang sesuai agar bagian terkait muncul di Kasir dan Laporan.
 - Ketika basis tier loyalty diatur ke `Lifetime`, tier dihitung dari agregasi total belanja pelanggan melalui query `customer-totals`. Pastikan transaksi pelanggan tersebut sudah tersimpan pada database.

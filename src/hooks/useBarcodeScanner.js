@@ -47,7 +47,8 @@ function useBarcodeScanner({ menu, search, setSearch, setView, addToCart, toast_
 
       if (scanTimeoutRef.current) clearTimeout(scanTimeoutRef.current);
       scanBufferRef.current += event.key;
-      scanTimeoutRef.current = setTimeout(flushScan, 80);
+      // Satu huruf tanpa Enter = hotkey (mis. P), bukan pindaian.
+      scanTimeoutRef.current = setTimeout(() => { if (scanBufferRef.current.length > 1) flushScan(); else scanBufferRef.current = ""; }, 80);
     };
 
     window.addEventListener("keydown", onKeyDown);

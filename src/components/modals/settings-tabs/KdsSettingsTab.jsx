@@ -66,7 +66,7 @@ export function KdsSettingsTab({ settingsH, cats = [], deviceH }) {
       <strong style={{ color: connectionColor, fontSize: TYPOGRAPHY.label.fontSize }}>{connectionLabel}</strong>
     </div>
     {draft.enabled && !deviceH?.paired && <div role="status" style={{ color: "#92400e", background: "#fff7ed", border: "1px solid #fed7aa", padding: 9, borderRadius: RADIUS.sm, fontSize: TYPOGRAPHY.label.fontSize }}>
-      Pasangkan perangkat di tab Sync Cloud sebelum tiket dapat dikirim.
+      Pasangkan perangkat di Data > Sync Cloud sebelum tiket dapat dikirim.
     </div>}
     <div>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700, marginBottom: 7 }}>Station dapur/bar</div>

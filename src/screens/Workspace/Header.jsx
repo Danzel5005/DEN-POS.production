@@ -4,6 +4,7 @@ import { canAccessView, isAdmin } from "../../utilities/permissions.js";
 import { api } from "../../utilities/utils.js";
 import { shiftJenisLabel, isSandboxShift, isNoTrxShift } from "../../utilities/shiftState.js";
 import { ClockBadge } from "../../components/ClockBadge.jsx";
+import Icon from "../../components/Icon.jsx";
 import MoreMenu from "../../components/MoreMenu.jsx";
 import Select from "../../components/controls/Select.jsx";
 
@@ -43,7 +44,7 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
   const jenisColor = isSandboxShift(shift) ? "#b45309" : isNoTrxShift(shift) ? "#1d4ed8" : G;
   return (
     <header className="workspace-header" style={{background:W,borderBottom:`1px solid ${BD}`,padding:"0 16px",height:56,display:"flex",alignItems:"center",gap:10,flexShrink:0,boxShadow:"0 1px 4px rgba(0,0,0,0.05)"}}>
-      {/* Logo (unggah dan hapus ada di Pengaturan > Nama Warung) */}
+      {/* Logo (unggah dan hapus ada di Pengaturan > Warung) */}
       {settingsH.logo&&<img className="workspace-logo" src={settingsH.logo} alt="" style={{width:38,height:38,borderRadius:8,objectFit:"cover",flexShrink:0}}/>}
       <div className="workspace-brand" style={{flexShrink:0}}>
         <div style={{fontSize:14,fontWeight:700,color:G}}>{settingsH.settings.warungName || "Warung"}</div>
@@ -73,8 +74,8 @@ export default function Header({ settingsH, authH, billsH, historyH, view, navig
         )}
         <ClockBadge/>
         <MoreMenu label="Menu lain">
-        {isAdmin(authH.currentUser) && <button onClick={() => settingsH.setSettingsModal(true)} title="Pengaturan" style={{minHeight:36,padding:"4px 10px",background:LT,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600}}>
-          Pengaturan
+        {isAdmin(authH.currentUser) && <button onClick={() => settingsH.setSettingsModal(true)} title="Pengaturan" style={{display:"flex",alignItems:"center",gap:6,minHeight:36,padding:"4px 10px",background:LT,color:G,border:`1px solid ${BD}`,borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600}}>
+          <Icon name="settings"/>Pengaturan
         </button>}
         {/* Tutup Shift */}
         <button onClick={()=>authH.setClosingShift(true)} style={{marginLeft:12,minHeight:36,padding:"4px 10px",background:"#fef0f0",color:"#c62828",border:"1px solid #f5a8a8",borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700}}>

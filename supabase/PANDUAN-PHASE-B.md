@@ -161,7 +161,7 @@ gagal sebelum sempat menghubungi server.
 ## 6. Hubungkan POS ke Supabase
 
 1. Jalankan aplikasi: `npm run electron:dev`
-2. Login **admin** → **Pengaturan → Sync Cloud**
+2. Login **admin** → **Pengaturan → Data → Sync Cloud**
 3. Isi **URL Backend** dengan URL di atas → **Simpan**
 4. Klik **"Daftarkan & Minta Kode"** → muncul kode pairing (mis. `AB12CD34`).
 

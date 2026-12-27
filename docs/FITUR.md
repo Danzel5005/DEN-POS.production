@@ -20,7 +20,7 @@ Perilaku tiap fitur DEN POS secara lengkap. Untuk panduan langkah demi langkah, 
 - Diskon bertingkat berdasarkan kuantitas item.
 - Diskon loyalty tier yang dapat ditumpuk dengan diskon bertingkat ketika fitur pelanggan tambahan aktif.
 - Pajak dan service yang dapat diaktifkan serta dikonfigurasi dari Settings.
-- Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Tampilan Keranjang.
+- Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Kasir → Struk.
 - Field tambahan checkout dan struk yang dapat dibuat, diubah, diwajibkan, disembunyikan, atau dihapus.
 - Data pelanggan atau member yang dipilih dari pemilih pelanggan, lalu disimpan pada transaksi dan ditampilkan di struk.
 - Modal pembayaran menampilkan ringkasan subtotal, diskon, pajak, service, total, serta informasi pelanggan/Table/Pax sesuai pengaturan.
@@ -50,7 +50,7 @@ Perilaku tiap fitur DEN POS secara lengkap. Untuk panduan langkah demi langkah, 
 
 ![Tab Tag & Modifier berisi grup Additional dengan opsi Nasi dan Telur](<../Pictures/Tags & Modifier.png>)
 
-Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
+Tag dan modifier kategori diatur dari Settings → Kasir → Tag & Modifier. Setiap tag dapat memiliki grup modifier, pilihan, sub-opsi, dan penyesuaian harga.
 
 - Setiap grup dapat ditandai wajib dipilih atau mengizinkan pilihan kosong.
 - Opsi **Multi Opsi** mengizinkan beberapa opsi dalam grup yang sama dipilih sekaligus. Harga dan efek resep/bahan baku dari semua opsi terpilih dijumlahkan.
@@ -66,9 +66,9 @@ Tag dan modifier kategori diatur dari Settings → Tag & Modifier. Setiap tag da
 - Admin dapat mengubah Kode & Kategori transaksi dari Riwayat. Angka penjualan asli disimpan sehingga transaksi dapat dikembalikan ke Normal.
 - Detail transaksi dan penghapusan transaksi individual.
 - Penghapusan seluruh transaksi dengan buffer undo selama 9 detik.
-- Tempat sampah transaksi di Settings → Tempat Sampah: transaksi yang dihapus (satu per satu atau seluruhnya) disimpan 30 hari, dapat dipulihkan bersama stoknya, atau dihapus permanen lebih awal. Bila nomor transaksinya sudah dipakai transaksi baru, nomor yang dipulihkan digeser otomatis (+100, lalu +1000, dan seterusnya) sampai tidak bentrok.
+- Tempat sampah transaksi di Settings → Data → Tempat Sampah: transaksi yang dihapus (satu per satu atau seluruhnya) disimpan 30 hari, dapat dipulihkan bersama stoknya, atau dihapus permanen lebih awal. Bila nomor transaksinya sudah dipakai transaksi baru, nomor yang dipulihkan digeser otomatis (+100, lalu +1000, dan seterusnya) sampai tidak bentrok.
 - Laporan keuangan per shift atau seluruh shift: pendapatan, modal, laba/rugi, dan margin.
-- Total Pax dan rata-rata belanja per Pax hanya ditampilkan jika fitur Pax pada Settings → Tampilan Keranjang aktif.
+- Total Pax dan rata-rata belanja per Pax hanya ditampilkan jika fitur Pax pada Settings → Kasir → Struk aktif.
 - Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
@@ -101,14 +101,14 @@ Fitur laporan lanjutan aktif ketika grup "Laporan Tambahan" dinyalakan dari tab 
 
 ## Presensi Web-App
 
-Fitur Presensi dapat dinyalakan atau dimatikan melalui Settings → Fitur Lanjutan. Saat mati, sinkronisasi presensi, peringatan presensi saat tutup shift, dan Log Presensi di halaman Laporan tidak ditampilkan.
+Fitur Presensi dapat dinyalakan atau dimatikan melalui Settings → Tampilan & Fitur → Fitur Lanjutan. Saat mati, sinkronisasi presensi, peringatan presensi saat tutup shift, dan Log Presensi di halaman Laporan tidak ditampilkan.
 
 - Saat fitur aktif, DEN POS mengirim lokasi perangkat ketika membuka shift agar pengguna Web-App dapat melakukan presensi dalam radius yang ditentukan.
 - Login shift tetap dapat dilanjutkan jika lokasi atau layanan presensi tidak tersedia; aplikasi memberi informasi bahwa presensi Web-App tidak tercatat.
 - Admin DEN POS dapat mengatur jarak maksimum presensi (default 20 meter, rentang 1–1000 meter), menambahkan akun Web-App yang sudah terdaftar lewat email, mengubah role pengguna Web-App (Kasir, Bar, Purchasing, Manager, atau Admin), dan mencabut akses.
 - Pengguna Web-App hanya dapat presensi masuk pada shift yang sudah dibuka. Ketika masih ada pengguna yang belum presensi keluar, DEN POS menampilkan peringatan saat shift akan ditutup dan menyediakan opsi untuk menutup shift dengan menandai mereka keluar.
 - Log presensi per shift tampil pada halaman Laporan dan dapat diekspor sebagai PDF.
-- Pengaturan pengguna Web-App dan presensi hanya tersedia bagi admin DEN POS, pada Settings → Fitur Lanjutan setelah fitur Presensi diaktifkan.
+- Pengaturan pengguna Web-App dan presensi hanya tersedia bagi admin DEN POS, pada Settings → Tampilan & Fitur → Fitur Lanjutan setelah fitur Presensi diaktifkan.
 
 ## Loyalty tier dan diskon pelanggan
 
@@ -124,7 +124,7 @@ Fitur loyalty aktif ketika grup "Fitur Pelanggan Tambahan" dinyalakan dari tab F
 
 ## Bahan baku, supplier, dan resep (HPP)
 
-Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku**, pada Settings → Fitur Lanjutan. Database Supplier memiliki saklar terpisah.
+Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku**, pada Settings → Tampilan & Fitur → Fitur Lanjutan. Database Supplier memiliki saklar terpisah.
 
 - Bahan baku: daftar bahan dengan satuan, harga beli, dan stok, beserta operasi tambah, ubah, dan hapus.
 - Supplier: daftar pemasok dengan kontak dan catatan, beserta operasi tambah, ubah, dan hapus.
@@ -132,7 +132,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 - Pemakaian bahan baku dari resep ikut dipotong ketika transaksi dibayar atau disimpan sebagai open bill.
 - **Stok menu otomatis:** stok menu ber-resep adalah jumlah porsi yang masih bisa dibuat dari bahan yang paling sedikit. Isi keranjang dan efek resep modifier ikut dihitung, sehingga menu lain yang memakai bahan yang sama langsung ikut berkurang.
 - Stok manual menu ber-resep dikunci di form Edit Menu, dan menu tersebut tidak muncul di Stok Masuk maupun Opname. Angka manualnya tetap disimpan dan dipakai kembali jika fitur dimatikan.
-- **Saat bahan habis** (Settings → Fitur Lanjutan):
+- **Saat bahan habis** (Settings → Tampilan & Fitur → Fitur Lanjutan):
 	- `Peringatan` (default): menu tetap bisa dijual. Form catatan terbuka otomatis dengan daftar bahan resep; bahan yang dicentang tidak dipakai, tidak memotong stok, dan tidak masuk HPP. Bahan habis yang tidak dicentang tetap dihitung, sehingga stoknya menjadi minus sampai direstock.
 	- `Blokir`: menu tidak bisa dipesan sampai bahannya diisi lagi.
 - Harga jual tidak berubah ketika ada bahan yang tidak dipakai.
@@ -157,7 +157,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 ## Peringatan stok menipis
 
 - Panel peringatan stok pada halaman Kelola Menu yang memisahkan item habis (`stok` sama dengan 0) dan item menipis.
-- Ambang batas stok menipis diatur dari Settings pada tab Tampilan Keranjang dan dibatasi ke rentang 1 sampai 999, dengan default 5.
+- Ambang batas stok menipis diatur dari Settings → Kasir → Keranjang & Harga dan dibatasi ke rentang 1 sampai 999, dengan default 5.
 - Item dengan stok tanpa batas (`stok` bernilai `null`) tidak pernah memicu peringatan. Nilai `NaN` dan `Infinity` tidak diperlakukan sebagai stok yang valid.
 - Menu ber-resep tidak masuk panel ini karena restocknya dilakukan pada bahan baku.
 - Saran jumlah pembelian ulang untuk tiap item: cukup untuk mengisi stok sampai tiga kali batas stok menipis.
@@ -171,7 +171,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 
 ## Struk dan printer
 
-- Preview struk sebelum transaksi dicetak, dan Preview Resi pada Settings → Tampilan Keranjang.
+- Preview struk sebelum transaksi dicetak, dan Preview Resi pada Settings → Kasir → Struk.
 - Dua Gaya Resi: `Warung` dan `Resto`. Header dan footer kustom ikut tercetak pada printer thermal.
 - Catatan item tampil di bawah nama item. Struk Bluetooth Android belum mendukung Gaya Resi dan catatan item.
 - Printer thermal melalui ESC/POS dan `node-thermal-printer`.
@@ -193,24 +193,26 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 
 ![Jendela Pengaturan pada tab Printer (tangkapan layar v1.5.0)](<../Pictures/Settings Modal.png>)
 
-Settings ditampilkan sebagai modal dengan tab berikut:
+Settings ditampilkan sebagai modal dengan 8 kategori: Warung, Pembayaran (Metode Bayar, QRIS), Kasir (Struk, Keranjang & Harga, Tag & Modifier), Perangkat (Printer, KDS), Pengguna, Data (Backup, Sync Cloud, Tempat Sampah), Tampilan & Fitur (Ukuran Huruf, Fitur Lanjutan), serta Pembaruan & Bantuan (Pembaruan, Lisensi, Laporkan Bug). Isi tiap bagian:
 
 | Tab | Isi |
 | --- | --- |
 | `Printer` | Daftar printer, pemilihan printer, dan lebar kertas struk. |
 | `Tag & Modifier` | Mengelola tag kategori dan grup modifier, termasuk opsi wajib dan **Multi Opsi**. |
-| `Nama Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
+| `Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
 | `Metode Bayar` | Metode pembayaran beserta kategori cash, QRIS, atau custom. |
 | `QRIS` | Gambar QRIS per metode pembayaran yang sesuai. |
-| `Tampilan Keranjang` | Preview Resi, Gaya Resi, header/footer, field checkout dan struk, diskon bertingkat, diskon manual, pajak dan service, Kode & Kategori, serta batas stok menipis. |
+| `Struk` | Preview Resi, Gaya Resi, header/footer, serta field checkout dan struk. |
+| `Keranjang & Harga` | Diskon bertingkat, diskon manual, pajak dan service, Kode & Kategori, serta batas stok menipis. |
 | `Backup` | Backup, restore, dan pemeriksaan data. |
-| `Kelola Pengguna` | Menambah dan menghapus pengguna, serta mengubah password. |
+| `Pengguna` | Menambah dan menghapus pengguna, serta mengubah password. |
 | `Fitur Lanjutan` | Master switch dan saklar tiap fitur: laporan tambahan (Insight, PDF, Cash Flow, Presensi), Loyalty Tier beserta basisnya, Resep & Bahan Baku, Database Supplier, dan pilihan **Saat bahan habis**. |
 | `Sync Cloud` | URL backend, pairing perangkat, dan status sinkronisasi. |
 | `KDS` | Pengaturan layar dapur. |
+| `Ukuran Huruf` | Ukuran huruf dan tampilan dari 70% sampai 130%. Hanya di aplikasi desktop. |
 | `Tempat Sampah` | Transaksi yang dihapus, dapat dipulihkan selama 30 hari. |
-| `Status Lisensi` | Status dan sisa waktu lisensi perangkat. |
-| `Pembaruan Aplikasi` | Versi terpasang, status dan progres unduhan, tombol **Cek Pembaruan** dan **Restart & Pasang**. Tidak tampil di Android. |
+| `Lisensi` | Status dan sisa waktu lisensi perangkat. |
+| `Pembaruan` | Versi terpasang, status dan progres unduhan, tombol **Cek Pembaruan** dan **Restart & Pasang**. Tidak tampil di Android. |
 | `Laporkan Bug` | Membuka issue GitHub yang sudah terisi tulisan admin, versi aplikasi, dan versi Windows. Perlu akun GitHub. Tidak tampil di Android. |
 
 Catatan:
@@ -251,7 +253,7 @@ Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke ha
 - Desktop hanya memuat public key (`electron/license-public-key.cjs`). Private key berada di generator Android internal (`license-generator-android/`), tidak di repositori.
 - Pelanggan dengan key HMAC lama harus diterbitkan ulang token Ed25519 sebelum upgrade; jalur HMAC sudah dihapus.
 - Enforcement bersifat offline best-effort: pengguna dengan kontrol penuh atas OS tetap dapat memodifikasi binary atau state.
-- Tab **Pengaturan → Status Lisensi** (paling bawah) menampilkan status perangkat: "Perangkat ini memiliki Lisensi Lifetime" untuk lifetime, atau countdown "Sisa waktu lisensi" yang berdetak tiap detik untuk week/month/year.
+- Tab **Pengaturan → Pembaruan & Bantuan → Lisensi** menampilkan status perangkat: "Perangkat ini memiliki Lisensi Lifetime" untuk lifetime, atau countdown "Sisa waktu lisensi" yang berdetak tiap detik untuk week/month/year.
 
 ## Sync Cloud (Web Sync)
 

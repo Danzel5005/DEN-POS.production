@@ -64,6 +64,7 @@ export function buildTagSections(trxs = [], cats = [], categoryTags = null) {
   for (const trx of list) {
     if (!trx || trx.status === "voided" || trx.voided === true) continue;
     const free = isFreeTrx(trx);
+    const soldAt = Date.parse(trx.timestamp) || 0;
     const trxItems = Array.isArray(trx.items) ? trx.items : [];
         // Alokasi ternet diskon per item, dibulatkan per transaksi (lihat
         // trxNetRevenues) supaya Σ pendapatan item = subtotal - diskon.
@@ -78,10 +79,11 @@ export function buildTagSections(trxs = [], cats = [], categoryTags = null) {
       const harga = num(item?.harga);
           const revenue = netRevenues[idx] || 0;
       const rowKey = `${kategori}||${nama}`;
-      const row = bucket.rows.get(rowKey) || { kategori, nama, qty: 0, qtyGratis: 0, hargaSatuan: harga, total: 0 };
+      const row = bucket.rows.get(rowKey) || { kategori, nama, qty: 0, qtyGratis: 0, hargaSatuan: harga, total: 0, lastSoldAt: 0 };
       row.qty += qty;
       if (free) row.qtyGratis += qty;
       row.total += revenue;
+      row.lastSoldAt = Math.max(row.lastSoldAt, soldAt);
       bucket.rows.set(rowKey, row);
       bucket.total += revenue;
       bucket.qty += qty;
@@ -106,6 +108,11 @@ export function buildTagSections(trxs = [], cats = [], categoryTags = null) {
 
   // Section kosong disembunyikan.
   return ordered.filter((section) => section.rows.length > 0);
+}
+
+// latestRows: item yang paling baru terjual, untuk ringkasan di halaman Laporan.
+export function latestRows(rows, limit) {
+  return [...rows].sort((a, b) => b.lastSoldAt - a.lastSoldAt).slice(0, limit);
 }
 
 export { FALLBACK_TAG_KEY };

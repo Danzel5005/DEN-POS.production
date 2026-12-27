@@ -12,7 +12,7 @@ Aplikasi Windows mengambil pembaruan dari GitHub Releases di `Danzel5005/DEN-POS
    Bila Kebijakan Privasi versi itu belum pernah disetujui di komputer ini, jendela persetujuan tampil lebih dulu. **Tolak** membatalkan pembaruan dan versi lama tetap dipakai; persetujuan diminta lagi pada pemasangan berikutnya.
 5. Bila Windows sedang dimatikan, pemasangan ditunda ke penutupan aplikasi berikutnya.
 
-Status dan tombol **Cek Pembaruan** ada di **Pengaturan → Pembaruan Aplikasi** (admin). Log tersimpan di `%APPDATA%\kasir-warung\logs\updater.log`.
+Status dan tombol **Cek Pembaruan** ada di **Pengaturan → Pembaruan & Bantuan → Pembaruan** (admin). Log tersimpan di `%APPDATA%\kasir-warung\logs\updater.log`.
 
 ## Merilis versi baru
 
@@ -85,7 +85,7 @@ Isi kebijakan ada di `electron/kebijakan-privasi.txt` (ASCII saja). Bila isinya 
 
 ## Uji manual di Windows
 
-Lakukan di komputer uji, bukan komputer kasir yang aktif. Buat backup dari **Pengaturan → Backup** terlebih dahulu.
+Lakukan di komputer uji, bukan komputer kasir yang aktif. Buat backup dari **Pengaturan → Data → Backup** terlebih dahulu.
 
 - [ ] Pasang 1.5.5 di atas 1.5.4. Transaksi, menu, stok, pengguna, shift, dan lisensi tetap ada.
 - [ ] Terbitkan versi berikutnya. Unduhan berjalan tanpa mengganggu transaksi, dan persentasenya tampil di Pengaturan.

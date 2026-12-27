@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { Fragment, memo, useMemo, useState } from "react";
 import { fmt } from "../utilities/receipt.js";
 import { G, OR, W, LT, BD, TX, MT, inp, row } from "../constants/design.js";
 import Icon from "../components/Icon.jsx";
@@ -20,7 +20,7 @@ function ViewKasir({
   // dari menuH
   allCats, kategori, setKategori, search, setSearch, displayMenu, cats,
   // dari cartH
-  cart, drawerOpen, setDrawerOpen, docked = false,
+  cart, drawerOpen, setDrawerOpen,
   receiptAdditionalValues, receiptAdditionals, updateReceiptAdditionalValue,
   pax, setPax, tableNumber, setTableNumber, paxEnabled = false, tableEnabled = false,
   nonSalesEnabled = false, nonSalesMode = EMPTY_NON_SALES, setNonSalesMode = () => {},
@@ -150,11 +150,13 @@ function ViewKasir({
     }
   };
 
+  const menuLock = drawerOpen ? { inert: "" } : {};
+
   return (
     <>
       <style>{"@keyframes preview-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}"}</style>
       {/* Sidebar kategori */}
-      <aside className="kasir-categories" style={{width:146,background:G,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto"}}>
+      <aside className="kasir-categories" {...menuLock} style={{width:146,background:G,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto"}}>
         {allCats.map(k=>(
           <button key={k.key} onClick={()=>setKategori(k.key)} style={{display:"flex",alignItems:"center",padding:"10px 13px",minHeight:44,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:14,fontWeight:600,textAlign:"left",background:kategori===k.key?"rgba(255,255,255,0.18)":"transparent",color:W,borderLeft:kategori===k.key?"3px solid #fff":"3px solid transparent",transition:"all 0.15s"}}>
             {k.label}
@@ -162,7 +164,7 @@ function ViewKasir({
         ))}
       </aside>
 
-      <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
+      <main {...menuLock} style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
         {/* Search */}
         <div style={{padding:"8px 12px",background:W,borderBottom:`1px solid ${BD}`,flexShrink:0}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
@@ -206,13 +208,10 @@ function ViewKasir({
         {items.length>0?`${items.reduce((n,i)=>n+i.qty,0)} item · ${fmt(grandTotal)}`:"Keranjang"}
       </button>}
 
-      {drawerOpen&&!docked&&<div onClick={()=>setDrawerOpen(false)} style={{position:"absolute",inset:0,zIndex:90,background:"rgba(0,0,0,0.3)"}}/>}
+      <div className="cart-backdrop" data-open={drawerOpen} onClick={()=>setDrawerOpen(false)}/>
 
-      {/* ─ Cart: panel tetap di layar lebar, laci di layar sempit ─ */}
-      <div className={docked?"cart-panel":"cart-drawer"} style={{width:360,flexShrink:0,background:W,borderLeft:`1px solid ${BD}`,flexDirection:"column",
-        ...(docked
-          ? {display:drawerOpen?"flex":"none",minHeight:0}
-          : {display:"flex",position:"absolute",top:0,right:0,bottom:0,zIndex:95,visibility:drawerOpen?"visible":"hidden",transform:drawerOpen?"translateX(0)":"translateX(100%)",transition:"transform 0.3s cubic-bezier(.4,0,.2,1), visibility 0.3s",boxShadow:drawerOpen?"-5px 0 20px rgba(0,0,0,0.1)":"none"})}}>
+      {/* ─ Cart: laci di atas menu; menu di belakangnya terkunci selama terbuka ─ */}
+      <div className="cart-drawer" data-open={drawerOpen}>
         <div style={{background:G,padding:"6px 8px 6px 13px",...row}}>
           <div>
             <span style={{color:W,fontWeight:700,fontSize:14}}>Pesanan</span>
@@ -235,8 +234,9 @@ function ViewKasir({
         )}
 
         {/* Order details stay in the cart drawer so they are saved with open bills. */}
-        {drawerOpen && <div className="cart-details" style={{padding:"8px 12px",borderBottom:`1px solid ${BD}`,background:"#f9faf9"}}>
-          {customerEnabled && customerPicker}
+        <div className="cart-details" style={{padding:"8px 12px",borderBottom:`1px solid ${BD}`,background:"#f9faf9"}}>
+          {/* key: isian pencarian pelanggan direset begitu keranjang kosong lagi. */}
+          {customerEnabled && <Fragment key={items.length>0?"isi":"kosong"}>{customerPicker}</Fragment>}
           {(paxEnabled || tableEnabled) && <div style={{display:"grid",gridTemplateColumns:paxEnabled&&tableEnabled?"1fr 1fr":"1fr",gap:7,marginBottom:7}}>
             {tableEnabled && <label style={{fontSize:12,color:MT,fontWeight:600}}>Meja<input aria-label="Meja" type="text" value={tableNumber} onChange={e=>setTableNumber(e.target.value)} placeholder="Nomor meja" style={{...inp,fontSize:12,marginTop:3}} /></label>}
             {paxEnabled && <label style={{fontSize:12,color:MT,fontWeight:600}}>Pax<input aria-label="Pax" type="number" min="1" step="1" value={pax} onChange={e=>setPax(e.target.value)} placeholder="Jumlah orang" style={{...inp,fontSize:12,marginTop:3}} /></label>}
@@ -285,7 +285,7 @@ function ViewKasir({
               <option value="VOUCHER">Voucher</option>
             </Select>
           </label>}
-        </div>}
+        </div>
 
         {/* Items */}
         <div className="cart-items" style={{flex:1,overflowY:"auto"}}>
