@@ -188,9 +188,9 @@ function create(ctx) {
   // Return { [id]: { stokAwal, totalRestok } }; stok null (tak terbatas) -> null.
   //  - base = movement "initial" TERAKHIR (id yang dihapus lalu dibuat ulang
   //    tidak mewarisi riwayat lama), atau movement paling awal bila item lama.
-  //  - "set-awal" (impor Excel sheet BahanBaku) mengoreksi Stok Awal.
+  //  - "set-awal" (impor Excel sheet BahanBaku sebelum v1.6.1) mengoreksi Stok Awal.
   //  - Restok = "in", "web-restock", dan selisih dari form edit: "adjust"
-  //    (menu, serta bahan versi lama) & "edit" (bahan). Opname bukan restok.
+  //    (menu, serta bahan versi lama) & "edit" (bahan, termasuk Timpa dari Excel). Opname bukan restok.
   //  - Item lama tanpa "initial" diberi `legacy: { sejak, ref }`: Stok Awal-nya
   //    diturunkan dari stok tepat sebelum log dimulai, jadi pemanggil harus
   //    menambahkan penjualan sebelum `sejak` (null = belum ada log sama sekali).

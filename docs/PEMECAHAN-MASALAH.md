@@ -70,5 +70,5 @@ Lisensi memang terikat hardware ID dan epoch. Catat Hardware ID yang tampil pada
 
 - Pastikan file berekstensi `.xlsx` dan memiliki sheet bernama `Menu`, `BahanBaku`, `Resep`, atau `Restock`.
 - Baris yang bertentangan dengan data yang ada ditandai sebagai konflik dan baris tidak valid ditandai sebagai error pada rencana impor, bukan langsung diterapkan.
-- Stok yang sudah ada tidak ditimpa oleh file impor; perbarui stok melalui pengelolaan menu atau bahan baku.
+- Stok menu yang sudah ada tidak ditimpa oleh file impor; perbarui lewat pengelolaan menu. Stok bahan baku ditimpa hanya bila baris dipilih **Timpa** dan sel `Stok` diisi.
 - Ketika sheet `Resep` terisi, nilai HPP mengikuti resep dan mengabaikan kolom `modal` manual pada sheet menu.

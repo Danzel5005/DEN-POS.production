@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.1 — Perbaikan impor bahan baku dari Excel
+
+- **Timpa kini benar-benar menimpa stok bahan baku.** Stok bahan menjadi sama
+  dengan kolom Stok di Excel. Sebelumnya angka itu dianggap stok awal, lalu
+  restock dan pemakaian lama dihitung lagi di atasnya, sehingga mengimpor ulang
+  file yang sama tidak mengubah apa pun. Di Laporan Stok, selisihnya masuk ke
+  Total Restok, sama seperti mengubah stok lewat form.
+- **Kolom `Stok Minimum` dikenali.** Sebelumnya hanya `MinStok` yang terbaca dan
+  batas minimum bahan yang ditimpa menjadi 0. Bila kolom itu tidak ada atau
+  selnya kosong, batas minimum lama dipertahankan. Bahan yang batasnya telanjur
+  0 pulih dengan mengimpor ulang file yang memuat kolom tersebut.
+- **Cetak lewat driver Windows memakai DPI tertinggi printer** (maksimal 1200),
+  bukan lagi DPI default driver. Printer yang default-nya sudah tertinggi,
+  misalnya thermal 203 DPI, tidak berubah.
+
+---
+
 ## v1.6.0 — Tampilan baru Kasir, Pengaturan, dan Laporan
 
 - **Pengaturan dibagi menjadi 8 kategori berikon.** Menu yang sejenis kini

@@ -226,7 +226,7 @@ export function validateBahanRows(rows, existingBahan = []) {
     const satuan = toStr(field(raw, "satuan", "unit", "uom"));
     const hargaSatuan = toNum(field(raw, "hargaSatuan", "harga", "harga_satuan", "price"));
     const stok = toNum(field(raw, "stok", "stock"));
-    const minStok = toNum(field(raw, "minStok", "min", "min_stok", "minimal"));
+    const minStok = toNum(field(raw, "minStok", "min", "min_stok", "minimal", "stokMinimum", "stokMinimal", "stokMin", "minimum"));
 
     const errors = [];
     if (!nama) errors.push("Nama bahan wajib diisi");
@@ -250,7 +250,8 @@ export function validateBahanRows(rows, existingBahan = []) {
       satuan,
       hargaSatuan: Math.round(hargaSatuan),
       stok: stok === null ? 0 : stok,
-      minStok: minStok === null ? 0 : minStok,
+      // Kolom tidak ada / sel kosong: batas minimum lama dipertahankan.
+      minStok: minStok === null ? existing?.minStok ?? 0 : minStok,
       supplierId: existing?.supplierId || "",
     };
 

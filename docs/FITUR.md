@@ -144,7 +144,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 - Impor membaca satu file `.xlsx` dengan empat sheet yang dikenali: `Menu`, `BahanBaku`, `Resep`, dan `Restock` (tambahan stok bahan, bukan stok akhir).
 - Setiap baris divalidasi dan diklasifikasikan sebagai baris baru, baris yang bertentangan dengan data yang ada, atau baris error, lalu ditampilkan sebagai rencana impor sebelum diterapkan.
 - Kategori baru dibuat otomatis ketika belum tersedia.
-- Stok yang sudah ada tidak pernah ditimpa oleh nilai dari file impor.
+- Stok menu yang sudah ada tidak pernah ditimpa. Stok bahan baku yang dipilih **Timpa** menjadi sama dengan kolom `Stok` di sheet `BahanBaku`; sel kosong tidak mengubah stok.
 - Ketika sheet `Resep` terisi, nilai tersebut yang dipakai dan mengalahkan nilai `modal` manual pada sheet menu.
 - Pemrosesan Excel memakai modul `xlsx` yang diimpor secara dinamis di `src/utilities/excelImport.js`.
 

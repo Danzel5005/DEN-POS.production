@@ -19,6 +19,16 @@ const LIST_SCRIPT = [
   "Get-Printer | Select-Object Name,@{n='Default';e={$_.Name -eq $d}} | ConvertTo-Json -Compress",
 ].join(" ");
 
+// Resolusi persegi tertinggi yang diakui driver, hanya bila di atas default-nya.
+// Maks 1200: di atas itu data cetak membengkak tanpa beda yang terlihat.
+const DPI_SCRIPT = [
+  "Add-Type -AssemblyName System.Drawing;",
+  "$s = New-Object System.Drawing.Printing.PrinterSettings;",
+  "if ($env:WINRAW_PRINTER) { $s.PrinterName = $env:WINRAW_PRINTER };",
+  "$m = ($s.PrinterResolutions | Where-Object { $_.X -gt 0 -and $_.X -eq $_.Y -and $_.X -le 1200 } | Measure-Object X -Maximum).Maximum;",
+  "if ($m -gt $s.DefaultPageSettings.PrinterResolution.X) { $m }",
+].join(" ");
+
 // Add-Type pertama bisa lambat (~1 dtk); timeout cetak 20 dtk memberi ruang.
 // PowerShell membaca stdin baris demi baris: here-string `@'...'@` TIDAK jalan di
 // mode ini (gagal diam-diam, exit 0), jadi source C# dikirim base64 via env.
@@ -101,8 +111,9 @@ function describeFailure(printer, code, stderr) {
   return `Gagal mencetak ke "${printer}"${code ? ` (kode ${code})` : ""}: ${message || "printer tidak merespons"}`;
 }
 
-function createRawPrinterDriver({ execFileSync = childProcess.execFileSync, spawn = childProcess.spawn, platform = process.platform, tmpdir = os.tmpdir(), now = Date.now } = {}) {
+function createRawPrinterDriver({ execFileSync = childProcess.execFileSync, execFile = childProcess.execFile, spawn = childProcess.spawn, platform = process.platform, tmpdir = os.tmpdir(), now = Date.now } = {}) {
   let printerCache = { at: null, list: [] };
+  const dpiCache = new Map();
 
   function readWindowsPrinters() {
     const raw = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", LIST_SCRIPT], {
@@ -131,6 +142,24 @@ function createRawPrinterDriver({ execFileSync = childProcess.execFileSync, spaw
     }
     printerCache = { at, list };
     return list.map((p) => ({ name: p.name, attributes: [...p.attributes] }));
+  }
+
+  /** DPI cetak untuk webContents.print; null = biarkan default driver. */
+  function getMaxDpi(printer = "") {
+    if (platform !== "win32") return Promise.resolve(null);
+    if (dpiCache.has(printer)) return Promise.resolve(dpiCache.get(printer));
+    return new Promise((resolve) => {
+      execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", DPI_SCRIPT], {
+        timeout: LIST_TIMEOUT_MS,
+        windowsHide: true,
+        encoding: "utf8",
+        env: { ...process.env, WINRAW_PRINTER: printer },
+      }, (err, stdout) => {
+        const dpi = err ? null : Number(String(stdout).trim()) || null;
+        if (!err) dpiCache.set(printer, dpi);
+        resolve(dpi);
+      });
+    });
   }
 
   /** getPrinter hanya kabar "bisa dicoba"; cek nyata terjadi di printDirect. */
@@ -210,6 +239,7 @@ function createRawPrinterDriver({ execFileSync = childProcess.execFileSync, spaw
   return {
     getPrinters,
     getPrinter,
+    getMaxDpi,
     printDirect,
     // Satu printDirect = satu spawn PowerShell: kirim seluruh buffer sekaligus.
     chunkSize: Number.MAX_SAFE_INTEGER,

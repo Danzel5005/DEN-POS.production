@@ -108,14 +108,14 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     await call("bahan-apply-usage", { deltas: { b1: 0.5 } });
     call("bahan-stock-set", { id: "b1", stok: 20 });
     await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 1 }], deltas: { b1: 2 } });
-    expect(call("bahan-baku-load")[0].stok).toBe(13); // awal 1 + restok 15 - terpakai 3
-    expect(summary("bahan")).toEqual({ b1: { stokAwal: 1, totalRestok: 15 } });
+    expect(call("bahan-baku-load")[0].stok).toBe(3); // ditimpa 1 + restock 2
+    expect(summary("bahan")).toEqual({ b1: { stokAwal: 10, totalRestok: -4 } }); // 10 - 4 - terpakai 3 = 3
     const rows = svc.getDB().prepare("SELECT type, delta, stok_after FROM stock_movements WHERE item_type = 'bahan' ORDER BY id").all();
-    expect(rows.map((r) => r.type)).toEqual(["initial", "in", "sale", "web-restock", "edit", "set-awal", "in"]);
-    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(13);
+    expect(rows.map((r) => r.type)).toEqual(["initial", "in", "sale", "web-restock", "edit", "edit", "in"]);
+    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(3);
   });
 
-  it("edit bahan = restok (naik maupun turun); Excel = stok awal baru; stok awal 0 ikut tercatat", async () => {
+  it("edit bahan = restok (naik maupun turun); Excel Timpa = stok akhir, juga saat diimpor ulang; stok awal 0 ikut tercatat", async () => {
     fs.writeFileSync(files.resep, JSON.stringify({ kopi: [{ bahanId: "b1", qty: 1 }] }));
     call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula", stok: 10 }, { id: "b0", nama: "Garam", stok: 0 }] });
     await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 4 }], sign: -1 });
@@ -123,9 +123,12 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 14 });
     call("bahan-stock-set", { id: "b1", stok: 11 });
     expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 5 });
-    await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 20 }] });
-    expect(call("bahan-baku-load")[0].stok).toBe(21); // 20 + 5 - 4
-    expect(summary("bahan").b1).toEqual({ stokAwal: 20, totalRestok: 5 });
+    for (let i = 0; i < 2; i += 1) {
+      await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 20 }] });
+      expect(call("bahan-baku-load")[0].stok).toBe(20);
+      expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 14 + i });
+      await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 1 }], sign: -1 });
+    }
     expect(summary("bahan").b0).toEqual({ stokAwal: 0, totalRestok: 0 });
   });
 

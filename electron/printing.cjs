@@ -93,7 +93,8 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
             return resolve({ ok: true, filePath });
           } catch (err) { win.close(); return resolve({ ok: false, error: err.message }); }
         }
-        win.webContents.print({ silent: true, printBackground: true, deviceName: selectedName, margins: { marginType: "none" }, pageSize: { width: paperW * 1000, height: 1000 * 1000 }, scaleFactor: 100 }, (success, errType) => {
+        const dpi = await nodePrinterDriver?.getMaxDpi?.(selectedName);
+        win.webContents.print({ silent: true, printBackground: true, deviceName: selectedName, margins: { marginType: "none" }, pageSize: { width: paperW * 1000, height: 1000 * 1000 }, scaleFactor: 100, ...(dpi ? { dpi: { horizontal: dpi, vertical: dpi } } : {}) }, (success, errType) => {
           setTimeout(() => win.close(), 500);
           // Jika print gagal karena printer tidak ditemukan, beri error yang jelas
           if (!success && errType && (errType.includes("Invalid printer") || errType.includes("Print job failed") || errType.includes("printer not found") || errType.toLowerCase().includes("printer"))) {

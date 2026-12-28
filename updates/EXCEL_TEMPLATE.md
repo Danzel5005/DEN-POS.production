@@ -76,7 +76,7 @@ disebut di Excel dibiarkan apa adanya.
 | BahanBaku | Satuan | `Satuan`, `Unit`, `Uom` |
 | BahanBaku | Harga satuan *(wajib ≥ 0)* | `HargaSatuan`, `Harga`, `Harga_satuan`, `Price` |
 | BahanBaku | Stok | `Stok`, `Stock` |
-| BahanBaku | Stok minimum | `MinStok`, `Min`, `Min_stok`, `Minimal` |
+| BahanBaku | Stok minimum | `MinStok`, `Min`, `Min_stok`, `Minimal`, `Stok Minimum`, `Stok Minimal`, `Stok Min`, `Minimum` |
 | Resep | Menu **(wajib)** | `menuId`, `menu_id`, `NamaMenu`, `Menu`, `Id` |
 | Resep | Bahan **(wajib)** | `NamaBahan`, `Bahan`, `bahanId`, `bahan_id` |
 | Resep | Qty **(wajib > 0)** | `qty`, `Jumlah`, `Quantity` |
@@ -129,7 +129,8 @@ Keterangan:
 - Kunci pencocokan = **NamaBahan** (huruf besar/kecil diabaikan). Nama bahan
   duplikat di dalam file = error.
 - **HargaSatuan** dipakai untuk menghitung HPP dari resep.
-- **Stok** dan **MinStok** default `0` bila kosong. **Stok hanya berubah bila sel
+- **Stok** dan **MinStok** default `0` bila kosong pada bahan baru. MinStok kosong
+  pada bahan yang sudah ada mempertahankan nilai lama. **Stok hanya berubah bila sel
   Stok benar-benar diisi** dan baris itu diputuskan **Timpa**; sel Stok kosong
   tidak pernah mengosongkan stok bahan yang sudah ada.
 - Bila bahan sudah ada (nama sama) → muncul sebagai konflik, pilih Simpan lama / Timpa.

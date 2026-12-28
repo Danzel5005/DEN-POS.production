@@ -191,6 +191,12 @@ describe("validateBahanRows", () => {
     expect(rows[0].data.minStok).toBe(0);
   });
 
+  it('header "Stok Minimum " terbaca; tanpa kolom itu batas lama dipertahankan', () => {
+    const row = { "Nama Bahan": "Susu", "Harga Satuan": 20, "Stok": 800 };
+    expect(validateBahanRows([{ ...row, "Stok Minimum ": 50 }], EXISTING_BAHAN).rows[0].data.minStok).toBe(50);
+    expect(validateBahanRows([row], EXISTING_BAHAN).rows[0].data.minStok).toBe(200);
+  });
+
   it("nama duplikat dalam satu file -> baris kedua ERROR", () => {
     const { rows } = validateBahanRows(
       [rowBahan({ namaBahan: "Gula", hargaSatuan: 10 }), rowBahan({ namaBahan: " gula ", hargaSatuan: 12 })],

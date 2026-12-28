@@ -276,3 +276,20 @@ describe("printing: executeEscPosInChunks", () => {
     expect(calls.reduce((a, b) => a + b, 0)).toBe(5000);
   });
 });
+
+describe("win-raw-printer: getMaxDpi", () => {
+  const make = (reply, calls = []) => createRawPrinterDriver({ platform: "win32", execFile: (_f, _a, options, cb) => { calls.push(options.env.WINRAW_PRINTER); reply(cb); } });
+
+  it("membaca DPI sekali per printer; kosong = default driver", async () => {
+    const calls = [];
+    const driver = make((cb) => cb(null, "1200\r\n"), calls);
+    expect(await driver.getMaxDpi("Laser")).toBe(1200);
+    expect(await driver.getMaxDpi("Laser")).toBe(1200);
+    expect(calls).toEqual(["Laser"]);
+    expect(await make((cb) => cb(null, "")).getMaxDpi("XP-80C")).toBeNull();
+  });
+
+  it("PowerShell gagal tidak menggagalkan cetak", async () => {
+    expect(await make((cb) => cb(new Error("diblokir"), "")).getMaxDpi("Laser")).toBeNull();
+  });
+});

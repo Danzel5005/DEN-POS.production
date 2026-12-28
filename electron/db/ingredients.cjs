@@ -191,9 +191,8 @@ function create(ctx) {
   //   deltas: { [bahanId]: qty }   qty = TAMBAHAN (dijumlahkan dengan stok saat
   //                                ini di dalam transaksi, jadi penjualan yang
   //                                terjadi selama daftar disiapkan tidak hilang)
-  //   sets:   [{ id, stok }]       STOK AWAL baru (sheet BahanBaku). Restock &
-  //                                pemakaian yang sudah tercatat tetap berlaku,
-  //                                jadi stok bergeser sebesar selisih stok awal.
+  //   sets:   [{ id, stok }]       STOK SAAT INI yang baru (sheet BahanBaku,
+  //                                "Timpa"): stok akhir = angka di Excel.
   //   harga:  [{ id, hargaSatuan }] perbarui harga beli/satuan
   // Hanya baris yang disebut di payload yang disentuh — pengganti
   // `overwriteStock` yang dulu menimpa stok SELURUH daftar.
@@ -226,18 +225,15 @@ function create(ctx) {
     const setFull = ctx.db.prepare("UPDATE ingredients SET stok = ?, data = ?, updated_at = ? WHERE id = ?");
     const skipped = [];
     ctx.db.transaction(() => {
-      const awal = [...ops.values()].some((o) => o.set !== null) ? ctx.stockSummary("bahan") : {};
       for (const [id, o] of ops) {
         const row = getRow.get(id);
         if (!row) { skipped.push(id); continue; }
         const base = Number(row.stok) || 0;
-        // `set` = stok awal baru, `add` = restock delta di atasnya.
-        const geser = o.set !== null ? o.set - (awal[id]?.stokAwal ?? base) : 0;
-        // Tidak di-clamp: stok minus ditutup oleh restock, dan Stok Awal yang
-        // tercatat tetap = angka di Excel.
-        const start = base + geser;
+        // `set` = stok pengganti, `add` = restock delta di atasnya.
+        const start = o.set !== null ? o.set : base;
         const next = Math.round((start + o.add) * 1e6) / 1e6;
-        logBahanMovement(id, row.data, "set-awal", geser, start);
+        // "edit" = sama dengan mengetik stok di form (lihat bahan-stock-set).
+        logBahanMovement(id, row.data, "edit", start - base, start);
         logBahanMovement(id, row.data, o.add > 0 ? "in" : "adjust", next - start, next);
         if (o.harga === undefined) {
           if (next !== base) setStok.run(next, now, id);
