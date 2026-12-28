@@ -404,6 +404,8 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
 // mengikuti periode laporan.
 //   Total Akumulasi Stok = Stok Awal + Total Restok
 //   Stok Tersedia        = Total Akumulasi Stok - Total Qty Keluar
+// Bahan yang ditimpa dari Excel membawa `tersedia` (stok sistem): qty keluar
+// sebelum impor tetap tampil tetapi tidak mengurangi stok awal yang baru.
 // Tanpa ringkasan (mode browser) Stok Tersedia memakai stok sistem.
 function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null, modalOf = null, stockSummary = null) {
   const stokOf = (item, map, keluar) => {
@@ -413,7 +415,7 @@ function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], cat
     if (!s) return { tersedia: Number(item.stok) || 0, awal: "-", restok: "-", akumulasi: "-" };
     const round = (n) => Math.round(n * 1e6) / 1e6; // buang noise float (kg/liter)
     const akumulasi = round(s.stokAwal + s.totalRestok);
-    return { tersedia: round(akumulasi - keluar), awal: s.stokAwal, restok: s.totalRestok, akumulasi };
+    return { tersedia: s.tersedia ?? round(akumulasi - keluar), awal: s.stokAwal, restok: s.totalRestok, akumulasi };
   };
   const modalFor = typeof modalOf === "function" ? modalOf : (m) => Number(m?.modal) || 0;
   // Agregasi qty keluar per nama menu. Menu yang sudah dihapus tidak

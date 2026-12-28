@@ -188,9 +188,12 @@ function create(ctx) {
   // Return { [id]: { stokAwal, totalRestok } }; stok null (tak terbatas) -> null.
   //  - base = movement "initial" TERAKHIR (id yang dihapus lalu dibuat ulang
   //    tidak mewarisi riwayat lama), atau movement paling awal bila item lama.
-  //  - "set-awal" (impor Excel sheet BahanBaku sebelum v1.6.1) mengoreksi Stok Awal.
+  //  - "excel" (Timpa dari sheet BahanBaku) = titik awal baru: Stok Awal = angka
+  //    Excel. Penjualan sebelumnya tetap tampil di Qty Keluar, jadi Stok Tersedia
+  //    tidak bisa diturunkan darinya; `tersedia` membawa stok sistem.
+  //  - "set-awal" (impor Excel sebelum v1.6.1) mengoreksi Stok Awal.
   //  - Restok = "in", "web-restock", dan selisih dari form edit: "adjust"
-  //    (menu, serta bahan versi lama) & "edit" (bahan, termasuk Timpa dari Excel). Opname bukan restok.
+  //    (menu, serta bahan versi lama) & "edit" (bahan). Opname bukan restok.
   //  - Item lama tanpa "initial" diberi `legacy: { sejak, ref }`: Stok Awal-nya
   //    diturunkan dari stok tepat sebelum log dimulai, jadi pemanggil harus
   //    menambahkan penjualan sebelum `sejak` (null = belum ada log sama sekali).
@@ -198,13 +201,13 @@ function create(ctx) {
     const round = (n) => Math.round(Number(n) * 1e6) / 1e6; // buang noise float (kg/liter)
     const rows = ctx.db.prepare(`
       SELECT base.product_id AS id, f.type AS baseType, f.created_at AS sejak, f.ref AS ref,
-             CASE WHEN f.type = 'initial' THEN f.delta ELSE f.stok_after - f.delta END
+             CASE WHEN f.type = 'initial' THEN f.delta WHEN f.type = 'excel' THEN f.stok_after ELSE f.stok_after - f.delta END
                + SUM(CASE WHEN m.type = 'set-awal' THEN m.delta ELSE 0 END) AS stokAwal,
              SUM(CASE WHEN m.type IN ('in', 'web-restock', 'edit', 'adjust')
                        AND (? IS NULL OR datetime(m.created_at) >= datetime(?))
                        AND (? IS NULL OR datetime(m.created_at) < datetime(?))
                       THEN m.delta ELSE 0 END) AS totalRestok
-      FROM (SELECT product_id, COALESCE(MAX(CASE WHEN type = 'initial' THEN id END), MIN(id)) AS base_id
+      FROM (SELECT product_id, COALESCE(MAX(CASE WHEN type IN ('initial', 'excel') THEN id END), MIN(id)) AS base_id
             FROM stock_movements WHERE item_type = ? GROUP BY product_id) base
       JOIN stock_movements f ON f.id = base.base_id
       JOIN stock_movements m ON m.product_id = base.product_id AND m.item_type = ? AND m.id >= base.base_id
@@ -218,7 +221,8 @@ function create(ctx) {
       const agg = byId.get(String(id));
       if (stok === null) { out[id] = { stokAwal: null, totalRestok: null }; continue; }
       out[id] = { stokAwal: round(agg ? agg.stokAwal : stok), totalRestok: round(agg ? agg.totalRestok : 0) };
-      if (agg?.baseType !== "initial") {
+      if (agg?.baseType === "excel") out[id].tersedia = round(stok);
+      else if (agg?.baseType !== "initial") {
         // created_at SQLite = UTC tanpa penanda zona.
         out[id].legacy = { sejak: agg ? `${String(agg.sejak).replace(" ", "T")}Z` : null, ref: agg?.ref ?? null };
       }

@@ -72,7 +72,7 @@ function create(ctx) {
   // dalam transaksi perubahan stok. Kegagalan mencatat TIDAK boleh membatalkan
   // stok/pembayaran, jadi hanya di-log.
   function logBahanMovement(id, data, type, delta, stokAfter, ref = null) {
-    if (!delta && type !== "initial") return;
+    if (!delta && type !== "initial" && type !== "excel") return;
     try {
       let nama = id;
       try { nama = JSON.parse(data || "{}").nama || id; } catch { /* pakai id */ }
@@ -192,7 +192,8 @@ function create(ctx) {
   //                                ini di dalam transaksi, jadi penjualan yang
   //                                terjadi selama daftar disiapkan tidak hilang)
   //   sets:   [{ id, stok }]       STOK SAAT INI yang baru (sheet BahanBaku,
-  //                                "Timpa"): stok akhir = angka di Excel.
+  //                                "Timpa"): stok akhir & Stok Awal = angka di
+  //                                Excel, Total Restok dihitung ulang dari 0.
   //   harga:  [{ id, hargaSatuan }] perbarui harga beli/satuan
   // Hanya baris yang disebut di payload yang disentuh — pengganti
   // `overwriteStock` yang dulu menimpa stok SELURUH daftar.
@@ -232,8 +233,8 @@ function create(ctx) {
         // `set` = stok pengganti, `add` = restock delta di atasnya.
         const start = o.set !== null ? o.set : base;
         const next = Math.round((start + o.add) * 1e6) / 1e6;
-        // "edit" = sama dengan mengetik stok di form (lihat bahan-stock-set).
-        logBahanMovement(id, row.data, "edit", start - base, start);
+        // "excel" = titik awal baru Laporan Stok, dicatat walau angkanya sama.
+        if (o.set !== null) logBahanMovement(id, row.data, "excel", start - base, start);
         logBahanMovement(id, row.data, o.add > 0 ? "in" : "adjust", next - start, next);
         if (o.harga === undefined) {
           if (next !== base) setStok.run(next, now, id);

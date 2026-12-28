@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.2 — Timpa bahan baku ikut menyetel Stok Awal
+
+- **Timpa dari Excel kini juga menyetel Stok Awal di Laporan Stok.** Stok Awal
+  dan Stok Tersedia sama dengan kolom Stok di Excel, dan Total Restok dihitung
+  ulang dari 0. Qty Terjual, Qty Gratis, dan Total Qty Keluar tidak berubah.
+  Bahan yang sudah ditimpa di v1.6.1 perlu diimpor sekali lagi.
+- Karena penjualan sebelum impor tetap tampil di Total Qty Keluar, Stok Tersedia
+  bahan yang ditimpa diambil langsung dari stok aplikasi, bukan dari Total
+  Akumulasi Stok dikurangi Total Qty Keluar.
+
+---
+
 ## v1.6.1 — Perbaikan impor bahan baku dari Excel
 
 - **Timpa kini benar-benar menimpa stok bahan baku.** Stok bahan menjadi sama

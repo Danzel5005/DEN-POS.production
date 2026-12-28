@@ -594,6 +594,12 @@ describe("csvbuild.js - CSV Generator Utilities", () => {
       expect(csv.trim().split("\n").at(-1)).toContain(",RENDAH,"); // status ikut Stok Tersedia
     });
 
+    it("bahan ditimpa Excel: Stok Tersedia = stok sistem, qty keluar lama tetap tampil", () => {
+      const bahan = [{ id: "b1", nama: "Beras", satuan: "gram", stok: 20000, minStok: 0, hargaSatuan: 1, dipakai: [], qty: 25530 }];
+      const csv = csvStok([], [], timeDownload, bahan, [], null, null, { bahan: { b1: { stokAwal: 20000, totalRestok: 0, tersedia: 20000 } } });
+      expect(csv).toContain('"Beras",gram,20000,20000,0,20000,0,1,20000,25530,0,25530,');
+    });
+
     it("adds rupiah value columns computed from the same qty as the qty columns", () => {
       const csv = csvStok(mockMenuList, [], timeDownload, null, [sampleTrx1, sampleTrx2]);
       const headers = csv.split("\n")[0].split(",");
