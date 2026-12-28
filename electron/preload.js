@@ -131,7 +131,7 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     if (!data || typeof data !== "object" || !data.reportData || typeof data.reportData !== "object") {
       return Promise.resolve({ ok: false, error: "Data laporan tidak valid" });
     }
-    return ipcRenderer.invoke("report-close-day:render-html", { reportData: data.reportData, paperWidthMm: Number(data.paperWidthMm) || 80 });
+    return ipcRenderer.invoke("report-close-day:render-html", { reportData: data.reportData, paperWidthMm: Number(data.paperWidthMm) || 80, format: data.format === "a4" ? "a4" : "receipt" });
   },
   nextCloseDayPrintNo: (shiftId) => {
     if (typeof shiftId !== "string" || !shiftId.trim() || shiftId.length > 128) {

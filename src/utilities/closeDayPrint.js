@@ -22,16 +22,16 @@ async function fetchCloseDayReport(shiftId, { bump = true } = {}) {
   return data;
 }
 
-async function renderCloseDayHtml(reportData, paperWidthMm) {
-  const res = await api.renderCloseDayHtml({ reportData, paperWidthMm });
+async function renderCloseDayHtml(reportData, paperWidthMm, format) {
+  const res = await api.renderCloseDayHtml({ reportData, paperWidthMm, format });
   if (!res?.ok) throw new Error(res?.error || "Gagal menyiapkan laporan");
   return res.html;
 }
 
-async function exportCloseDayPdf(reportData, { shiftLabel = "laporan", paperWidthMm = 80 } = {}) {
-  const html = await renderCloseDayHtml(reportData, paperWidthMm);
+async function exportCloseDayPdf(reportData, { shiftLabel = "laporan" } = {}) {
+  const html = await renderCloseDayHtml(reportData, undefined, "a4");
   const safeShift = String(shiftLabel || "laporan").replace(/[^a-zA-Z0-9]+/g, "-");
-  const res = await api.exportReportPdf({ html, defaultName: `Laporan-Tutup-Hari-${safeShift}.pdf`, paperWidthMm, paperFormat: "receipt" });
+  const res = await api.exportReportPdf({ html, defaultName: `Laporan-Tutup-Hari-${safeShift}.pdf` });
   if (res?.ok) return { ok: true, message: "Laporan PDF disimpan", filePath: res.filePath };
   if (res?.error === "Dibatalkan") return { ok: false, cancelled: true };
   return { ok: false, error: res?.error || "Gagal menyimpan PDF" };
@@ -53,7 +53,7 @@ async function printCloseDay({ shiftId, shiftLabel, printerName, paperWidthMm = 
     return result || { ok: false };
   }
   if (selection.isPdf) {
-    const res = await exportCloseDayPdf(reportData, { shiftLabel, paperWidthMm });
+    const res = await exportCloseDayPdf(reportData, { shiftLabel });
     if (res.ok) toast_?.(res.message, "ok");
     else if (!res.cancelled) toast_?.(res.error, "err");
     return res;

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.3 — PDF Laporan Tutup Hari terbaca normal
+
+- **PDF Laporan Tutup Hari kini berukuran A4** dengan isi di tengah halaman dan
+  huruf ukuran biasa. Sebelumnya ukuran halamannya sangat besar, sehingga isinya
+  tampak kecil di pojok kiri atas dan harus diperbesar berkali-kali. Berlaku
+  untuk tombol PDF di Laporan dan untuk cetak ke printer PDF. Cetak ke printer
+  struk tidak berubah.
+
+---
+
 ## v1.6.2 — Timpa bahan baku ikut menyetel Stok Awal
 
 - **Timpa dari Excel kini juga menyetel Stok Awal di Laporan Stok.** Stok Awal

@@ -248,17 +248,14 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     printer.cut();
   };
   
-ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm, paperFormat }) => {
+ipcMain.handle("export-report-pdf", async (_e, { html, defaultName }) => {
     ensureDir();
-    const paperW = normalizePaperWidthMm(paperWidthMm);
-    const reportHeightMm = 210;
-    const receiptFormat = paperFormat === "receipt";
     const reportFile = path.join(dataDir, "report-print.html");
     fs.writeFileSync(reportFile, html || "", "utf-8");
     const win = new BrowserWindow({
       show: false,
-      width: receiptFormat ? paperW * 3.78 : PAGE_WIDTH_MM * 3.78,
-      height: receiptFormat ? reportHeightMm * 3.78 : PAGE_HEIGHT_MM * 3.78,
+      width: PAGE_WIDTH_MM * 3.78,
+      height: PAGE_HEIGHT_MM * 3.78,
       webPreferences: { offscreen: true, javascript: false },
     });
     win.loadFile(reportFile);
@@ -269,7 +266,7 @@ ipcMain.handle("export-report-pdf", async (_e, { html, defaultName, paperWidthMm
             const pdfBuffer = await win.webContents.printToPDF({
               printBackground: true,
               preferCSSPageSize: true,
-              pageSize: receiptFormat ? { width: paperW * 1000, height: reportHeightMm * 1000 } : "A4",
+              pageSize: "A4",
               scale: 1,
               margins: { top: 0, bottom: 0, left: 0, right: 0 },
             });
@@ -372,9 +369,9 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
   // Laporan Tutup Hari — HTML dari renderer yang sama (satu layout). Renderer
   // tidak boleh import .cjs, jadi HTML dibuat di main lalu dicetak lewat
   // jalur HTML yang sudah ada (print-receipt).
-  ipcMain.handle("report-close-day:render-html", (_e, { reportData, paperWidthMm }) => {
+  ipcMain.handle("report-close-day:render-html", (_e, { reportData, paperWidthMm, format }) => {
     if (!reportData || typeof reportData !== "object") return { ok: false, error: "Data laporan tidak valid" };
-    return { ok: true, html: renderHtml(reportData, normalizePaperWidthMm(paperWidthMm)) };
+    return { ok: true, html: renderHtml(reportData, normalizePaperWidthMm(paperWidthMm), format) };
   });
 
   ipcMain.handle("print-report-escpos", async (_e, { summary, shiftLabel, printedDay, printedDate, cashier, printerName, paperWidthMm }) => {

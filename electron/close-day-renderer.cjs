@@ -208,7 +208,10 @@ const escapeHtml = (value) => String(value ?? "")
   .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 // renderHtml — dokumen HTML untuk jalur HTML/print-receipt.
-function renderHtml(reportData, paperWidth = 80) {
+// format "a4" (simpan PDF): layout 48 kolom, font 11pt, di tengah halaman A4.
+function renderHtml(reportData, paperWidth = 80, format = "receipt") {
+  const a4 = format === "a4";
+  if (a4) paperWidth = 80;
   const width = Math.min(210, Math.max(30, Math.round(Number(paperWidth) || 80)));
   const blocks = layoutReport(reportData, paperWidth);
   // Lebar karakter Courier New = 0,6em: font dihitung agar satu baris penuh muat
@@ -222,12 +225,16 @@ function renderHtml(reportData, paperWidth = 80) {
     const cls = block.type === "center" ? "center" : block.type === "bold-center" ? "center bold" : block.type === "bold" || block.type === "bold-kv" ? "bold" : block.type === "small" ? "small" : "row";
     body.push(`<div class="${cls}">${escapeHtml(block.text)}</div>`);
   }
+  const pageCss = a4
+    ? `@page { size:A4; margin:14mm; }
+  body { font-family:'Courier New',ui-monospace,Menlo,monospace; font-size:11pt; width:${colsForWidth(paperWidth) * 0.602}em; margin:0 auto; color:#1c1c1c; background:#fff; }`
+    : `body { font-family:'Courier New',ui-monospace,Menlo,monospace; font-size:${fontMm}mm; width:${width}mm; padding:3mm; color:#1c1c1c; background:#fff; }
+  @media print { @page { size:${width}mm auto; margin:0; } body { width:${width}mm; padding:3mm; } }`;
   return `<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><title>LAPORAN TUTUP HARI (POS)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'Courier New',ui-monospace,Menlo,monospace; font-size:${fontMm}mm; width:${width}mm; padding:3mm; color:#1c1c1c; background:#fff; }
-  @media print { @page { size:${width}mm auto; margin:0; } body { width:${width}mm; padding:3mm; } }
+  ${pageCss}
   .row, .center, .bold, .small, .sep-dash, .sep-double, .blank { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.35; }
   .center { text-align:center; }
   .bold { font-weight:700; }

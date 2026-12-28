@@ -270,7 +270,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
     setIsExportingPdf(true);
     try {
       const data = await fetchCloseDayReport(target, { bump: false });
-      const res = await exportCloseDayPdf(data, { shiftLabel, paperWidthMm: receiptPaperWidthMm });
+      const res = await exportCloseDayPdf(data, { shiftLabel });
       if (res.ok) {
         toast_?.(res.message, "ok");
         await logReportExport(currentUser, exportLog(reportName, { format: "pdf", filePath: res.filePath }));

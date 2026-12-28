@@ -66,6 +66,10 @@ for (const width of [80, 58]) {
   const html = renderHtml(report, width);
   assert.ok(html.includes(`width:${width}mm`));
   assert.ok(html.includes("LAPORAN TUTUP HARI (POS)"));
+  // PDF selalu A4 48 kolom, apa pun lebar kertas struk; jalur struk tidak ikut berubah
+  const a4 = renderHtml(report, width, "a4");
+  assert.ok(a4.includes("size:A4") && a4.includes("=".repeat(48)) && !a4.includes("mm auto"));
+  assert.ok(!html.includes("size:A4"));
   assert.ok(!text.includes("LAMPIRAN"), "lampiran tidak dicetak");
 }
 
