@@ -103,11 +103,11 @@ Saat aplikasi pertama kali dibuka, kamu akan melihat halaman **Aktivasi Software
 >
 > Lisensi lama berbasis HMAC tidak kompatibel dengan versi 1.5.0 ke atas. Jika setelah upgrade lisensi lama ditolak, minta token baru kepada penjual.
 
----
-
 ### Saat Memasang dan Memperbarui
 
 Pemasang DEN POS menampilkan **Kebijakan Privasi** yang harus disetujui. Kalau ditolak, pemasangan atau pembaruan dibatalkan dan versi lama (bila ada) tetap dipakai.
+
+---
 
 ## 3. Halaman Login & Mulai Shift
 
@@ -255,7 +255,7 @@ Kategori/tag yang memiliki konfigurasi modifier akan membuka pilihan tambahan sa
 - **Menambah pesanan** ke bill yang sudah ada.
 - **Membayar** bill.
 - **Menghapus** satu bill.
-- **Menghapus semua** bill sekaligus (tidak bisa sembarangan, periksa dulu).
+- **Menghapus semua** bill sekaligus (periksa dulu sebelum menekannya).
 
 ### Cara Membuat Open Bill
 
@@ -503,7 +503,7 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
 
 1. Login sebagai **admin**.
 2. Buka **Pengaturan → Data → Sync Cloud**.
-3. **Isi URL Backend.** Masukkan alamat Supabase Functions (bukan alamat Web-App) (diberikan oleh pihak teknis/penjual). Klik **Simpan**.
+3. **Isi URL Backend.** Masukkan alamat Supabase Functions (bukan alamat Web-App) yang diberikan pihak teknis atau penjual. Klik **Simpan**.
 4. **Lihat bagian "Perangkat Ini".** Di sana tampil nama perangkat, **Device ID** (dapat disalin), dan tanggal perangkat didaftarkan.
 5. **Pairing Perangkat.**
    - Klik **Daftarkan & Minta Kode**.
@@ -716,7 +716,7 @@ Lisensi terikat pada satu perangkat. **Hubungi penjual** untuk reset aktivasi, l
 ### Printer thermal gagal mencetak
 
 1. Pastikan printer sudah **terhubung** dan menyala.
-2. Cek **Pengaturan → Perangkat → Printer** — pilih printer yang benar.
+2. Cek **Pengaturan → Perangkat → Printer**, lalu pilih printer yang benar.
 3. Sesuaikan **lebar kertas** dengan kertas printer (default 80 mm).
 4. Coba cetak satu struk.
 
