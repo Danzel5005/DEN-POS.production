@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.4 — Perbaikan PB1 di Laporan Tutup Hari
+
+- **PB1 di Laporan Tutup Hari kini dihitung dari sales + service charge**, sama
+  dengan yang ditagih ke pelanggan. Sebelumnya hanya dihitung dari sales, sehingga
+  PB1 dan Total Kotor terlalu rendah bila service charge aktif. Tagihan dan struk
+  tidak berubah. Cetak ulang shift lama memakai hitungan yang benar, jadi angkanya
+  bisa berbeda dari kertas yang sudah dicetak.
+- **Urutannya mengikuti cara hitungnya:** Total Sales, Service charge, Total sales +
+  service, PB1, lalu Total Kotor. Baris "Selisih vs total kotor" hanya tampil bila
+  ada selisih.
+- **Tunai selalu tampil** di daftar pembayaran, walaupun Rp0.
+- **Jumlah transaksi (bill), rata-rata per bill (table), dan rata-rata per pax**
+  dicetak di bawah Total Bayar.
+
+---
+
 ## v1.6.3 — PDF Laporan Tutup Hari terbaca normal
 
 - **PDF Laporan Tutup Hari kini berukuran A4** dengan isi di tengah halaman dan

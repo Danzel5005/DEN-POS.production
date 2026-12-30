@@ -10,12 +10,13 @@ const report = {
     normal: { trx: 14, pax: 33, tags: [{ key: "makanan", label: "Makanan", nilai: 1700000 }, { key: "minuman", label: "Minuman", nilai: 1500000 }, { key: "alkohol", label: "Alkohol", nilai: 300000 }], subtotal: 3500000 },
     diskon: { trx: 4, pax: 8, sebelum: 1200000, potongan: [{ jenis: "MEMBER", label: "Diskon MBR", nilai: 80000 }, { jenis: "VOUCHER", label: "Diskon VCR", nilai: 40000 }], subtotal: 1080000 },
     totalSales: 4580000,
-    pb1: { enabled: true, rate: 10, nilai: 458000 },
+    pb1: { enabled: true, rate: 10, nilai: 488228 },
     service: { enabled: true, rate: 6.6, nilai: 302280 },
-    totalKotor: 5340280,
+    totalKotor: 5370508,
     pembayaran: [{ metode: "Tunai", batch: null, nilai: 3080000 }, { metode: "Debit BCA", batch: "B001", nilai: 1500000 }],
     totalBayar: 4580000,
-    selisih: -760280,
+    selisih: -790508,
+    bill: 18, rataBill: 254444, rataPax: 111707,
   },
   nonSales: {
     rows: [
@@ -46,7 +47,7 @@ for (const width of [80, 58]) {
     assert.ok(b.text.length <= cols, `baris > ${cols} kolom (${b.text.length}): ${b.text}`);
   }
   const text = renderText(report, width);
-  for (const must of ["LAPORAN TUTUP HARI (POS)", "A. SALES", "B. NON-SALES", "harga menu | modal bahan", "Void jumlah / nilai", "C. PEMAKAIAN BAHAN BAKU", "D. PETTY CASH", "SISA PETTY CASH", "Table / Pax", "Minuman", "4.580.000", "458.000", "302.280", "5.340.280", "570.000 | 175.000", "1.310.000", "24,8%", "250.000", "Cetakan ke-2", "Debit BCA (batch B001)"]) {
+  for (const must of ["LAPORAN TUTUP HARI (POS)", "A. SALES", "B. NON-SALES", "harga menu | modal bahan", "Void jumlah / nilai", "C. PEMAKAIAN BAHAN BAKU", "D. PETTY CASH", "SISA PETTY CASH", "Table / Pax", "Minuman", "4.580.000", "488.228", "302.280", "4.882.280", "5.370.508", "Selisih vs total kotor", "Jumlah transaksi (bill)", "254.444", "111.707", "570.000 | 175.000", "1.310.000", "24,8%", "250.000", "Cetakan ke-2", "Debit BCA (batch B001)"]) {
     assert.ok(text.includes(must), `tidak ada teks: ${must}`);
   }
   for (const gone of ["PEMBAYARAN)", "(dibatalkan)", "(harga menu bersih)", "(NORMAL)"]) assert.ok(!text.includes(gone), `kurung penjelas masih ada: ${gone}`);
@@ -97,5 +98,10 @@ off.sales.pb1.enabled = false; off.sales.service.enabled = false;
 const offText = renderText(off, 80);
 assert.ok(!offText.includes("PB1 10%"));
 assert.ok(!offText.includes("Service charge"));
+
+// Selisih 0 -> baris disembunyikan
+const pas = JSON.parse(JSON.stringify(report));
+pas.sales.selisih = 0;
+assert.ok(!renderText(pas, 80).includes("Selisih"));
 
 console.log("W6 self-check OK");

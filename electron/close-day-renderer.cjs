@@ -108,15 +108,22 @@ function layoutReport(reportData, paperWidth) {
   kv("Subtotal setelah diskon", rupiah(diskon.subtotal), true);
   sep("line");
   kv("TOTAL SALES", rupiah(sales.totalSales), true);
+  if (sales.service?.enabled) {
+    kv(taxLabel("Service charge", sales.service.rate), rupiah(sales.service.nilai));
+    kv("Total sales + service", rupiah(sales.totalSales + sales.service.nilai));
+  }
   if (sales.pb1?.enabled) kv(taxLabel("PB1", sales.pb1.rate), rupiah(sales.pb1.nilai));
-  if (sales.service?.enabled) kv(taxLabel("Service charge", sales.service.rate), rupiah(sales.service.nilai));
   kv("TOTAL KOTOR", rupiah(sales.totalKotor), true);
   sep("line");
   for (const p of Array.isArray(sales.pembayaran) ? sales.pembayaran : []) {
     kv(p.batch ? `${p.metode} (batch ${p.batch})` : p.metode, rupiah(p.nilai));
   }
   kv("TOTAL BAYAR", rupiah(sales.totalBayar), true);
-  kv("Selisih vs total kotor", rupiah(sales.selisih));
+  if (sales.selisih) kv("Selisih vs total kotor", rupiah(sales.selisih));
+  sep("line");
+  kv("Jumlah transaksi (bill)", String(Number(sales.bill) || 0));
+  kv("Rata-rata / bill (table)", rupiah(sales.rataBill));
+  kv("Rata-rata / pax", rupiah(sales.rataPax));
   sep("double");
 
   // B. NON-SALES

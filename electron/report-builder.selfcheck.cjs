@@ -78,9 +78,9 @@ const r = buildReportData({ shift, transactions: [...normalTrx, ...discTrx, ...n
 
 // Total sales 4.580.000
 assert.equal(r.sales.totalSales, 4580000, "totalSales");
-assert.equal(r.sales.pb1.nilai, 458000, "PB1");
+assert.equal(r.sales.pb1.nilai, 488228, "PB1 = 10% x (sales + service)");
 assert.equal(r.sales.service.nilai, 302280, "service");
-assert.equal(r.sales.totalKotor, 5340280, "totalKotor");
+assert.equal(r.sales.totalKotor, 5370508, "totalKotor");
 assert.equal(r.sales.normal.subtotal, 3500000, "normal subtotal");
 assert.deepEqual(r.sales.normal.tags, [
   { key: "makanan", label: "Makanan", nilai: 1700000 },
@@ -129,7 +129,19 @@ const debit = r.sales.pembayaran.find((p) => p.metode === "Debit BCA");
 assert.equal(debit.batch, "B001");
 assert.equal(debit.nilai, 1500000);
 assert.equal(r.sales.totalBayar, 4580000, "total bayar = jumlah total transaksi sales");
-assert.equal(r.sales.selisih, 4580000 - 5340280, "selisih = total bayar - total kotor");
+assert.equal(r.sales.selisih, 4580000 - 5370508, "selisih = total bayar - total kotor");
+
+// Contoh laporan pelanggan 29/12: 5 bill, 12 pax, service 6%, PB1 10%, tanpa tunai.
+const trx2912 = [[395000, "BCA", 8], [100000, "QRIS Switching", 1], [30000, "QRIS Debit", 1], [20000, "Visa", 1], [15000, "MasterCard", 1]].map(([subtotal, label, pax], i) => ({
+  id: `D${i}`, subtotal, discount: 0, total: subtotal * 1.166, pax, metodeBayar: `custom_${i}`, metodeBayarLabel: label,
+  taxSnapshot: { pb1Rate: 10, serviceRate: 6 }, items: [],
+}));
+const s2912 = buildReportData({ shift, transactions: trx2912 }, settings).sales;
+assert.deepEqual([s2912.totalSales, s2912.service.nilai, s2912.pb1.nilai, s2912.totalKotor, s2912.totalBayar, s2912.selisih], [560000, 33600, 59360, 652960, 652960, 0]);
+assert.deepEqual(s2912.pembayaran.map((p) => [p.metode, p.nilai]), [["BCA", 460570], ["QRIS Switching", 116600], ["QRIS Debit", 34980], ["Visa", 23320], ["MasterCard", 17490], ["Tunai", 0]], "tiap metode baris sendiri, Tunai tampil walau 0");
+assert.deepEqual([s2912.bill, s2912.rataBill, s2912.rataPax], [5, 130592, 54413]);
+const empty = buildReportData({ shift, transactions: [] }, settings).sales;
+assert.deepEqual([empty.bill, empty.rataBill, empty.rataPax, empty.pembayaran.length], [0, 0, 0, 1], "shift tanpa transaksi tidak NaN");
 
 // Header/meta
 assert.equal(r.header.title, "LAPORAN TUTUP HARI (POS)");
@@ -157,7 +169,7 @@ const shift2 = { ...shift, id: "S2", shiftNum: 8, dateKey: "2026-12-19", startJa
 const trx2 = { id: "T7", shiftId: "S2", type: "SALES", subtotal: 100000, discount: 0, total: 100000, pax: 2, metodeBayar: "cash", metodeBayarLabel: "Tunai", taxSnapshot: { pb1Rate: 11, serviceRate: 0 }, items: [item("Rokok", "rokok", 100000, 1, 80000, "rokok")] };
 const all = buildCombinedReportData({ shifts: [shift, shift2], transactions: [...normalTrx, ...discTrx, ...nonSalesTrx, ...voidTrx, trx2], cats: [] }, settings);
 assert.equal(all.sales.totalSales, 4680000);
-assert.deepEqual(all.sales.pb1, { enabled: true, rate: null, nilai: 469000 }, "tarif campuran tanpa persen, nilai tetap benar");
+assert.deepEqual(all.sales.pb1, { enabled: true, rate: null, nilai: 499228 }, "tarif campuran tanpa persen, nilai tetap benar");
 assert.deepEqual(all.sales.service, { enabled: true, rate: 6.6, nilai: 302280 }, "tarif 0 di satu shift tidak menghilangkan baris");
 assert.deepEqual(all.pettyCash, { saldoBawaan: 100000, tambahanModal: 250000, totalModal: 350000, pengeluaran: 70000, tidakTerbawa: 0, sisa: 280000 });
 assert.deepEqual([all.meta.tanggal, all.meta.shiftNo, all.meta.jumlahShift, all.meta.buka, all.meta.tutup, all.meta.kasirBuka, all.meta.kasirTutup], ["18/12/2026 - 19/12/2026", "7 - 8", 2, "11:02", "20:00", "Sari", "Budi"]);

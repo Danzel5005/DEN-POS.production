@@ -201,7 +201,7 @@ function buildReportData(shiftData = {}, settings = {}) {
   const totalSales = normalSubtotal + discSubtotal;
 
   // PB1 & Service: pakai taxSnapshot per transaksi bila ada, fallback settings.
-  // Tarif dihitung dari TOTAL SALES (tidak bertingkat).
+  // Bertingkat, sama dengan calcPrice(): service dari sales, PB1 dari sales + service.
   const settingsPb1 = safeSettings.pb1 || safeSettings.pajak || { enabled: false, rate: 0, value: 0 };
   const settingsService = safeSettings.service || { enabled: false, rate: 0, value: 0 };
   const fallbackPb1Rate = settingsPb1.enabled === false ? 0 : num(settingsPb1.rate ?? settingsPb1.value);
@@ -215,8 +215,9 @@ function buildReportData(shiftData = {}, settings = {}) {
     const snap = t.taxSnapshot && typeof t.taxSnapshot === "object" ? t.taxSnapshot : null;
     const pb1Rate = snap && snap.pb1Rate !== undefined ? num(snap.pb1Rate) : fallbackPb1Rate;
     const serviceRate = snap && snap.serviceRate !== undefined ? num(snap.serviceRate) : fallbackServiceRate;
-    pb1Nilai += net * pb1Rate / 100;
-    serviceNilai += net * serviceRate / 100;
+    const serviceTrx = net * serviceRate / 100;
+    serviceNilai += serviceTrx;
+    pb1Nilai += (net + serviceTrx) * pb1Rate / 100;
     pb1Rates.add(pb1Rate);
     serviceRates.add(serviceRate);
   }
@@ -230,8 +231,9 @@ function buildReportData(shiftData = {}, settings = {}) {
   const service = taxLine(serviceRates, fallbackServiceRate, serviceNilai);
   const totalKotor = totalSales + pb1.nilai + service.nilai;
 
-  // Pembayaran dikelompokkan per metode + batch.
-  const payMap = new Map();
+  // Pembayaran dikelompokkan per metode + batch. Tunai selalu tampil walau 0.
+  const tunai = methodLabelOf({ metodeBayar: "cash" }, safeSettings);
+  const payMap = new Map([[`${tunai}||`, { metode: tunai, batch: null, nilai: 0 }]]);
   for (const t of salesTrx) {
     const label = methodLabelOf(t, safeSettings);
     const list = Array.isArray(t.payments) && t.payments.length
@@ -250,6 +252,12 @@ function buildReportData(shiftData = {}, settings = {}) {
     .sort((a, b) => b.nilai - a.nilai || a.metode.localeCompare(b.metode, "id"));
   const totalBayar = pembayaran.reduce((s, p) => s + p.nilai, 0);
   const selisih = totalBayar - totalKotor;
+
+  // Rata-rata memakai basis Laporan di layar (buildOmsetSummary): total bayar, dibulatkan ke bawah.
+  const bill = salesTrx.length;
+  const pax = normal.pax + diskon.pax;
+  const rataBill = bill > 0 ? Math.floor(totalBayar / bill) : 0;
+  const rataPax = pax > 0 ? Math.floor(totalBayar / pax) : 0;
 
   // Non-sales: 6 kode tetap tampil walau qty 0.
   const nonSalesMap = new Map(NON_SALES_CODES.map((c) => [c.kode, { kode: c.kode, label: c.label, qty: 0, harga: 0, biaya: 0 }]));
@@ -337,6 +345,9 @@ function buildReportData(shiftData = {}, settings = {}) {
       pembayaran,
       totalBayar,
       selisih,
+      bill,
+      rataBill,
+      rataPax,
     },
     nonSales,
     bahan,

@@ -72,7 +72,7 @@ Tag dan modifier kategori diatur dari Settings → Kasir → Tag & Modifier. Set
 - Pilihan rincian Total Pendapatan atau Total Pengeluaran diberi highlight saat dipilih.
 - Sales rate: item terlaris, item paling sedikit terjual, serta item yang belum pernah terjual.
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
-- Laporan Tutup Hari per shift, atau gabungan **Semua Shift** sesuai filter tanggal, dengan format yang sama. Semua tag kategori ditampilkan walaupun nilainya 0.
+- Laporan Tutup Hari per shift, atau gabungan **Semua Shift** sesuai filter tanggal, dengan format yang sama. Semua tag kategori dan baris Tunai ditampilkan walaupun nilainya 0. PB1 dihitung dari sales + service charge. Jumlah transaksi (bill), rata-rata per bill, dan rata-rata per pax ikut dicetak.
 - Filter tanggal berlaku untuk semua ekspor CSV di halaman Laporan.
 - Laporan stok lengkap: stok awal, total restok, total akumulasi, dan stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP. Pada menu ber-resep, stok awal dan restok berisi `-` karena dicatat pada bahan bakunya.
 - Rincian transaksi.
