@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.5 — Urutan Service dan Pajak
+
+- **Service kini tampil di atas Pajak** di keranjang, pembayaran, detail bill, dan
+  struk: Subtotal, Diskon (bila ada), Service, Pajak, lalu Total. Hanya urutan
+  tampilan yang berubah; cara hitung dan totalnya tetap sama.
+
+---
+
 ## v1.6.4 — Perbaikan PB1 di Laporan Tutup Hari
 
 - **PB1 di Laporan Tutup Hari kini dihitung dari sales + service charge**, sama

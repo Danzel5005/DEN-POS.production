@@ -102,8 +102,8 @@ export default function PayModal({ cartH, processPayment, setPayModal, paymentMe
             {!nonSales.active && <div style={{ borderTop:`1px solid ${BD}`, marginTop:7, paddingTop:7 }}>
               <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Subtotal</span><span>{fmt(cartH.subtotal)}</span></div>
               {(cartH.discount || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:G }}><span>Diskon</span><span>-{fmt(cartH.discount)}</span></div>}
-              {(cartH.pajak || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Pajak</span><span>{fmt(cartH.pajak)}</span></div>}
               {(cartH.service || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Service</span><span>{fmt(cartH.service)}</span></div>}
+              {(cartH.pajak || 0) > 0 && <div style={{ ...row, fontSize:TYPOGRAPHY.label.fontSize, color:MT }}><span>Pajak</span><span>{fmt(cartH.pajak)}</span></div>}
               <div style={{ ...row, fontSize:15, fontWeight:700, marginTop:5 }}>
                 <span>Total</span><span style={{ fontSize:20 }}>{fmt(cartH.total)}</span>
               </div>

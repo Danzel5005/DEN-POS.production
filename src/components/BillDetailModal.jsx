@@ -148,8 +148,8 @@ export default function BillDetailModal({
             <div style={{ borderTop: `1px solid ${BD}`, marginTop: 7, paddingTop: 7 }}>
               <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Subtotal</span><span>{fmt(sub)}</span></div>
               {disc > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: G }}><span>Diskon</span><span>-{fmt(disc)}</span></div>}
-              {p > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Pajak</span><span>{fmt(p)}</span></div>}
               {s > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Service</span><span>{fmt(s)}</span></div>}
+              {p > 0 && <div style={{ ...row, fontSize: TYPOGRAPHY.label.fontSize, color: MT }}><span>Pajak</span><span>{fmt(p)}</span></div>}
               <div style={{ ...row, fontSize: 15, fontWeight: 700, marginTop: 5 }}>
                 <span>Total</span><span>{fmt(tot)}</span>
               </div>

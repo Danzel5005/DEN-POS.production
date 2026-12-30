@@ -23,7 +23,7 @@ Perilaku tiap fitur DEN POS secara lengkap. Untuk panduan langkah demi langkah, 
 - Nomor Table dan jumlah Pax opsional yang dapat diaktifkan pada Settings → Kasir → Struk.
 - Field tambahan checkout dan struk yang dapat dibuat, diubah, diwajibkan, disembunyikan, atau dihapus.
 - Data pelanggan atau member yang dipilih dari pemilih pelanggan, lalu disimpan pada transaksi dan ditampilkan di struk.
-- Modal pembayaran menampilkan ringkasan subtotal, diskon, pajak, service, total, serta informasi pelanggan/Table/Pax sesuai pengaturan.
+- Modal pembayaran menampilkan ringkasan subtotal, diskon, service, pajak, total, serta informasi pelanggan/Table/Pax sesuai pengaturan.
 - Open bill untuk menyimpan pesanan yang belum dibayar, melanjutkan pesanan, menambah atau menghapus item, membayar, serta membatalkan dengan pengembalian stok.
 - Pembayaran tunai, QRIS, metode debit, transfer, dan metode custom yang dikelola dari Settings.
 - Perhitungan kembalian untuk pembayaran tunai.
@@ -179,7 +179,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 - Printer sistem atau printer PDF melalui API print Electron.
 - Lebar kertas yang dapat diatur. Kode printer membatasi nilai ke rentang 30 sampai 210 mm, dengan default 80 mm.
 - Kompatibilitas format 58 mm dan 80 mm melalui jumlah karakter per baris yang disesuaikan.
-- Isi struk dapat mencakup logo, nama warung, alamat, telepon, waktu, nomor transaksi, kasir, pelanggan, metode pembayaran, item, tambahan minuman, subtotal, pajak, service, diskon, total, pembayaran, kembalian, gambar QRIS, dan catatan footer.
+- Isi struk dapat mencakup logo, nama warung, alamat, telepon, waktu, nomor transaksi, kasir, pelanggan, metode pembayaran, item, tambahan minuman, subtotal, diskon, service, pajak, total, pembayaran, kembalian, gambar QRIS, dan catatan footer.
 - Nama warung pada struk mengikuti nilai yang diisi pengguna di Settings, bukan label umum.
 - Baris pelanggan hanya muncul ketika nama pelanggan tersedia, dan menampilkan nama beserta telepon jika nomor telepon ada.
 - Gambar QRIS yang diunggah pengguna pada pengaturan QRIS tampil pada struk ketika pembayaran memakai metode QRIS. Ukurannya menyesuaikan otomatis tanpa terpotong.

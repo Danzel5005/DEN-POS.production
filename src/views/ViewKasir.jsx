@@ -363,8 +363,8 @@ function ViewKasir({
               </div>
             )}
             {!nonSalesMode.active && discount > 0 && <div style={{...row,fontSize:12,color:G,marginBottom:3}}><span>Diskon</span><span style={{fontWeight:600}}>-{fmt(discount)}</span></div>}
-            {!nonSalesMode.active && pajak > 0 && <div style={{...row,fontSize:12,color:MT,marginBottom:3}}><span>Pajak</span><span style={{fontWeight:600,color:TX}}>{fmt(pajak)}</span></div>}
             {!nonSalesMode.active && service > 0 && <div style={{...row,fontSize:12,color:MT,marginBottom:3}}><span>Service</span><span style={{fontWeight:600,color:TX}}>{fmt(service)}</span></div>}
+            {!nonSalesMode.active && pajak > 0 && <div style={{...row,fontSize:12,color:MT,marginBottom:3}}><span>Pajak</span><span style={{fontWeight:600,color:TX}}>{fmt(pajak)}</span></div>}
             <div style={{...row,borderTop:`1px solid ${BD}`,paddingTop:7,marginBottom:9}}>
               <span style={{fontSize:16,fontWeight:700}}>Total</span>
               <span style={{fontSize:20,fontWeight:700}}>{fmt(nonSalesMode.active ? 0 : total)}</span>
