@@ -245,6 +245,7 @@ createPrintCounterService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON,
 const updater = createUpdaterService({
   app,
   ipcMain,
+  isBeta: () => backup.rJSON(FILES.settings)?.betaUpdates === true,
   notify: (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update-status", state);
   },

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { createUpdaterService, FIRST_CHECK_MS, CHECK_INTERVAL_MS } = require("./updater.cjs");
 const pkg = require("../package.json");
 
-function setup({ isPackaged = true } = {}) {
+function setup({ isPackaged = true, isBeta } = {}) {
   const updater = new EventEmitter();
   updater.checkForUpdates = vi.fn(async () => ({}));
   updater.quitAndInstall = vi.fn();
@@ -20,6 +20,7 @@ function setup({ isPackaged = true } = {}) {
     notify: (state) => states.push(state),
     logger: { info() {}, warn() {}, error() {}, debug() {} },
     loadAutoUpdater,
+    isBeta,
   });
   service.registerHandlers();
   return { updater, handlers, states, service, loadAutoUpdater };
@@ -101,6 +102,28 @@ describe("updater", () => {
     updater.emit("update-downloaded", { version: "1.5.6" });
     updater.emit("error", new Error("gagal"));
     expect(service.getState().status).toBe("downloaded");
+  });
+
+  it("hanya mencari versi beta selama pengaturannya menyala", async () => {
+    let beta = false;
+    const { service, updater } = setup({ isBeta: () => beta });
+    service.start();
+    await service.checkForUpdates();
+    expect(updater.allowPrerelease).toBe(false);
+    beta = true;
+    await service.checkForUpdates();
+    expect(updater.allowPrerelease).toBe(true);
+  });
+
+  it("keluar dari beta membatalkan beta yang sudah diunduh, bukan versi stabil", async () => {
+    const { service, updater } = setup();
+    service.start();
+    updater.emit("update-downloaded", { version: "1.7.0-beta.1" });
+    expect((await service.checkForUpdates()).status).toBe("not-available");
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+    updater.emit("update-downloaded", { version: "1.7.0" });
+    expect((await service.checkForUpdates()).status).toBe("downloaded");
+    expect(updater.autoInstallOnAppQuit).toBe(true);
   });
 
   it("menunda pemasangan saat Windows dimatikan", () => {

@@ -625,6 +625,7 @@ Mengatur printer thermal untuk mencetak struk.
 
 - **Pilih Printer**: pilih printer yang terhubung ke komputer.
 - **Lebar Kertas (mm)**: atur lebar kertas printer, dari **30 sampai 210 mm** (nilai default: **80 mm**).
+- **Ketebalan Cetak (desktop)**: 100% sampai 200% (nilai default: **150%**). Naikkan bila cetakan tipis atau buram, turunkan bila huruf menyatu.
 - Cetak percobaan (dari struk transaksi) untuk memastikan printer bekerja.
 - **Cash Drawer (desktop):** setelah memastikan printer benar-benar memiliki port laci RJ11/RJ12 dan laci terhubung, konfirmasi port, pilih pin 2/5 dan mode ESC/POS, lalu tes. Opsi otomatis membuka laci setelah pembayaran tunai berhasil. Aplikasi tidak dapat mendeteksi koneksi fisik laci.
 
@@ -692,6 +693,7 @@ Aplikasi mengunduh versi baru di latar belakang dan memasangnya saat ditutup. Ia
 - Melihat versi terpasang, status, dan progres unduhan.
 - **Cek Pembaruan**: periksa sekarang.
 - **Restart & Pasang Pembaruan**: pasang langsung. Tombol ini nonaktif selama keranjang berisi atau pembayaran berlangsung.
+- **Ikut versi beta**: terima fitur baru lebih dulu, sebelum teruji penuh. Buat backup dulu. Bila dimatikan, versi beta tetap terpasang sampai versi stabil yang lebih baru terbit.
 
 ### 11.16 Lisensi
 

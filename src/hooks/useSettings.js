@@ -3,6 +3,7 @@ import { DEFAULT_RECEIPT_ADDITIONALS } from "../constants/receiptAdditionals.js"
 import { DEFAULT_ADVANCED_FEATURES, normalizeAdvancedFeatures, DEFAULT_LOYALTY_TIER_BASIS, normalizeLoyaltyTierBasis, normalizeBahanHabisMode } from "../constants/advancedFeatures.js";
 import {
   createPrinterHandlers,
+  createBetaUpdatesHandlers,
   createWarungHandlers,
   createPaymentMethodHandlers,
   normalizePaymentMethodCategory,
@@ -208,6 +209,7 @@ function useSettings({ toast_, onChange }) {
     loadInitial,
     ...createLogoHandlers(deps),
     ...createPrinterHandlers(deps),
+    ...createBetaUpdatesHandlers(deps),
     ...createPaymentMethodHandlers(deps),
     ...createExpenseCategoryHandlers(deps),
     ...createQrisHandlers(deps),

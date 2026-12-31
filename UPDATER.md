@@ -56,6 +56,18 @@ Contoh untuk `1.5.6`:
 
 Workflow memeriksa tag, menjalankan test, membangun installer, lalu mengunggah `.exe`, `.blockmap`, dan `latest.yml` ke draft. Setelah ketiganya lengkap, rilis **langsung terbit** dan semua kasir mulai mengunduhnya. Uji dulu versi baru di komputer sendiri dengan `npm run electron:build` sebelum membuat tag.
 
+### Versi beta
+
+Branch menentukan jalurnya: `master` untuk stabil, `beta` untuk beta. Versi beta bernama `1.7.0-beta.1`, `1.7.0-beta.2`, dan seterusnya, lalu berakhir sebagai `1.7.0`. Hanya kasir yang menyalakan **Ikut versi beta** yang menerimanya, dan pilihan itu baru ada sejak 1.6.6.
+
+1. Buat branch dari `master`: `git switch -c beta`. Bila sudah ada, `git switch beta`, lalu `git merge master`.
+2. Tambahkan bagian `## v1.7.0-beta.1 — ...` di `CHANGELOG.md`, lalu jalankan `rilis.bat`. Skrip mengenali branch `beta` dan menawarkan nomor beta berikutnya.
+3. Setelah fiturnya siap, gabungkan ke `master` (`git switch master`, `git merge beta`), tulis bagian `## v1.7.0 — ...`, lalu jalankan `rilis.bat`. Kasir yang ikut beta juga pindah ke versi ini.
+
+Beta terbit sebagai prerelease, sehingga tidak pernah menjadi rilis "latest" dan tidak sampai ke kasir lain maupun halaman rilis web.
+
+Perbaikan stabil seperti 1.6.7 boleh terbit selama beta 1.7.0 berjalan. Kasir yang sudah memakai beta tidak ditawari versi itu, jadi masukkan perbaikannya ke beta juga dan terbitkan beta berikutnya. Aplikasi hanya melihat rilis yang paling baru terbit, sehingga kasir yang baru ikut beta tidak menemukan beta lama di belakang 1.6.7.
+
 ### Bila rilis bermasalah
 
 - **Workflow gagal:** rilis tetap draft dan kasir tidak menerimanya. Untuk gangguan sesaat, jalankan ulang dari tab Actions. Bila kodenya perlu diperbaiki, hapus tag lalu buat lagi setelah perbaikan di-commit.

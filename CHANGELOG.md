@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.6 — Cetakan Lebih Tajam dan Versi Beta
+
+- **Hasil cetak lebih tebal dan jelas**, terutama Laporan Tutup Hari. Teks kini hitam
+  pekat, bukan abu-abu tua yang menjadi titik-titik di printer thermal.
+- **Ketebalan Cetak** di **Pengaturan → Perangkat → Printer**: 100% sampai 200%, dengan
+  default 150%. Naikkan bila cetakan tipis, turunkan bila huruf menyatu. Printer yang
+  memakai huruf bawaan (ESC/POS) hanya mengenal dua tingkat: 100% normal, di atasnya
+  tebal. PDF tidak berubah.
+- **Ikut versi beta** di **Pengaturan → Pembaruan & Bantuan → Pembaruan**, untuk mencoba
+  fitur baru lebih dulu. Mati sampai dinyalakan. Bila dimatikan lagi, versi beta tetap
+  terpasang sampai versi stabil yang lebih baru terbit.
+- **Baris "Selisih vs total kotor" dihapus** dari Laporan Tutup Hari.
+
+---
+
 ## v1.6.5 — Urutan Service dan Pajak
 
 - **Service kini tampil di atas Pajak** di keranjang, pembayaran, detail bill, dan

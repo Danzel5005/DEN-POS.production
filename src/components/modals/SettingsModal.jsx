@@ -52,7 +52,7 @@ function SettingsPanel({ tab, settingsH, authH, menu, cats, deviceH, historyH, a
     case "kds": return <KdsSettingsTab settingsH={settingsH} cats={cats} deviceH={deviceH} />;
     case "trash": return <RecycleBinSettingsTab historyH={historyH} applyStockView={applyStockView} />;
     case "license": return <LicenseSettingsTab />;
-    case "update": return <UpdateSettingsTab {...updateProps} />;
+    case "update": return <UpdateSettingsTab {...updateProps} settingsH={settingsH} />;
     case "bug": return <BugReportSettingsTab />;
     default: return null;
   }

@@ -7,8 +7,8 @@ import { takeUpdatedNotice, updateBlockReason } from "../../../hooks/useAppUpdat
 
 globalThis.React = React;
 const base = { status: "idle", currentVersion: "1.5.5", version: null, percent: 0, error: null };
-const tab = (patch, blockReason = null) => renderToStaticMarkup(
-  <UpdateSettingsTab update={{ state: { ...base, ...patch }, check() {} }} blockReason={blockReason} onInstall={() => {}} />);
+const tab = (patch, blockReason = null, settings = {}) => renderToStaticMarkup(
+  <UpdateSettingsTab update={{ state: { ...base, ...patch }, check() {} }} blockReason={blockReason} onInstall={() => {}} settingsH={{ settings }} />);
 
 describe("Pembaruan Aplikasi", () => {
   it("menampilkan versi dan tombol cek", () => {
@@ -29,6 +29,12 @@ describe("Pembaruan Aplikasi", () => {
     expect(html).toContain("disabled");
     expect(html).toContain(reason);
     expect(tab({ status: "downloaded", version: "1.5.6" })).not.toContain("disabled");
+  });
+
+  it("menjelaskan nasib beta yang terpasang setelah keluar dari jalur beta", () => {
+    expect(tab({})).not.toContain("checked");
+    expect(tab({}, null, { betaUpdates: true })).toContain("checked");
+    expect(tab({ currentVersion: "1.7.0-beta.1" })).toContain("tetap terpasang");
   });
 
   it("hanya menahan saat ada pesanan atau pembayaran", () => {

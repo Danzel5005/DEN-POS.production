@@ -119,7 +119,6 @@ function layoutReport(reportData, paperWidth) {
     kv(p.batch ? `${p.metode} (batch ${p.batch})` : p.metode, rupiah(p.nilai));
   }
   kv("TOTAL BAYAR", rupiah(sales.totalBayar), true);
-  if (sales.selisih) kv("Selisih vs total kotor", rupiah(sales.selisih));
   sep("line");
   kv("Jumlah transaksi (bill)", String(Number(sales.bill) || 0));
   kv("Rata-rata / bill (table)", rupiah(sales.rataBill));

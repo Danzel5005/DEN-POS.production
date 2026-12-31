@@ -23,10 +23,13 @@ describe("createCashDrawerCommand", () => {
 // Jalur ESC/POS resi memakai printer tiruan yang mencatat setiap baris.
 describe("print-receipt-escpos: Gaya Resi, Header, Footer", () => {
   let log;
+  let strike;
+  let settings;
   class FakePrinter {
     constructor() {
       for (const name of ["alignCenter", "alignLeft", "setTextDoubleHeight", "setTextNormal", "resetLineSpacing", "bold", "drawLine", "cut"]) this[name] = () => { if (name === "drawLine" || name === "cut") log.push(`<${name}>`); };
     }
+    append(bytes) { strike = [...bytes]; }
     println(text) { log.push(text); }
     leftRight(a, b) { log.push(`${a}|${b}`); }
     async isPrinterConnected() { return true; }
@@ -41,7 +44,7 @@ describe("print-receipt-escpos: Gaya Resi, Header, Footer", () => {
     delete require.cache[servicePath];
     const handlers = {};
     try {
-      require("./printing.cjs").createPrintingService({ ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, rJSON: () => [], files: {} });
+      require("./printing.cjs").createPrintingService({ ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, rJSON: (file) => (file === "settings" ? settings : []), files: { settings: "settings" } });
     } finally { [require.cache[id], require.cache[servicePath]] = saved; if (!saved[0]) delete require.cache[id]; }
     const trx = { id: "T1", hari: "Senin", tgl: "01", bln: "Juni", thn: "2026", jam: "10", mnt: "00", dtk: "00", items: [{ nama: "Teh", kategori: "es", harga: 5000, qty: 2 }], subtotal: 10000, total: 10000, metodeBayar: "cash", metodeBayarLabel: "Tunai", bayar: 10000, ...trxPatch };
     expect(await handlers["print-receipt-escpos"](null, { trx, printerName: "XP", paperWidthMm: 58, warungName: "Warung", cats: [{ key: "es", label: "Es" }], ...extra })).toEqual({ ok: true });
@@ -54,6 +57,15 @@ describe("print-receipt-escpos: Gaya Resi, Header, Footer", () => {
     expect(await print()).toEqual(RESTO);
     expect(await print({ receiptStyle: "resto", tagTotals })).toEqual(RESTO);
     expect(await print({ receiptStyle: "warung", tagTotals: [] })).toEqual(RESTO);
+  });
+
+  it("mencetak tebal secara default, normal hanya di 100%", async () => {
+    await print();
+    expect(strike).toEqual([0x1b, 0x47, 1]);
+    settings = { printBoldness: 100 };
+    await print();
+    expect(strike).toEqual([0x1b, 0x47, 0]);
+    settings = null;
   });
 
   it("mencetak catatan item di bawah nama item", async () => {

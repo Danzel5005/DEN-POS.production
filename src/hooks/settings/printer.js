@@ -51,6 +51,14 @@ export function createPrinterHandlers({ settings, setSettings, toast_, setPrinte
     toast_("Lebar kertas resi disimpan", "ok");
   }, [settings, toast_]);
 
+  // Dibaca main process langsung dari settings.json (electron/printing.cjs).
+  const setPrintBoldness = useCallback(async (percent) => {
+    const s = { ...settings, printBoldness: percent };
+    await api.saveSettings(s);
+    setSettings(s);
+    toast_("Ketebalan cetak disimpan", "ok");
+  }, [settings, toast_]);
+
   const setCashDrawer = useCallback(async (patch) => {
     const s = { ...settings, cashDrawer: { ...settings.cashDrawer, ...patch } };
     try {
@@ -63,5 +71,5 @@ export function createPrinterHandlers({ settings, setSettings, toast_, setPrinte
     toast_("Pengaturan cash drawer disimpan", "ok");
   }, [settings, setSettings, toast_]);
 
-  return { printHTML, loadPrinters, openPrinterModal, selectPrinter, setPrinterModal, setReceiptPaperWidth, setCashDrawer };
+  return { printHTML, loadPrinters, openPrinterModal, selectPrinter, setPrinterModal, setReceiptPaperWidth, setPrintBoldness, setCashDrawer };
 }

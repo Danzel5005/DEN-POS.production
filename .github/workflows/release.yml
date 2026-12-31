@@ -1,6 +1,7 @@
 name: Release
 
 # Push tag v* (mis. v1.5.5) → test, build, unggah ke draft, lalu terbitkan.
+# Tag beta (mis. v1.7.0-beta.1) terbit sebagai prerelease dan hanya sampai ke jalur beta.
 # Draft tidak terlihat oleh aplikasi kasir, jadi rilis yang gagal di tengah
 # jalan tidak pernah sampai ke pengguna. Panduan: UPDATER.md
 on:
@@ -71,4 +72,7 @@ jobs:
           for FILE in "DEN-POS-Setup-$VERSION.exe" "DEN-POS-Setup-$VERSION.exe.blockmap" latest.yml; do
             grep -Fxq "$FILE" <<< "$ASSETS" || { echo "::error::Berkas $FILE tidak ada di rilis."; exit 1; }
           done
-          gh release edit "$TAG" --draft=false --latest
+          case "$TAG" in
+            *-beta.*) gh release edit "$TAG" --draft=false --prerelease --latest=false ;;
+            *) gh release edit "$TAG" --draft=false --latest ;;
+          esac

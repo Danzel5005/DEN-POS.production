@@ -40,10 +40,18 @@ function createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir, e
     if (!Number.isFinite(number)) return DEFAULT_PAPER_WIDTH_MM;
     return Math.min(MAX_PAPER_WIDTH_MM, Math.max(MIN_PAPER_WIDTH_MM, number));
   };
+  const printBoldness = () => {
+    const percent = Number(rJSON(files.settings)?.printBoldness);
+    return percent >= 100 && percent <= 200 ? percent : 150;
+  };
+  // Double-strike (ESC G) terpisah dari bold (ESC E), jadi bold(false) di tengah struk tidak mematikannya.
+  const applyBoldness = (printer) => printer.append(Buffer.from([0x1b, 0x47, printBoldness() > 100 ? 1 : 0]));
+  // Kepala thermal hanya bisa hitam atau kosong: abu-abu menjadi titik-titik dan tampak buram.
+  const boldnessCSS = () => `* { color: #000 !important; border-color: #000 !important; -webkit-text-stroke: ${(printBoldness() - 100) * 0.0008}em #000 !important; } .receipt { background: #fff !important; }`;
   const injectReceiptPrintCSS = (rawHtml = "", paperWidthMm = DEFAULT_PAPER_WIDTH_MM, forceA4 = false) => {
     const width = normalizePaperWidthMm(paperWidthMm);
     const pageSize = forceA4 ? `${PAGE_WIDTH_MM}mm ${PAGE_HEIGHT_MM}mm` : `${width}mm auto`;
-    const css = `<style id="receipt-override">@media print { header, .header-container { page-break-after: avoid !important; break-after: avoid !important; } @page { size: ${pageSize}; margin: 0; } html, body { width: ${width}mm !important; max-width: ${width}mm !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: #ffffff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } * { box-sizing: border-box !important; word-break: break-word !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .item, .totals, .payment-note, .footer-note { page-break-inside: avoid !important; break-inside: avoid !important; } .section, .receipt-body { page-break-inside: auto !important; break-inside: auto !important; } .receipt > .section.header { padding-bottom: 0 !important; } .receipt > .section.body { padding-top: 0 !important; } .receipt > .section.body > .item:first-child { margin-top: 0 !important; } header, .receipt-body { display: block !important; float: none !important; position: static !important; margin: 0; padding: 0; } }</style>`;
+    const css = `<style id="receipt-override">@media print { header, .header-container { page-break-after: avoid !important; break-after: avoid !important; } @page { size: ${pageSize}; margin: 0; } html, body { width: ${width}mm !important; max-width: ${width}mm !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: #ffffff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } * { box-sizing: border-box !important; word-break: break-word !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .item, .totals, .payment-note, .footer-note { page-break-inside: avoid !important; break-inside: avoid !important; } .section, .receipt-body { page-break-inside: auto !important; break-inside: auto !important; } .receipt > .section.header { padding-bottom: 0 !important; } .receipt > .section.body { padding-top: 0 !important; } .receipt > .section.body > .item:first-child { margin-top: 0 !important; } header, .receipt-body { display: block !important; float: none !important; position: static !important; margin: 0; padding: 0; } ${forceA4 ? "" : boldnessCSS()} }</style>`;
     if (/<\/body>/i.test(rawHtml)) return rawHtml.replace(/<\/body>/i, `${css}</body>`);
     if (/<\/html>/i.test(rawHtml)) return rawHtml.replace(/<\/html>/i, `${css}</html>`);
     return rawHtml + css;
@@ -301,6 +309,7 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
       if (!formatSnapshotLine) ({ formatSnapshotLine, formatItemNote, receiptBasePrice } = await import("./modifier-format.js"));
+      applyBoldness(printer);
       buildEscPosReceipt(printer, trx, warungName, warungAddress, warungPhone, operatorName, [...cats, ...(rJSON(files.cats) || [])], customerEnabled, receiptAdditionals, { headerText: receiptHeaderText, footerText: receiptFooterText, receiptStyle, tagTotals, cols: charsPerLineForWidth(paperW) });
       await printer.execute();
       console.log("[ESC/POS] Print successful to:", selectedName);
@@ -354,6 +363,7 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
+      applyBoldness(printer);
       renderEscPos(reportData, printer, paperW);
       await printer.execute();
       console.log("[ESC/POS] Close day report print successful to:", selectedName);
@@ -381,6 +391,7 @@ ipcMain.handle("print-receipt-escpos", async (_e, { trx, printerName, paperWidth
       if (!selectedName || /pdf/i.test(selectedName)) return { ok: false, error: "Printer yang dipilih bukan printer thermal. Pilih printer thermal fisik atau gunakan printer sistem/PDF." };
       const printer = new ThermalPrinter({ type: PrinterTypes.EPSON, interface: selectedName === "auto" ? "printer:auto" : `printer:${selectedName}`, ...(nodePrinterDriver ? { driver: nodePrinterDriver } : {}), width: charsPerLineForWidth(paperW), removeSpecialCharacters: false, options: { timeout: 5000 } });
       if (!await printer.isPrinterConnected()) return { ok: false, error: `Printer tidak ditemukan 404: "${selectedName}" tidak terhubung. Pastikan printer terhubung dan driver terinstall.` };
+      applyBoldness(printer);
       buildEscPosOmsetReport(printer, summary, shiftLabel || "Semua Shift", printedDay || "", printedDate || "", cashier || "", charsPerLineForWidth(paperW));
       await printer.execute();
       console.log("[ESC/POS] Omset report print successful to:", selectedName);

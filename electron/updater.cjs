@@ -43,6 +43,7 @@ function createUpdaterService({
   app,
   ipcMain,
   notify,
+  isBeta = () => false,
   logger = createFileLogger(path.join(app.getPath("userData"), "logs", "updater.log")),
   loadAutoUpdater = () => require("electron-updater").autoUpdater,
 }) {
@@ -70,10 +71,16 @@ function createUpdaterService({
   }
 
   async function checkForUpdates() {
+    // Keluar dari jalur beta: beta yang sudah diunduh tidak boleh ikut terpasang.
+    if (updater && !isBeta() && state.status === "downloaded" && state.version?.includes("-")) {
+      updater.autoInstallOnAppQuit = false;
+      setState({ status: "idle", version: null, percent: 0 });
+    }
     // Sudah diunduh / sedang berjalan: jangan mulai unduhan kedua.
     if (!updater || ["checking", "available", "downloading", "downloaded"].includes(state.status)) return state;
     setState({ status: "checking", error: null });
     try {
+      updater.allowPrerelease = isBeta();
       const result = await updater.checkForUpdates();
       // Unduhan otomatis punya promise sendiri; tanpa catch, putus koneksi di
       // tengah unduhan menjadi unhandled rejection. Event "error" yang melapor.
@@ -107,7 +114,6 @@ function createUpdaterService({
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = true;
     updater.allowDowngrade = false;
-    updater.allowPrerelease = false;
     updater.disableWebInstaller = true;
 
     updater.on("update-available", (info) => setState({ status: "available", version: info?.version || null, percent: 0, checkedAt: new Date().toISOString() }));
@@ -116,7 +122,10 @@ function createUpdaterService({
       const percent = Math.min(100, Math.max(0, Math.floor(Number(p?.percent) || 0)));
       if (state.status !== "downloading" || percent !== state.percent) setState({ status: "downloading", percent });
     });
-    updater.on("update-downloaded", (info) => setState({ status: "downloaded", version: info?.version || state.version, percent: 100, error: null }));
+    updater.on("update-downloaded", (info) => {
+      updater.autoInstallOnAppQuit = true;
+      setState({ status: "downloaded", version: info?.version || state.version, percent: 100, error: null });
+    });
     updater.on("error", fail);
 
     firstTimer = setTimeout(checkForUpdates, FIRST_CHECK_MS);

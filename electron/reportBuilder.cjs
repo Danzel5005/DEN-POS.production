@@ -251,7 +251,6 @@ function buildReportData(shiftData = {}, settings = {}) {
   const pembayaran = [...payMap.values()].map((p) => ({ ...p, nilai: Math.round(p.nilai) }))
     .sort((a, b) => b.nilai - a.nilai || a.metode.localeCompare(b.metode, "id"));
   const totalBayar = pembayaran.reduce((s, p) => s + p.nilai, 0);
-  const selisih = totalBayar - totalKotor;
 
   // Rata-rata memakai basis Laporan di layar (buildOmsetSummary): total bayar, dibulatkan ke bawah.
   const bill = salesTrx.length;
@@ -344,7 +343,6 @@ function buildReportData(shiftData = {}, settings = {}) {
       totalKotor,
       pembayaran,
       totalBayar,
-      selisih,
       bill,
       rataBill,
       rataPax,

@@ -129,7 +129,6 @@ const debit = r.sales.pembayaran.find((p) => p.metode === "Debit BCA");
 assert.equal(debit.batch, "B001");
 assert.equal(debit.nilai, 1500000);
 assert.equal(r.sales.totalBayar, 4580000, "total bayar = jumlah total transaksi sales");
-assert.equal(r.sales.selisih, 4580000 - 5370508, "selisih = total bayar - total kotor");
 
 // Contoh laporan pelanggan 29/12: 5 bill, 12 pax, service 6%, PB1 10%, tanpa tunai.
 const trx2912 = [[395000, "BCA", 8], [100000, "QRIS Switching", 1], [30000, "QRIS Debit", 1], [20000, "Visa", 1], [15000, "MasterCard", 1]].map(([subtotal, label, pax], i) => ({
@@ -137,7 +136,7 @@ const trx2912 = [[395000, "BCA", 8], [100000, "QRIS Switching", 1], [30000, "QRI
   taxSnapshot: { pb1Rate: 10, serviceRate: 6 }, items: [],
 }));
 const s2912 = buildReportData({ shift, transactions: trx2912 }, settings).sales;
-assert.deepEqual([s2912.totalSales, s2912.service.nilai, s2912.pb1.nilai, s2912.totalKotor, s2912.totalBayar, s2912.selisih], [560000, 33600, 59360, 652960, 652960, 0]);
+assert.deepEqual([s2912.totalSales, s2912.service.nilai, s2912.pb1.nilai, s2912.totalKotor, s2912.totalBayar], [560000, 33600, 59360, 652960, 652960]);
 assert.deepEqual(s2912.pembayaran.map((p) => [p.metode, p.nilai]), [["BCA", 460570], ["QRIS Switching", 116600], ["QRIS Debit", 34980], ["Visa", 23320], ["MasterCard", 17490], ["Tunai", 0]], "tiap metode baris sendiri, Tunai tampil walau 0");
 assert.deepEqual([s2912.bill, s2912.rataBill, s2912.rataPax], [5, 130592, 54413]);
 const empty = buildReportData({ shift, transactions: [] }, settings).sales;

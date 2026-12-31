@@ -77,6 +77,13 @@ export function PrinterSettingsTab({ settingsH }) {
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 8 }}>Default 80mm. Gunakan 58mm untuk printer thermal mini. Rentang 30-210mm.</div>
     </div>
     {isDesktop && <div style={{ paddingTop: 12, borderTop: `1px solid ${BD}`, marginTop: 12 }}>
+      <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600, color: G, marginBottom: 8 }}>Ketebalan Cetak:</div>
+      <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+        {[100, 125, 150, 175, 200].map((percent) => { const active = (settingsH.settings.printBoldness || 150) === percent; return <button key={percent} type="button" aria-pressed={active} onClick={() => settingsH.setPrintBoldness(percent)} style={{ padding: "6px 10px", background: active ? COLOR_PALETTE.primaryLight : W, border: `1px solid ${active ? G : BD}`, borderRadius: RADIUS.sm, cursor: "pointer", fontFamily: "inherit", fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 600 }}>{percent}%</button>; })}
+      </div>
+      <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 8 }}>Default 150%. Naikkan bila cetakan tipis atau buram, turunkan bila huruf menyatu. Printer yang memakai huruf bawaan (ESC/POS) hanya mengenal dua tingkat: 100% normal, di atasnya tebal.</div>
+    </div>}
+    {isDesktop && <div style={{ paddingTop: 12, borderTop: `1px solid ${BD}`, marginTop: 12 }}>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, fontWeight: 700, color: G, marginBottom: 8 }}>Cash Drawer</div>
       <div style={{ padding: 10, border: "1px solid #e8c66a", borderRadius: RADIUS.md, background: "#fff8e0", color: "#614b00", fontSize: TYPOGRAPHY.label.fontSize, lineHeight: 1.5, marginBottom: 10 }}>
         Aplikasi tidak dapat mendeteksi apakah printer memiliki port RJ11/RJ12 atau laci terpasang. Periksa bagian belakang printer: port modular mirip colokan telepon, biasanya berlabel DRAWER / DK / CD. Printer tanpa port ini tidak dapat membuka laci. Laci harus 12V/24V sesuai printer, dan kabel harus terhubung ke port printer, bukan ke PC.

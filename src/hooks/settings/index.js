@@ -1,4 +1,5 @@
 export { createPrinterHandlers } from "./printer.js";
+export { createBetaUpdatesHandlers } from "./betaUpdates.js";
 export { createWarungHandlers } from "./warung.js";
 export { createPaymentMethodHandlers, normalizePaymentMethodCategory } from "./paymentMethods.js";
 export { createQrisHandlers } from "./qris.js";

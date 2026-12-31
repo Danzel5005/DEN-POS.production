@@ -178,6 +178,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 - Baris item menampilkan total di sisi kanan, harga dasar di bawah nama, lalu rincian modifier. Total baris tetap mencakup penyesuaian modifier.
 - Printer sistem atau printer PDF melalui API print Electron.
 - Lebar kertas yang dapat diatur. Kode printer membatasi nilai ke rentang 30 sampai 210 mm, dengan default 80 mm.
+- Ketebalan cetak 100% sampai 200% dengan default 150% (desktop, tidak berlaku untuk PDF).
 - Kompatibilitas format 58 mm dan 80 mm melalui jumlah karakter per baris yang disesuaikan.
 - Isi struk dapat mencakup logo, nama warung, alamat, telepon, waktu, nomor transaksi, kasir, pelanggan, metode pembayaran, item, tambahan minuman, subtotal, diskon, service, pajak, total, pembayaran, kembalian, gambar QRIS, dan catatan footer.
 - Nama warung pada struk mengikuti nilai yang diisi pengguna di Settings, bukan label umum.
@@ -197,7 +198,7 @@ Settings ditampilkan sebagai modal dengan 8 kategori: Warung, Pembayaran (Metode
 
 | Tab | Isi |
 | --- | --- |
-| `Printer` | Daftar printer, pemilihan printer, dan lebar kertas struk. |
+| `Printer` | Daftar printer, pemilihan printer, lebar kertas struk, dan ketebalan cetak. |
 | `Tag & Modifier` | Mengelola tag kategori dan grup modifier, termasuk opsi wajib dan **Multi Opsi**. |
 | `Warung` | Nama warung, alamat, dan nomor telepon yang tampil di struk. |
 | `Metode Bayar` | Metode pembayaran beserta kategori cash, QRIS, atau custom. |
@@ -212,7 +213,7 @@ Settings ditampilkan sebagai modal dengan 8 kategori: Warung, Pembayaran (Metode
 | `Ukuran Huruf` | Ukuran huruf dan tampilan dari 70% sampai 130%. Hanya di aplikasi desktop. |
 | `Tempat Sampah` | Transaksi yang dihapus, dapat dipulihkan selama 30 hari. |
 | `Lisensi` | Status dan sisa waktu lisensi perangkat. |
-| `Pembaruan` | Versi terpasang, status dan progres unduhan, tombol **Cek Pembaruan** dan **Restart & Pasang**. Tidak tampil di Android. |
+| `Pembaruan` | Versi terpasang, status dan progres unduhan, tombol **Cek Pembaruan** dan **Restart & Pasang**, serta pilihan **Ikut versi beta**. Tidak tampil di Android. |
 | `Laporkan Bug` | Membuka issue GitHub yang sudah terisi tulisan admin, versi aplikasi, dan versi Windows. Perlu akun GitHub. Tidak tampil di Android. |
 
 Catatan:
