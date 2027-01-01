@@ -1,5 +1,6 @@
 import PayModal from "../../components/modals/PayModal.jsx";
 import VoidModal from "../../components/modals/VoidModal.jsx";
+import BahanTerpakaiModal from "../../components/modals/BahanTerpakaiModal.jsx";
 import KodeModal from "../../components/modals/KodeModal.jsx";
 import ReceiptModal from "../../components/modals/ReceiptModal.jsx";
 import ItemModal from "../../components/modals/ItemModal.jsx";
@@ -26,6 +27,9 @@ export default function ModalStack({
   receipt,
   printReceipt,
   setReceipt,
+  bahanTrx,
+  setBahanTrx,
+  advDataH,
   kodeTrx,
   setKodeTrx,
   menuH,
@@ -83,6 +87,9 @@ export default function ModalStack({
             onConfirm={() => voidH.voidTrx(voidH.voidTargetId, voidH.voidReason, authH.currentUser?.username, voidH.voidApprovedBy)}
           />
         )}
+
+      {/* ══ MODAL: BAHAN BAKU TERPAKAI (Riwayat, admin) ════════════════════ */}
+      {bahanTrx && <BahanTerpakaiModal trx={bahanTrx} resep={advDataH.resep} bahanBaku={advDataH.bahanBaku} onClose={() => setBahanTrx(null)} />}
 
       {/* ══ MODAL: UBAH KODE & KATEGORI (Riwayat, admin) ═══════════════════ */}
       {kodeTrx && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bahanOutflow, filterTrxByDate, menuOutflow, stockPeriod, withLegacyOutflow } from "./stockReport.js";
+import { bahanOutflow, filterTrxByDate, menuOutflow, withLegacyOutflow } from "./stockReport.js";
 
 const local = (...args) => new Date(...args).toISOString();
 
@@ -16,15 +16,6 @@ describe("filterTrxByDate", () => {
     expect(ids({ from: "2026-12-15" })).toBe("cd");
     expect(ids({ to: "2026-12-09" })).toBe("a");
     expect(ids({})).toBe("abcd");
-  });
-});
-
-describe("stockPeriod", () => {
-  it("mengiris rentang tanggal dengan jam shift; tanpa filter = tanpa batas", () => {
-    expect(stockPeriod()).toEqual({ from: null, to: null });
-    expect(stockPeriod({ from: "2026-12-10", to: "2026-12-15" })).toEqual({ from: local(2026, 11, 10), to: local(2026, 11, 16) });
-    const shift = { startTime: local(2026, 11, 10, 8), endTime: null };
-    expect(stockPeriod({ from: "2026-12-10", to: "2026-12-10", shift })).toEqual({ from: shift.startTime, to: local(2026, 11, 11) });
   });
 });
 

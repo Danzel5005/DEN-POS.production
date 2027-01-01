@@ -318,6 +318,10 @@ Saat void, pilih juga **Disetujui oleh**. Catatan tambahan boleh dikosongkan.
 
 Admin dapat memakai **Ubah Kode** untuk mengubah transaksi biasa menjadi Kode & Kategori (atau sebaliknya). Angka penjualan asli disimpan, sehingga bisa dikembalikan persis.
 
+### LBB (Lihat Bahan Baku)
+
+Bila **Resep & Bahan Baku** menyala, admin dapat menekan **LBB** untuk melihat bahan baku dan jumlah yang dipakai transaksi itu. Transaksi sebelum v1.6.7 ditandai sebagai perkiraan karena dihitung dari resep saat v1.6.7 pertama dibuka. Angkanya tidak berubah walau resep diubah.
+
 ### Hapus dan Tempat Sampah
 
 Void, Ubah Kode, **Hapus**, dan **Hapus Semua** hanya tersedia untuk **admin**. Transaksi yang dihapus masuk ke **Pengaturan → Data → Tempat Sampah**, tempat ia bisa dipulihkan atau dihapus permanen. Isinya dibuang otomatis setelah 30 hari. Gunakan Void untuk pembatalan yang perlu tetap terlihat dalam audit.
@@ -359,7 +363,7 @@ Atur **Filter Tanggal CSV** dulu bila perlu (pilih **Semua Shift** agar semua sh
 | Petty Cash Report | Modal awal, pengeluaran, dan sisa per shift. |
 | Sales Rate | Terlaris, paling sedikit terjual, dan belum terjual, dipisah per tag. |
 | Sales Report (Per Item) | Qty, pendapatan, modal, laba, margin, service, dan pajak. |
-| Laporan Stok | Stok awal, restok, akumulasi, qty keluar, dan stok tersedia untuk menu serta bahan baku. |
+| Laporan Stok | Stok awal, restok, akumulasi, qty keluar, dan stok tersedia untuk menu serta bahan baku. Selalu dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal. |
 | Semua Transaksi Detail | Setiap transaksi, dipisah per hari. |
 | Laporan Per Metode Bayar | Jumlah transaksi dan total per metode. |
 

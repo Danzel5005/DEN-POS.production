@@ -428,10 +428,10 @@ async deleteTrx(id, opts) {
     return filtered.slice(0, Math.max(1, Number(limit) || 200));
   },
   // Agregat Stok Awal & Total Restok (Laporan Stok), dihitung di main process.
-  // itemType: "menu" | "bahan"; range { from, to } membatasi restok. null = tidak tersedia (kolom CSV diisi "-").
-  async stockSummary(itemType, range) {
+  // itemType: "menu" | "bahan". null = tidak tersedia (kolom CSV diisi "-").
+  async stockSummary(itemType) {
     if (!window.kasirAPI?.stockSummary) return null;
-    const res = await safeIpc("Muat ringkasan stok", () => window.kasirAPI.stockSummary(itemType, range));
+    const res = await safeIpc("Muat ringkasan stok", () => window.kasirAPI.stockSummary(itemType));
     if (!res?.ok) { console.error("[stockSummary]", res?.error); return null; }
     return res.items || null;
   },

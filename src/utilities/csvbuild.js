@@ -400,12 +400,11 @@ function csvPerMenu(trxs, menuList, at, categories = [], categoryTags = null, hp
 // transaksi; item bermodifier dengan recipeEffects bisa beda dari HPP aktual
 // per trx. Upgrade path: agregasi modalForItem per baris trx.
 // stockSummary: { menu, bahan } berisi { [id]: { stokAwal, totalRestok } } dari
-// IPC stock-summary. Stok Awal = saat item dibuat; Total Restok & qty keluar
-// mengikuti periode laporan.
+// IPC stock-summary. Semua angka dihitung dari awal stok diinput sampai sekarang.
 //   Total Akumulasi Stok = Stok Awal + Total Restok
 //   Stok Tersedia        = Total Akumulasi Stok - Total Qty Keluar
-// Bahan yang ditimpa dari Excel membawa `tersedia` (stok sistem): qty keluar
-// sebelum impor tetap tampil tetapi tidak mengurangi stok awal yang baru.
+// Bahan membawa `tersedia` (stok sistem), sehingga laporan selalu sama dengan
+// aplikasi walau ada open bill atau stok yang ditimpa dari Excel.
 // Tanpa ringkasan (mode browser) Stok Tersedia memakai stok sistem.
 function csvStok(menuList, categories = [], at, bahanRows = null, trxs = [], categoryTags = null, modalOf = null, stockSummary = null) {
   const stokOf = (item, map, keluar) => {

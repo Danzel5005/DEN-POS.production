@@ -356,6 +356,7 @@ app.whenReady().then(() => {
     const openShift = (database.loadShifts() || []).find((shift) => shift.status === "open");
     currentSoftwareUser = (backup.rJSON(FILES.users) || []).find((user) => user.username === openShift?.username) || null;
     backup.walRecover();
+    database.koreksiBahanNol().catch((err) => console.error("[DB] Penguncian/koreksi bahan lama gagal:", err.message));
     backup.dailyBackup().catch((err) => console.error("[Backup] Backup harian gagal:", err.message));
     startDailyBackupTimer();
     // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.

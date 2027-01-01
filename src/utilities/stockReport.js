@@ -16,22 +16,6 @@ export function filterTrxByDate(trxs = [], { from = "", to = "" } = {}) {
   });
 }
 
-// Periode restok untuk stock-summary: irisan rentang tanggal lokal dengan jam
-// shift terpilih. `to` eksklusif; null = tanpa batas.
-export function stockPeriod({ from = "", to = "", shift = null } = {}) {
-  const localMidnight = (key, addDays) => {
-    const [year, month, day] = key.split("-").map(Number);
-    return new Date(year, month - 1, day + addDays).getTime();
-  };
-  const time = (value) => { const ms = Date.parse(value || ""); return Number.isNaN(ms) ? null : ms; };
-  const starts = [from ? localMidnight(from, 0) : null, time(shift?.startTime)].filter((v) => v !== null);
-  const ends = [to ? localMidnight(to, 1) : null, time(shift?.endTime)].filter((v) => v !== null);
-  return {
-    from: starts.length ? new Date(Math.max(...starts)).toISOString() : null,
-    to: ends.length ? new Date(Math.min(...ends)).toISOString() : null,
-  };
-}
-
 export const hasLegacyStock = (summary) => Object.values(summary || {}).some((entry) => entry?.legacy);
 
 // Qty keluar satu transaksi per id item, dengan aturan yang sama seperti kolom

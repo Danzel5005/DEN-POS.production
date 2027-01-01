@@ -150,8 +150,10 @@ function stokMenuResep(resep = {}, bahanList = []) {
 
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep.
-// items   : [{ id, qty, baseQty?, tanpaBahan? }] (qty selalu satuan dasar; baseQty dipakai
-//           kalau ada, mengikuti logika stockDeltasFromTrx).
+// items   : [{ id, qty, baseQty?, tanpaBahan?, bahanTerpakai? }] (qty selalu satuan dasar;
+//           baseQty dipakai kalau ada, mengikuti logika stockDeltasFromTrx).
+//           bahanTerpakai ({ [bahanId]: qty }, disimpan saat bayar) mengalahkan resep,
+//           supaya mengubah resep tidak mengubah transaksi lama.
 // resep   : map menuId -> [{ bahanId, qty }].
 // sign    : -1 = potong stok (penjualan), +1 = kembalikan stok (void/hapus).
 // Return  : { [bahanId]: delta }.
@@ -160,6 +162,10 @@ function bahanDeltasFromItems(items = [], resep = {}, sign = -1) {
   if (!Array.isArray(items)) return deltas;
   const resepMap = resep && typeof resep === "object" && !Array.isArray(resep) ? resep : {};
   for (const it of items) {
+    if (it?.bahanTerpakai) {
+      for (const [bahanId, qty] of Object.entries(it.bahanTerpakai)) deltas[bahanId] = (deltas[bahanId] || 0) + sign * qty;
+      continue;
+    }
     const menuId = String(it?.id ?? "").trim();
     if (!menuId) continue;
     const lines = Array.isArray(resepMap[menuId]) ? resepMap[menuId] : null;

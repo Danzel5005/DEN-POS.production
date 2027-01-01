@@ -64,6 +64,7 @@ Tag dan modifier kategori diatur dari Settings → Kasir → Tag & Modifier. Set
 - Tampilan per shift dapat dipilih melalui pemilih shift dan dikelompokkan per shift. Shift aktif diberi penanda hijau serta ditampilkan di atas shift terbaru hingga terlama. Ketika terdapat lebih dari lima shift, daftar ditampilkan secara ringkas dengan opsi menampilkan semua shift.
 - Riwayat menampilkan 30 grup hari atau shift per tampilan, dengan tombol untuk memuat berikutnya.
 - Admin dapat mengubah Kode & Kategori transaksi dari Riwayat. Angka penjualan asli disimpan sehingga transaksi dapat dikembalikan ke Normal.
+- Admin dapat melihat bahan baku yang dipakai tiap transaksi lewat tombol **LBB** di Riwayat, bila Resep & Bahan Baku menyala.
 - Detail transaksi dan penghapusan transaksi individual.
 - Penghapusan seluruh transaksi dengan buffer undo selama 9 detik.
 - Tempat sampah transaksi di Settings → Data → Tempat Sampah: transaksi yang dihapus (satu per satu atau seluruhnya) disimpan 30 hari, dapat dipulihkan bersama stoknya, atau dihapus permanen lebih awal. Bila nomor transaksinya sudah dipakai transaksi baru, nomor yang dipulihkan digeser otomatis (+100, lalu +1000, dan seterusnya) sampai tidak bentrok.
@@ -74,7 +75,7 @@ Tag dan modifier kategori diatur dari Settings → Kasir → Tag & Modifier. Set
 - Rangkuman per item: kuantitas, pendapatan, modal, laba, dan margin.
 - Laporan Tutup Hari per shift, atau gabungan **Semua Shift** sesuai filter tanggal, dengan format yang sama. Semua tag kategori dan baris Tunai ditampilkan walaupun nilainya 0. PB1 dihitung dari sales + service charge. Jumlah transaksi (bill), rata-rata per bill, dan rata-rata per pax ikut dicetak.
 - Filter tanggal berlaku untuk semua ekspor CSV di halaman Laporan.
-- Laporan stok lengkap: stok awal, total restok, total akumulasi, dan stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP. Pada menu ber-resep, stok awal dan restok berisi `-` karena dicatat pada bahan bakunya.
+- Laporan stok lengkap: stok awal, total restok, total akumulasi, dan stok tersedia per menu (dipisah per tag) beserta qty terjual, qty gratis, dan total qty keluar dalam satu CSV; termasuk stok bahan baku resep HPP. Pada menu ber-resep, stok awal dan restok berisi `-` karena dicatat pada bahan bakunya. Laporan ini selalu dihitung dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal.
 - Rincian transaksi.
 - Ringkasan pendapatan berdasarkan metode pembayaran mengikuti metode bayar yang dikonfigurasi di Settings.
 - Ekspor laporan ke CSV melalui dialog penyimpanan Windows.

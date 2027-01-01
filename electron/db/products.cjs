@@ -183,35 +183,31 @@ function create(ctx) {
 
 
   // Agregat Stok Awal & Total Restok per item. itemType: "menu" | "bahan".
-  // range { from, to } (ISO, `to` eksklusif) HANYA membatasi Total Restok;
-  // Stok Awal selalu stok saat item dibuat.
+  // Selalu dari awal stok diinput sampai sekarang, tidak mengikuti filter laporan.
   // Return { [id]: { stokAwal, totalRestok } }; stok null (tak terbatas) -> null.
   //  - base = movement "initial" TERAKHIR (id yang dihapus lalu dibuat ulang
   //    tidak mewarisi riwayat lama), atau movement paling awal bila item lama.
   //  - "excel" (Timpa dari sheet BahanBaku) = titik awal baru: Stok Awal = angka
-  //    Excel. Penjualan sebelumnya tetap tampil di Qty Keluar, jadi Stok Tersedia
-  //    tidak bisa diturunkan darinya; `tersedia` membawa stok sistem.
+  //    Excel. Penjualan sebelumnya tetap tampil di Qty Keluar.
+  //  - Bahan membawa `tersedia` (stok sistem).
   //  - "set-awal" (impor Excel sebelum v1.6.1) mengoreksi Stok Awal.
   //  - Restok = "in", "web-restock", dan selisih dari form edit: "adjust"
   //    (menu, serta bahan versi lama) & "edit" (bahan). Opname bukan restok.
   //  - Item lama tanpa "initial" diberi `legacy: { sejak, ref }`: Stok Awal-nya
   //    diturunkan dari stok tepat sebelum log dimulai, jadi pemanggil harus
   //    menambahkan penjualan sebelum `sejak` (null = belum ada log sama sekali).
-  function stockSummary(itemType, { from = null, to = null } = {}) {
+  function stockSummary(itemType) {
     const round = (n) => Math.round(Number(n) * 1e6) / 1e6; // buang noise float (kg/liter)
     const rows = ctx.db.prepare(`
       SELECT base.product_id AS id, f.type AS baseType, f.created_at AS sejak, f.ref AS ref,
              CASE WHEN f.type = 'initial' THEN f.delta WHEN f.type = 'excel' THEN f.stok_after ELSE f.stok_after - f.delta END
                + SUM(CASE WHEN m.type = 'set-awal' THEN m.delta ELSE 0 END) AS stokAwal,
-             SUM(CASE WHEN m.type IN ('in', 'web-restock', 'edit', 'adjust')
-                       AND (? IS NULL OR datetime(m.created_at) >= datetime(?))
-                       AND (? IS NULL OR datetime(m.created_at) < datetime(?))
-                      THEN m.delta ELSE 0 END) AS totalRestok
+             SUM(CASE WHEN m.type IN ('in', 'web-restock', 'edit', 'adjust') THEN m.delta ELSE 0 END) AS totalRestok
       FROM (SELECT product_id, COALESCE(MAX(CASE WHEN type IN ('initial', 'excel') THEN id END), MIN(id)) AS base_id
             FROM stock_movements WHERE item_type = ? GROUP BY product_id) base
       JOIN stock_movements f ON f.id = base.base_id
       JOIN stock_movements m ON m.product_id = base.product_id AND m.item_type = ? AND m.id >= base.base_id
-      GROUP BY base.product_id`).all(from, from, to, to, itemType, itemType);
+      GROUP BY base.product_id`).all(itemType, itemType);
     const byId = new Map(rows.map((row) => [String(row.id), row]));
     const items = itemType === "bahan"
       ? ctx.db.prepare("SELECT id, stok FROM ingredients").all()
@@ -221,8 +217,8 @@ function create(ctx) {
       const agg = byId.get(String(id));
       if (stok === null) { out[id] = { stokAwal: null, totalRestok: null }; continue; }
       out[id] = { stokAwal: round(agg ? agg.stokAwal : stok), totalRestok: round(agg ? agg.totalRestok : 0) };
-      if (agg?.baseType === "excel") out[id].tersedia = round(stok);
-      else if (agg?.baseType !== "initial") {
+      if (itemType === "bahan") out[id].tersedia = round(stok);
+      if (agg?.baseType !== "initial" && agg?.baseType !== "excel") {
         // created_at SQLite = UTC tanpa penanda zona.
         out[id].legacy = { sejak: agg ? `${String(agg.sejak).replace(" ", "T")}Z` : null, ref: agg?.ref ?? null };
       }
@@ -419,14 +415,10 @@ function create(ctx) {
     });
 
     // `stock-summary` — agregat Stok Awal & Total Restok untuk Laporan Stok.
-    // range opsional { from, to } (ISO) membatasi Total Restok.
-    ipcMain.handle("stock-summary", (_e, itemType, range) => {
+    ipcMain.handle("stock-summary", (_e, itemType) => {
       if (itemType !== "menu" && itemType !== "bahan") return { ok: false, error: "Jenis item tidak valid" };
-      const from = range?.from || null;
-      const to = range?.to || null;
-      if ([from, to].some((v) => v !== null && Number.isNaN(Date.parse(v)))) return { ok: false, error: "Rentang tanggal tidak valid" };
       if (!ctx.db) return { ok: false, error: "database belum siap" };
-      try { return { ok: true, items: stockSummary(itemType, { from, to }) }; }
+      try { return { ok: true, items: stockSummary(itemType) }; }
       catch (err) { console.error("[stock-summary] Error:", err.message); return { ok: false, error: err.message }; }
     });
 

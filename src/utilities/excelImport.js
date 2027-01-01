@@ -287,7 +287,7 @@ export function validateRestockRows(rows, existingBahan = []) {
 
     const errors = [];
     if (!ref) errors.push("Bahan wajib diisi");
-    if (qty === null || qty <= 0) errors.push("qty harus > 0");
+    if (qty === null || qty < 0) errors.push("qty wajib diisi, minimal 0");
 
     const hit = ref ? (byId.get(ref) || byName.get(normKey(ref)) || null) : null;
     if (ref && !hit) errors.push(`Bahan "${ref}" tidak ditemukan`);

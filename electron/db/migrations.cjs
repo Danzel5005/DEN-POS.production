@@ -58,6 +58,15 @@ const MIGRATIONS = [
                WHERE ${changed}`);
     },
   },
+  {
+    version: 5,
+    name: "tandai koreksi bahan lama berstok 0",
+    up(db) {
+      // Koreksinya butuh resep (JSON) dan fitur yang menyala, jadi dikerjakan
+      // koreksiBahanNol() di ingredients.cjs, yang menghapus tabel ini setelah selesai.
+      db.exec("CREATE TABLE IF NOT EXISTS koreksi_bahan_nol (id INTEGER)");
+    },
+  },
 ];
 
 // user_version dibaca lewat PRAGMA biasa (bukan API khusus better-sqlite3)

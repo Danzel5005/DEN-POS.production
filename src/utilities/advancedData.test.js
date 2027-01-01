@@ -336,6 +336,11 @@ describe("resepHpp.js", () => {
   });
 
   describe("bahanStockRows", () => {
+    it("memakai pemakaian tersimpan, bukan resep yang sudah berubah", () => {
+      const trxs = [{ items: [{ id: "m1", nama: "Kopi", qty: 1, bahanTerpakai: { b1: 7 } }, { id: "m1", nama: "Kopi", qty: 1, bahanTerpakai: {} }] }];
+      const rows = bahanStockRows({ resep: { m1: [{ bahanId: "b1", qty: 3 }] }, bahanBaku: [{ id: "b1", nama: "Gula" }], menu: [{ id: "m1", nama: "Kopi" }], trxs });
+      expect(rows[0].qty).toBe(7);
+    });
     const bahanBaku = [
       { id: "b1", nama: "Biji Kopi", satuan: "g", stok: 500, minStok: 100, hargaSatuan: 2 },
       { id: "b2", nama: "Susu", satuan: "ml", stok: 0, minStok: 0, hargaSatuan: 5 },

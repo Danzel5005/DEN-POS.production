@@ -34,6 +34,7 @@ function ViewRiwayat({
   canVoid = false,                         // App.jsx - admin-only void permission
   setReceipt,                              // App.jsx local
   onEditKode = null,                       // App.jsx - ubah Kode & Kategori (admin)
+  onLihatBahan = null,                     // App.jsx - bahan baku terpakai (admin, fitur Resep & Bahan Baku)
   nonSalesEnabled = true,                  // settingsH - fitur Kode & Kategori
   // New: shift-based view
   viewMode, setViewMode,                   // historyH
@@ -121,6 +122,13 @@ function ViewRiwayat({
           </div>
           <div style={{ display:"flex", gap:7, alignItems:"center" }}>
             <span style={{ fontSize:12, color:MT }}>{t.jam}:{t.mnt}:{t.dtk}</span>
+            {!isVoid && onLihatBahan && (
+              <button title="Lihat bahan baku yang dipakai transaksi ini" aria-label={`Lihat bahan baku transaksi ${t.id}`}
+                onClick={e => { e.stopPropagation(); onLihatBahan(t); }}
+                style={{ background:"none", border:"none", cursor:"pointer", color:G, fontSize:12, fontWeight:700, padding:"0 6px", minHeight:32 }}>
+                LBB
+              </button>
+            )}
             {!isVoid && onEditKode && (nonSalesEnabled || isNonSales) && (
               <button title="Ubah Kode & Kategori transaksi ini"
                 onClick={e => { e.stopPropagation(); onEditKode(t); }}

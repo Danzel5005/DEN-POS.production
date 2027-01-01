@@ -335,6 +335,7 @@ function KasirWorkspace() {
     toastH.toast_(ok ? `Jenis shift: ${shiftJenisLabel(jenis)}` : "Jenis shift gagal diubah", ok ? "ok" : "err");
   }, [authH.activeShift, authH.updateShift, toastH.toast_]);
   const [receipt, setReceipt]   = useState(null);
+  const [bahanTrx, setBahanTrx] = useState(null); // transaksi yang bahan bakunya sedang dilihat (LBB)
   const [kodeTrx, setKodeTrx]   = useState(null); // transaksi yang sedang diubah Kode & Kategorinya
 
   const dataLoadedRef = useRef(false);
@@ -704,6 +705,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
             canDelete={isAdmin(authH.currentUser)}
             canVoid={isAdmin(authH.currentUser)}
             onEditKode={isAdmin(authH.currentUser) ? setKodeTrx : null}
+            onLihatBahan={resepAktif && isAdmin(authH.currentUser) ? setBahanTrx : null}
             nonSalesEnabled={settingsH.settings.nonSalesEnabled !== false}
             setReceipt={setReceipt}
             paxEnabled={settingsH.settings.receiptPaxEnabled === true}
@@ -788,6 +790,9 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
         receipt={receipt}
         printReceipt={printReceipt}
         setReceipt={setReceipt}
+        bahanTrx={bahanTrx}
+        setBahanTrx={setBahanTrx}
+        advDataH={advDataH}
         kodeTrx={kodeTrx}
         setKodeTrx={setKodeTrx}
         menuH={menuH}

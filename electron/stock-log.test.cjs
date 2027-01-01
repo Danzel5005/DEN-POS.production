@@ -35,7 +35,7 @@ const { createBackupRestoreService } = require("./backup-restore.cjs");
 let dir, files, svc, registry, admin;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf-8")); } catch { return null; } };
 const call = (name, ...args) => registry[name](null, ...args);
-const summary = (type, range) => call("stock-summary", type, range).items;
+const summary = (type) => call("stock-summary", type).items;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "kasir-stocklog-"));
@@ -103,7 +103,7 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     await call("bahan-stock-batch", { deltas: { b1: 5 } });
     await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 1 }], sign: -1 });
     expect(call("bahan-baku-load")[0].stok).toBe(12);
-    expect(summary("bahan")).toEqual({ b1: { stokAwal: 10, totalRestok: 5 } });
+    expect(summary("bahan")).toEqual({ b1: { stokAwal: 10, totalRestok: 5, tersedia: 12 } });
 
     await call("bahan-apply-usage", { deltas: { b1: 0.5 } });
     call("bahan-stock-set", { id: "b1", stok: 20 });
@@ -120,25 +120,84 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
     call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula", stok: 10 }, { id: "b0", nama: "Garam", stok: 0 }] });
     await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 4 }], sign: -1 });
     call("bahan-stock-set", { id: "b1", stok: 20 });
-    expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 14 });
+    expect(summary("bahan").b1).toMatchObject({ stokAwal: 10, totalRestok: 14, tersedia: 20 });
     call("bahan-stock-set", { id: "b1", stok: 11 });
-    expect(summary("bahan").b1).toEqual({ stokAwal: 10, totalRestok: 5 });
+    expect(summary("bahan").b1).toMatchObject({ stokAwal: 10, totalRestok: 5, tersedia: 11 });
     for (const stok of [20, 19]) { // 19 = sama dengan stok saat itu
       await call("bahan-stock-batch", { sets: [{ id: "b1", stok }] });
-      expect(summary("bahan").b1).toEqual({ stokAwal: stok, totalRestok: 0, tersedia: stok });
+      expect(summary("bahan").b1).toMatchObject({ stokAwal: stok, totalRestok: 0, tersedia: stok });
       await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 1 }], sign: -1 });
     }
-    expect(summary("bahan").b0).toEqual({ stokAwal: 0, totalRestok: 0 });
+    expect(summary("bahan").b0).toMatchObject({ stokAwal: 0, totalRestok: 0, tersedia: 0 });
   });
 
-  it("rentang tanggal hanya membatasi restok (batas akhir eksklusif), bukan stok awal", () => {
-    call("menu-upsert", { id: "m1", nama: "Kopi", stok: 10 });
-    const add = svc.getDB().prepare("INSERT INTO stock_movements (product_id, type, delta, stok_after, created_at) VALUES ('m1', 'in', ?, 0, ?)");
-    add.run(1, "2026-12-09 16:59:59"); add.run(2, "2026-12-09 17:00:00"); add.run(4, "2026-12-15 17:00:00");
-    const range = { from: "2026-12-09T17:00:00.000Z", to: "2026-12-15T17:00:00.000Z" };
-    expect(summary("menu", range)).toEqual({ m1: { stokAwal: 10, totalRestok: 2 } });
-    expect(summary("menu").m1.totalRestok).toBe(7);
-    expect(call("stock-summary", "menu", { from: "kapan" }).ok).toBe(false);
+  describe("pemakaian bahan per transaksi & koreksi bahan lama", () => {
+    const fitur = (on) => fs.writeFileSync(files.settings, JSON.stringify({ advancedFeatures: { enabled: on, resepHpp: on, bahanBaku: on } }));
+    const setResep = (qty) => fs.writeFileSync(files.resep, JSON.stringify({ kopi: [{ bahanId: "b1", qty }] }));
+    const jual = (id, qty) => call("process-payment", { trx: { id, timestamp: new Date().toISOString(), items: [{ id: "kopi", nama: "Kopi", qty }] } });
+    const stok = (id) => call("bahan-baku-load").find((b) => b.id === id).stok;
+    const lama = (id, qty, extra = {}) => call("trx-save", { id, timestamp: "2026-10-01T01:00:00.000Z", items: [{ id: "kopi", nama: "Kopi", qty }], ...extra });
+
+    it("disimpan saat bayar; mengubah resep tidak mengubah pengembalian void", async () => {
+      fitur(true); setResep(3);
+      call("bahan-baku-save", { list: [{ id: "b1", nama: "Gula", stok: 10 }] });
+      const { trx } = await jual("T1", 2);
+      expect(trx.items[0].bahanTerpakai).toEqual({ b1: 6 });
+      expect(stok("b1")).toBe(4);
+      setResep(100);
+      await call("bahan-apply-usage", { items: trx.items, sign: 1 });
+      expect(stok("b1")).toBe(10);
+      fitur(false);
+      expect((await jual("T2", 1)).trx.items[0].bahanTerpakai).toEqual({});
+      expect(stok("b1")).toBe(10);
+    });
+
+    it("bahan lama berstok 0 menjadi minus sebesar pemakaiannya, sekali saja", async () => {
+      fitur(true); setResep(2);
+      fs.writeFileSync(files.resep, JSON.stringify({ kopi: ["b1", "b2", "b3"].map((bahanId) => ({ bahanId, qty: 2 })) }));
+      // b1 tidak pernah diisi, b2 punya stok lama, b3 sengaja dibuat dengan stok 0 (tercatat).
+      svc.replaceBahanList([{ id: "b1", nama: "Sayuran", stok: 0 }, { id: "b2", nama: "Telur", stok: 7 }]);
+      call("bahan-baku-save", { list: [...call("bahan-baku-load"), { id: "b3", nama: "Baru", stok: 0 }] });
+      lama("L1", 80);
+      lama("L2", 5, { status: "voided" });
+      await jual("T1", 1); // sesudah v1.6.0: sudah memotong 2 dari 0
+      fs.writeFileSync(files.bills, JSON.stringify([{ id: 1, items: [{ id: "kopi", qty: 1 }] }]));
+      await call("bahan-apply-usage", { items: [{ id: "kopi", qty: 1 }], sign: -1 }); // open bill
+      expect(stok("b1")).toBe(-4);
+
+      fitur(false);
+      await svc.koreksiBahanNol();
+      expect(stok("b1")).toBe(-4); // fitur mati: ditunda
+      fitur(true);
+      await svc.koreksiBahanNol();
+      expect([stok("b1"), stok("b2"), stok("b3")]).toEqual([-164, 3, -4]);
+      expect(summary("bahan").b1).toEqual({ stokAwal: 0, totalRestok: 0, tersedia: -164 });
+
+      lama("L3", 50);
+      await svc.koreksiBahanNol();
+      expect(stok("b1")).toBe(-164);
+
+      // Excel "Timpa" dengan stok 0 menghapus minus, bukan pengeluarannya.
+      await call("bahan-stock-batch", { sets: [{ id: "b1", stok: 0 }] });
+      expect(summary("bahan").b1).toEqual({ stokAwal: 0, totalRestok: 0, tersedia: 0 });
+    });
+
+    it("transaksi lama dikunci: resep berubah tidak mengubah pemakaiannya; resep rusak tidak mengunci", async () => {
+      svc.replaceBahanList([{ id: "b1", nama: "Gula", stok: 9 }]);
+      lama("L1", 4);
+      lama("L2", 1);
+      call("trx-delete", "L2");
+      const pakai = () => call("trx-load").find((t) => t.id === "L1");
+      fs.writeFileSync(files.resep, "{rusak");
+      await svc.koreksiBahanNol();
+      expect(pakai().items[0].bahanTerpakai).toBeUndefined();
+      setResep(2);
+      await svc.koreksiBahanNol();
+      setResep(99);
+      await svc.koreksiBahanNol();
+      expect(pakai()).toMatchObject({ bahanPerkiraan: true, items: [{ bahanTerpakai: { b1: 8 } }] });
+      expect(call("trash-restore", "L2").trx.items[0].bahanTerpakai).toEqual({ b1: 2 });
+    });
   });
 
   it("penjualan tetap memotong stok bahan walau log bahan gagal ditulis", async () => {
@@ -159,7 +218,7 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
       expect(rows[0]).toMatchObject({ nama: "Kopi", type: "in", delta: 1, stok_after: 6 });
     }
     expect(summary("menu").x).toMatchObject({ stokAwal: 5, totalRestok: 1 });
-    expect(summary("bahan").x).toEqual({ stokAwal: 9, totalRestok: 0 });
+    expect(summary("bahan").x).toMatchObject({ stokAwal: 9, totalRestok: 0, tersedia: 9 });
   });
 
   it("menolak jenis item tidak valid dan memakai index product", () => {

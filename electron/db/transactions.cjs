@@ -537,12 +537,13 @@ ipcMain.handle("trx-restore", (_e, list) => {
     });
 
 
-    ipcMain.handle("process-payment", async (_e, { trx, updatedMenu, activeBillId }) => {
+    ipcMain.handle("process-payment", async (_e, { trx: paidTrx, updatedMenu, activeBillId }) => {
       try {
         // bahan-logic.js sengaja ESM (dipakai juga renderer), jadi dimuat lewat
         // dynamic import dan di-cache. Di-await SEBELUM transaksi supaya badan
         // ctx.db.transaction tetap sinkron (syarat better-sqlite3).
         const logic = await ctx.bahanLogic();
+        const trx = { ...paidTrx, items: ctx.simpanBahanTerpakai(logic, paidTrx?.items) };
         // Jenis shift TANPA TRANSAKSI: satu pintu penolakan untuk semua jalur bayar.
         if (trx?.shiftId && (ctx.loadShifts?.() || []).find((s) => s?.id === trx.shiftId)?.jenis === "TANPA_TRANSAKSI") {
           return { ok: false, error: "Jenis shift TANPA TRANSAKSI tidak menerima pembayaran" };

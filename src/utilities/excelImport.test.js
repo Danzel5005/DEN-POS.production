@@ -286,14 +286,15 @@ describe("validateRestockRows", () => {
     expect(rows[1].data).toMatchObject({ bahanId: "bahan_1", qty: 200, hargaSatuan: 130 });
   });
 
-  it("bahan tak dikenal / qty <= 0 -> ERROR", () => {
+  it("bahan tak dikenal / qty minus atau kosong -> ERROR; qty 0 diterima", () => {
     const { rows } = validateRestockRows(
-      [rowRestock({ bahan: "Hantu", qty: 5 }), rowRestock({ bahan: "Susu", qty: 0 })],
+      [rowRestock({ bahan: "Hantu", qty: 5 }), rowRestock({ bahan: "Susu", qty: -1 }), rowRestock({ bahan: "Susu", qty: "" }), rowRestock({ bahan: "Kopi Bubuk", qty: 0 })],
       EXISTING_BAHAN
     );
     expect(rows[0].status).toBe(ROW_ERROR);
     expect(rows[0].errors.join(" ")).toContain("tidak ditemukan");
-    expect(rows[1].status).toBe(ROW_ERROR);
+    expect(rows.slice(1, 3).map((r) => r.status)).toEqual([ROW_ERROR, ROW_ERROR]);
+    expect(rows[3]).toMatchObject({ status: ROW_NEW, data: { qty: 0 } });
   });
 
   it("bahan duplikat di dalam file -> baris kedua ERROR (cegah dobel restock)", () => {
@@ -395,6 +396,18 @@ describe("buildImportPlan", () => {
     expect(r2.bahanToUpsert).toHaveLength(1);
     expect(r2.bahanToUpsert[0].hargaSatuan).toBe(25);
     expect(r2.bahanToUpsert[0].id).toBe("bahan_2");
+  });
+
+  it("Stok 0 dari file .xlsx menimpa stok bahan; sel kosong tidak", async () => {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+      { namaBahan: "Susu", hargaSatuan: 18, Stok: 0 }, { namaBahan: "Kopi Bubuk", hargaSatuan: 120, Stok: "" }, { namaBahan: "Baru", hargaSatuan: 1, Stok: "0" },
+    ]), "BahanBaku");
+    const { bahanRows } = await parseImportWorkbook(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+    const { result } = plan([], bahanRows, [], { bahan: { 0: "overwrite", 1: "overwrite" } });
+    expect(result.bahanStockSets).toEqual([{ id: "bahan_2", stok: 0 }]);
+    expect(result.bahanToUpsert[2]).toMatchObject({ nama: "Baru", stok: 0 });
   });
 
   it("sheet Restock masuk plan sebagai restockDeltas, bukan bahanToUpsert", () => {

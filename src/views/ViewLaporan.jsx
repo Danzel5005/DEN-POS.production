@@ -15,7 +15,7 @@ import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilities/closeDayPrint.js";
 import { hasCustomRecipe, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
-import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, stockPeriod, withLegacyOutflow } from "../utilities/stockReport.js";
+import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, withLegacyOutflow } from "../utilities/stockReport.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 import Modal from "../components/Modal.jsx";
 import ConfirmationModal from "../components/modals/ConfirmationModal.jsx";
@@ -439,26 +439,23 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const exportStok = async () => {
     try {
       const resep = advancedData?.resep || {};
-      const stockTrx = filterTrxByDate(activeTrx, { from: reportFrom, to: reportTo });
+      // Stok selalu dari awal sampai sekarang: filter shift & tanggal tidak berlaku.
+      const stockTrx = (await loadAllForReport(undefined, { throwOnError: true })).filter((t) => !isVoided(t));
+      let [menuSummary, bahanSummary] = await Promise.all([
+        api.stockSummary("menu"),
+        showResepHpp ? api.stockSummary("bahan") : null,
+      ]);
       // Bahan baku: label menu (bukan id) + qty keluar.
       const bahanRows = !showResepHpp ? null : bahanStockRows({ resep, bahanBaku: advancedData?.bahanBaku || [], menu, trxs: stockTrx });
-      const period = stockPeriod({ from: reportFrom, to: reportTo, shift: selectedShiftId === "all" ? null : selShift });
-      let [menuSummary, bahanSummary] = await Promise.all([
-        api.stockSummary("menu", period),
-        bahanRows?.length ? api.stockSummary("bahan", period) : null,
-      ]);
-      if (hasLegacyStock(menuSummary) || hasLegacyStock(bahanSummary)) {
-        const allTrx = reportShiftId ? (await loadAllForReport(undefined, { throwOnError: true })).filter((t) => !isVoided(t)) : activeTrx;
-        menuSummary = withLegacyOutflow(menuSummary, allTrx, menuOutflow(menu));
-        bahanSummary = withLegacyOutflow(bahanSummary, allTrx, bahanOutflow(resep));
-      }
+      if (hasLegacyStock(menuSummary)) menuSummary = withLegacyOutflow(menuSummary, stockTrx, menuOutflow(menu));
+      if (hasLegacyStock(bahanSummary)) bahanSummary = withLegacyOutflow(bahanSummary, stockTrx, bahanOutflow(resep));
       // Menu ber-resep: Stok Tersedia = angka otomatis dari bahan; stok awal &
       // restok manualnya tidak berlaku ("-"), lihat bagian bahan baku.
       if (menuSummary) menuSummary = Object.fromEntries(Object.entries(menuSummary).filter(([id]) => !stokResep[id]));
       const menuStok = menu.map((m) => (stokResep[String(m.id)] ? { ...m, stok: stokResep[String(m.id)].stok } : m));
-      await doCSV(csvName("Laporan_Stok"),
+      await doCSV("Laporan_Stok",
         csvStok(menuStok, menuH?.cats || [], at(), bahanRows, stockTrx, categoryTags, modalOfMenu, { menu: menuSummary, bahan: bahanSummary }),
-        csvLog("Stok", { count: stockTrx.length }));
+        csvLog("Stok", { shiftId: "all", from: null, to: null, count: stockTrx.length }));
     } catch (err) {
       toast_?.(err?.message || "Gagal menyiapkan Laporan Stok", "err");
     }
@@ -848,9 +845,9 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Stok awal, restok, akumulasi, qty keluar, dan stok tersedia (akumulasi - qty keluar) untuk menu dan bahan baku resep. Restok dan qty keluar mengikuti shift dan tanggal.",
+            desc:"Stok awal, restok, akumulasi, qty keluar, dan stok tersedia (akumulasi - qty keluar) untuk menu dan bahan baku resep. Selalu dihitung dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal.",
             btn:"Unduh CSV Stok",
-            canExport:!isReportLoading && !invalidReportRange,
+            canExport:true,
             fn:exportStok},
           {title:"Semua Transaksi Detail",
             desc:"Detail setiap transaksi, terpisah per hari dalam file CSV. Termasuk metode bayar.",

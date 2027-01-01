@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.7-beta.1 — Lihat Bahan Baku dan Laporan Stok
+
+- **Tombol LBB (Lihat Bahan Baku) di Riwayat**, di samping Ubah Kode dan Void, menampilkan
+  bahan baku dan jumlah yang dipakai satu transaksi. Hanya untuk admin, dan hanya bila
+  **Resep & Bahan Baku** menyala.
+- **Pemakaian bahan setiap transaksi kini dikunci.** Transaksi baru menyimpannya saat
+  dibayar. Transaksi lama dikunci sekali dari resep yang berlaku saat versi ini pertama
+  dibuka, dan ditandai sebagai perkiraan di LBB. Sesudah itu, mengubah resep atau mengimpor
+  Excel tidak mengubah pengeluaran transaksi yang sudah ada.
+- **Laporan Stok selalu dihitung dari awal sampai sekarang**, tidak lagi mengikuti filter
+  shift dan tanggal. Sebelumnya Stok Tersedia salah bila filter dipakai.
+- **Stok Tersedia bahan baku selalu sama dengan stok di aplikasi.**
+- **Bahan lama yang stoknya 0 tetapi sudah terpakai menjadi minus sebesar pemakaiannya**,
+  sekali saat aplikasi pertama dibuka. Sebelumnya Laporan Stok menampilkan Stok Awal yang
+  tidak pernah diisi. Restok berikutnya menutup minus itu lebih dulu; bila stok fisiknya
+  berbeda, ubah stok bahan ke angka sebenarnya.
+- **Impor Excel menerima stok 0.** Sheet `BahanBaku` dengan **Timpa** menyetel stok menjadi
+  0, dan baris `qty` 0 di sheet `Restock` tidak lagi dianggap salah. Sel kosong tetap tidak
+  mengubah stok.
+
+---
+
 ## v1.6.6 — Cetakan Lebih Tajam dan Versi Beta
 
 - **Hasil cetak lebih tebal dan jelas**, terutama Laporan Tutup Hari. Teks kini hitam

@@ -51,6 +51,16 @@ function create(ctx) {
     return logic.bahanDeltasFromItems(items, resepStore(), -1);
   }
 
+  // Simpan pemakaian bahan di tiap item saat bayar. Fitur mati = {} (tidak ada
+  // yang dipotong), supaya tidak dihitung keluar bila fitur dinyalakan kemudian.
+  // shortcut: bill memakai resep saat dibayar, simpan saat bill dibuat bila resep sering berubah di tengah bill.
+  function simpanBahanTerpakai(logic, items) {
+    const resep = ingredientsEnabled() ? resepStore() : null;
+    return (Array.isArray(items) ? items : []).map((it) => ({
+      ...it, bahanTerpakai: resep ? logic.bahanDeltasFromItems([{ ...it, bahanTerpakai: undefined }], resep, 1) : {},
+    }));
+  }
+
   // ── Bahan baku: pindah dari bahan-baku.json ke tabel `ingredients`.
   // Pola sama dengan `products`: `stok` jadi kolom supaya bisa di-update
   // tanpa parsing JSON, sisa field tersimpan di `data`. File JSON TIDAK
@@ -272,6 +282,54 @@ function create(ctx) {
     }
   }
 
+  // Transaksi sebelum v1.6.7 belum menyimpan pemakaian bahannya: dikunci dari
+  // resep saat ini (ditandai perkiraan), termasuk yang ada di Tempat Sampah,
+  // supaya sesudahnya tidak berubah oleh resep maupun impor Excel.
+  async function kunciPemakaianLama() {
+    if (!ctx.db) return false;
+    const resep = ctx.rJSON(ctx.files.resep);
+    if (!resep && fs.existsSync(ctx.files.resep)) return false; // gagal dibaca: jangan kunci angka kosong
+    const logic = await bahanLogic();
+    ctx.db.transaction(() => {
+      for (const table of ["transactions", "trx_deleted"]) {
+        const save = ctx.db.prepare(`UPDATE ${table} SET data = ? WHERE id = ?`);
+        for (const row of ctx.db.prepare(`SELECT id, data FROM ${table} WHERE data NOT LIKE '%"bahanTerpakai"%'`).all()) {
+          const trx = JSON.parse(row.data);
+          if (!Array.isArray(trx.items) || !trx.items.length) continue;
+          const items = trx.items.map((it) => ({ ...it, bahanTerpakai: logic.bahanDeltasFromItems([it], resep || {}, 1) }));
+          save.run(JSON.stringify({ ...trx, items, bahanPerkiraan: true }), row.id);
+        }
+      }
+    })();
+    return true;
+  }
+
+  // Sebelum v1.6.0 stok bahan berhenti di 0 dan pemakaian sesudahnya hilang.
+  // Sekali saja: bahan lama yang stoknya tidak pernah diisi dijadikan minus
+  // sebesar seluruh pemakaiannya (transaksi non-void + open bill).
+  async function koreksiBahanNol() {
+    if (!(await kunciPemakaianLama()) || !ingredientsEnabled() || ctx.sandboxActive()) return;
+    if (!ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get("koreksi_bahan_nol")) return;
+    const logic = await bahanLogic();
+    ctx.db.transaction(() => {
+      const trxs = ctx.db.prepare("SELECT data FROM transactions").all().map((row) => JSON.parse(row.data)).filter((trx) => !ctx.isTrxVoided(trx));
+      const items = [...trxs, ...(ctx.rJSON(ctx.files.bills) || [])].flatMap((row) => row?.items || []);
+      const keluar = logic.bahanDeltasFromItems(items, resepStore(), 1);
+      const summary = ctx.stockSummary("bahan");
+      for (const bahan of loadBahanList()) {
+        const s = summary[bahan.id];
+        const stok = Number(bahan.stok) || 0;
+        const next = -Math.round((keluar[bahan.id] || 0) * 1e6) / 1e6;
+        if (!s?.legacy || s.stokAwal !== 0 || s.totalRestok !== 0 || stok > 0 || next >= stok) continue;
+        ctx.db.prepare("UPDATE ingredients SET stok = ?, updated_at = ? WHERE id = ?").run(next, new Date().toISOString(), String(bahan.id));
+        // "initial" 0: Laporan Stok menampilkan Stok Awal 0, bukan angka turunan.
+        logBahanMovement(bahan.id, JSON.stringify(bahan), "initial", 0, 0);
+        logBahanMovement(bahan.id, JSON.stringify(bahan), "koreksi", next - stok, next);
+      }
+      ctx.db.exec("DROP TABLE koreksi_bahan_nol");
+    })();
+  }
+
   function claimIngredientRestock(event = {}) {
     if (!ctx.db) return { ok: false, error: "database belum siap" };
     const eventId = String(event.id || event.eventId || "");
@@ -393,7 +451,7 @@ function create(ctx) {
 
   }
 
-  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, saleIngredientDeltas, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, saleIngredientDeltas, simpanBahanTerpakai, koreksiBahanNol, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
 }
 
 module.exports = { create };
