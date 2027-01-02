@@ -167,7 +167,7 @@ onImported,
       </div>
 <div style={{flex:1,overflowY:"auto",padding:"10px 16px"}}>
       {importOpen && <div style={{marginBottom:12}}>
-        <ImportExcelPanel menu={menu} cats={cats} advancedData={advancedData} toast_={toast_} onImported={onImported} />
+        <ImportExcelPanel menu={menu} cats={cats} advancedData={advancedData} ingredientsEnabled={showResepHpp} toast_={toast_} onImported={onImported} />
       </div>}
       {menu.length > 0 && (
         <div style={{padding:"10px 16px 0",flexShrink:0}}>

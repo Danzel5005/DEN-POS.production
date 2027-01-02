@@ -845,7 +845,7 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
             btn:"Unduh CSV Per Item",
             fn:exportSalesReport},
           {title:"Laporan Stok",
-            desc:"Stok awal, restok, akumulasi, qty keluar, dan stok tersedia (akumulasi - qty keluar) untuk menu dan bahan baku resep. Selalu dihitung dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal.",
+            desc:`Stok awal, restok, akumulasi, qty keluar, dan stok tersedia (akumulasi - qty keluar) untuk menu${showResepHpp ? " dan bahan baku resep" : ""}. Selalu dihitung dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal.`,
             btn:"Unduh CSV Stok",
             canExport:true,
             fn:exportStok},

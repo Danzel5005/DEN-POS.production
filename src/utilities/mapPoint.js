@@ -10,3 +10,9 @@ export function parsePoint(latitude, longitude) {
 export function pointToFields({ lng, lat }) {
   return { latitude: lat.toFixed(6), longitude: lng.toFixed(6) };
 }
+
+// Lokasi otomatis komputer biasanya berbasis Wi-Fi, jauh lebih kasar dari radius presensi.
+export function accuracyNote(accuracy, maxAccuracy) {
+  const text = `Akurasi ±${Math.round(accuracy)} m.`;
+  return accuracy > Number(maxAccuracy) ? `${text} Geser penanda ke posisi toko sebelum menyimpan.` : `${text} Periksa penanda di peta sebelum menyimpan.`;
+}

@@ -1,20 +1,12 @@
 import { handlePreflight, json, fail, withCors } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { verifySignedRequest } from "../_shared/verify.ts";
+import { toStockItem, type StockRow } from "../_shared/stock-rows.ts";
 
-const MAX_BODY_BYTES = 256 * 1024;
+// Toko dengan banyak resep mengirim daftar menu per bahan (usedIn).
+const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_ROWS = 2000;
 const MAX_ACKS = 200;
-
-interface StockRow {
-  id?: string;
-  type?: string;
-  name?: string;
-  unit?: string;
-  stock?: number | null;
-  minStock?: number;
-  updatedAt?: string;
-}
 
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
@@ -72,23 +64,7 @@ async function handle(req: Request): Promise<Response> {
     if (data?.id) claimedEventIds.push(data.id);
   }
   const ingredientsEnabled = body.features?.ingredientsEnabled === true;
-  const validRows = rows.map((row) => {
-    const stock = row.stock === null ? null : Number(row.stock);
-    const minStock = Number(row.minStock ?? 0);
-    if (!row.id || !row.name || !["ingredient", "menu"].includes(row.type || "") ||
-      (stock !== null && (!Number.isFinite(stock) || stock < 0)) || !Number.isFinite(minStock) || minStock < 0) return null;
-    if (row.type === "ingredient" && !ingredientsEnabled) return null;
-    return {
-      store_id: device.store_id,
-      item_type: row.type,
-      item_id: String(row.id).slice(0, 200),
-      name: String(row.name).slice(0, 200),
-      unit: row.unit ? String(row.unit).slice(0, 40) : null,
-      current_stock: stock,
-      min_stock: minStock,
-      pos_updated_at: row.updatedAt || now,
-    };
-  });
+  const validRows = rows.map((row) => toStockItem(row, device.store_id!, ingredientsEnabled, now));
   if (validRows.some((row) => row === null)) return fail("INVALID_STOCK_ROW", 400);
   const stockRows = validRows.filter((row): row is NonNullable<typeof row> => row !== null);
 

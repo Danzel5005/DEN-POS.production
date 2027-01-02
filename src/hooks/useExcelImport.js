@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { api } from "../utilities/utils.js";
 import {
   parseImportWorkbook,
+  menuOnly,
   validateMenuRows,
   validateBahanRows,
   validateRestockRows,
@@ -20,13 +21,16 @@ import {
 // dan menjalankan komit ke penyimpanan saat diminta.
 //
 // alur step: "idle" -> "preview" -> "committing" -> "done"
-export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onImported }) {
+export function useExcelImport({ menu = [], cats = {}, advancedData, ingredientsEnabled = false, toast_, onImported }) {
   const [step, setStep] = useState("idle");
   const [fileName, setFileName] = useState("");
-  const [parsed, setParsed] = useState(null); // hasil parseImportWorkbook
+  const [rawParsed, setParsed] = useState(null); // hasil parseImportWorkbook
   const [error, setError] = useState(""); // error fatal (file rusak / sheet kosong)
   const [decisions, setDecisions] = useState({ menu: {}, bahan: {} });
   const [result, setResult] = useState(null); // ringkasan commit
+
+  // Disaring saat dibaca, bukan saat dimuat: saklar bisa berubah selama preview.
+  const parsed = useMemo(() => (rawParsed && !ingredientsEnabled ? menuOnly(rawParsed) : rawParsed), [rawParsed, ingredientsEnabled]);
 
   const existingMenu = useMemo(() => (Array.isArray(menu) ? menu : []), [menu]);
   const existingBahan = useMemo(
@@ -78,10 +82,10 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
       const buf = await file.arrayBuffer();
       const data = await parseImportWorkbook(buf);
 
-      if (!data.foundSheets.length) {
+      if (!(ingredientsEnabled ? data : menuOnly(data)).foundSheets.length) {
         setError(
           `Sheet tidak dikenali. Ditemukan: ${(data.sheetNames || []).join(", ") || "(kosong)"}. ` +
-            "Butuh sheet minimal salah satu dari: Menu, BahanBaku, Resep, Restock.",
+            (ingredientsEnabled ? "Butuh sheet minimal salah satu dari: Menu, BahanBaku, Resep, Restock." : "Butuh sheet Menu."),
         );
         setStep("idle");
         setParsed(null);
@@ -97,7 +101,7 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, toast_, onI
       setStep("idle");
       setParsed(null);
     }
-  }, []);
+  }, [ingredientsEnabled]);
 
   // Set keputusan untuk satu baris konflik (menu atau bahan).
   const setRowDecision = useCallback((kind, index, value) => {

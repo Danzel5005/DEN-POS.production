@@ -209,7 +209,7 @@ Settings ditampilkan sebagai modal dengan 8 kategori: Warung, Pembayaran (Metode
 | `Backup` | Backup, restore, dan pemeriksaan data. |
 | `Pengguna` | Menambah dan menghapus pengguna, serta mengubah password. |
 | `Fitur Lanjutan` | Master switch dan saklar tiap fitur: laporan tambahan (Insight, PDF, Cash Flow, Presensi), Loyalty Tier beserta basisnya, Resep & Bahan Baku, Database Supplier, dan pilihan **Saat bahan habis**. |
-| `Sync Cloud` | URL backend, pairing perangkat, dan status sinkronisasi. |
+| `Sync Cloud` | Mengaktifkan atau menghentikan DEN POS Monitoring, pairing perangkat, dan status pengiriman. |
 | `KDS` | Pengaturan layar dapur. |
 | `Ukuran Huruf` | Ukuran huruf dan tampilan dari 70% sampai 130%. Hanya di aplikasi desktop. |
 | `Tempat Sampah` | Transaksi yang dihapus, dapat dipulihkan selama 30 hari. |
@@ -259,10 +259,13 @@ Aplikasi memeriksa lisensi sebelum memuat workspace utama. Lisensi terikat ke ha
 
 ## Sync Cloud (Web Sync)
 
-Sync Cloud menghubungkan aplikasi kasir desktop (POS) dengan sebuah backend cloud berbasis Supabase, sehingga transaksi yang terjadi di warung dapat dipantau dari web-app terpisah. Fitur ini bersifat opsional: tanpa URL backend dan tanpa pairing, aplikasi tetap berjalan normal secara lokal.
+Sync Cloud menghubungkan aplikasi kasir desktop (POS) dengan sebuah backend cloud berbasis Supabase, sehingga transaksi yang terjadi di warung dapat dipantau dari web-app terpisah. Fitur ini bersifat opsional: selama DEN POS Monitoring mati, aplikasi tetap berjalan normal secara lokal.
 
 Cara kerja singkat:
 
+- **Gunakan Monitoring** di tab Sync Cloud menyalakan semua koneksi cloud: transaksi, stok, KDS, dan presensi. **Hentikan Monitoring** mematikan semuanya; transaksi tetap antre di komputer dan pairing di server tidak dihapus.
+- URL backend terkunci ke server default. Admin dapat menggantinya lewat panel tersembunyi `Ctrl+Shift+U` di tab Sync Cloud. URL pengganti hanya dipakai untuk sinkron perangkat; login admin Presensi tetap ke server default.
+- Status pairing mengikuti server. Perangkat yang dicabut atau cabangnya dinonaktifkan langsung terputus; saat offline, status terakhir dipertahankan.
 - Setiap perangkat memiliki **identitas perangkat** sendiri (`deviceId` + `deviceSecret`) yang dibuat otomatis dan disimpan secara lokal.
 - Perangkat **dipasangkan (pairing)** ke sebuah store pada web-app menggunakan **kode pairing** sekali pakai. Kode ditampilkan oleh POS pada tab Sync Cloud dan dimasukkan pada halaman "Hubungkan Perangkat" di web-app.
 - Setelah terpasang, POS **mengirim transaksi yang belum tersinkron secara otomatis setiap 5 menit** (auto-sync). Pengiriman manual juga tersedia.
@@ -275,9 +278,10 @@ Komponen sisi POS:
 | --- | --- |
 | `electron/device-identity.cjs` | Membuat, membaca, dan menandatangani identitas perangkat. Credential disimpan base64-JSON di `userData/.pos_device` (di luar `data/`, sehingga tidak ikut backup bisnis). |
 | `electron/device-sync-client.cjs` | Klien HTTP (fetch) bertanda tangan untuk register, status, heartbeat, dan upload transaksi. |
-| `electron/device-sync-service.cjs` | Menggabungkan identitas + klien, menyimpan `baseUrl` di `userData/device-sync.json`, menjalankan timer auto-sync 5 menit, dan mendaftarkan IPC. |
+| `electron/device-sync-service.cjs` | Menggabungkan identitas + klien, menjadi pemilik status Monitoring, pairing, dan kode pairing (`userData/device-sync.json`), menjalankan timer auto-sync dan pengecekan pairing, dan mendaftarkan IPC. |
+| `electron/windows-location.cjs` | Membaca lokasi perangkat lewat Layanan Lokasi Windows untuk pengaturan presensi. |
 | `electron/main.cjs` | Membuat `deviceIdentity` + `deviceSync`, menyuntikkan helper database dan `notify`, serta menghentikan auto-sync saat keluar. |
-| `src/hooks/useDeviceSync.js` | State + aksi UI (register, cek pairing, push manual, ubah URL) dan langganan notifikasi sync. |
+| `src/hooks/useDeviceSync.js` | Menampilkan status dari main process, menjalankan aksi UI, dan berlangganan notifikasi sync. |
 | `src/components/modals/settings-tabs/CloudSyncSettingsTab.jsx` | Tab admin Sync Cloud pada modal Settings. |
 
 Komponen sisi cloud (folder `supabase/`):
@@ -286,17 +290,18 @@ Komponen sisi cloud (folder `supabase/`):
 - `supabase/migrations/0002_device_management.sql`: RPC `revoke_device(text)` dan `activate_device(text)`.
 - `supabase/migrations/0003_fix_search_path.sql`: perbaikan `search_path` (`public, extensions`) untuk fungsi security definer (pgcrypto).
 - `supabase/migrations/0005_kds.sql`: tiket KDS, station, RLS, state machine, rate limit, audit status, dan RPC retensi.
-- Migrasi lain di folder yang sama menangani restock (`0004`), presensi (`0006` sampai `0011`), akses cabang (`0012`), dan penambahan anggota dari POS (`0013`).
+- Migrasi lain di folder yang sama menangani restock (`0004`), presensi (`0006` sampai `0011`), akses cabang (`0012`), penambahan anggota dari POS (`0013`), dan daftar menu pemakai bahan baku (`0014`).
 - `supabase/functions/`: Edge Function `devices-register`, `devices-status`, `devices-heartbeat`, `sync-upload`, `stock-exchange`, dan `attendance-exchange`.
 - `supabase/functions/kds-create-ticket` dan `kds-cancel-tickets`: endpoint KDS bertanda tangan HMAC.
 - `supabase/config.toml`: konfigurasi `verify_jwt=false` untuk fungsi mesin.
 
-Web-app pemantau (`monitoring-frontend/`, React + Vite) tidak ikut di repository ini. Web-app memakai Supabase Auth + RLS pada project yang sama. Halaman utamanya mencakup Laporan, Riwayat, Data Tersinkron, Perangkat (pairing/revoke), dan Akun.
+Web-app pemantau (`monitoring-frontend/`, React + Vite) tidak ikut di repository ini. Web-app memakai Supabase Auth + RLS pada project yang sama. Halaman utamanya mencakup Laporan, Riwayat, Data Tersinkron, Isi Stok, Perangkat (pairing/revoke), dan Akun. Di Isi Stok, mengetuk nama bahan baku menampilkan menu yang memakainya.
 
 Panduan operasional: [PANDUAN-PHASE-B.md](../supabase/PANDUAN-PHASE-B.md) (setup backend), serta [PLAN-WEBSYNC.md](../updates/PLAN-WEBSYNC.md) dan [PLAN-WEBSYNC-UI-CLOUD.md](../updates/PLAN-WEBSYNC-UI-CLOUD.md) (dokumen desain).
 
 Catatan:
 
+- Jalankan migrasi `0014` sebelum deploy `stock-exchange`, lalu deploy web, dan terakhir rilis POS. Bila POS lebih dulu, daftar menu per bahan baru terkirim saat stok atau resepnya berubah.
 - Endpoint Edge Function **tidak** diperbarui otomatis. Deploy `kds-create-ticket` dan `kds-cancel-tickets` saat mengaktifkan KDS.
 - Perubahan pada `electron/*.cjs` memerlukan restart aplikasi POS.
 - Rotasi credential perangkat mengubah `deviceId` + secret dan melepas pairing, sehingga perangkat harus dipasangkan ulang.

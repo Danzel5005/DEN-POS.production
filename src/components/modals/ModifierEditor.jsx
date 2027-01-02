@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { G, W, LT, BD, row, inp, RADIUS, TYPOGRAPHY, COLOR_PALETTE } from "../../constants/design.js";
 import { normalizeGroups, FALLBACK_TAG_KEY } from "../../utilities/categoryTags.js";
+import { isAdvancedFeatureOn } from "../../constants/advancedFeatures.js";
 import { BahanSearchSelect } from "../advanced/BahanSearch.jsx";
 
 const btn = (bg, color) => ({ background:bg, color, border:"none", borderRadius:RADIUS.sm, padding:"4px 9px", cursor:"pointer", fontFamily:"inherit", fontSize:TYPOGRAPHY.label.fontSize, fontWeight:600 });
@@ -147,7 +148,9 @@ export default function ModifierEditor({ settingsH, advancedData }) {
     commit(next);
   };
 
+  const showEffects = isAdvancedFeatureOn(settingsH?.settings, "resepHpp");
   const renderRecipeEffects = (effects, onChange, editorKey) => {
+    if (!showEffects) return null;
     const list = Array.isArray(effects) ? effects : [];
     const expanded = expandedEffects[editorKey] === true;
     const patchEffect = (index, patch) => onChange(list.map((effect, effectIndex) =>

@@ -4,6 +4,7 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { toStockItem } from "./functions/_shared/stock-rows.ts";
 
 const require = createRequire(import.meta.url);
 const { createDeviceIdentity } = require("../electron/device-identity.cjs");
@@ -136,5 +137,29 @@ describe("kripto POS ↔ server: paritas HMAC", () => {
       rawBody: "{}",
       signature: init.headers["X-Device-Signature"],
     })).toBe(true);
+  });
+});
+
+describe("stock-exchange: menu pemakai bahan baku", () => {
+  const row = (extra) => toStockItem({ id: "b1", type: "ingredient", name: "Beras", stock: 5, ...extra }, "store_1", true, "now");
+
+  it("menyimpan ID menu; POS lama tetap diterima dengan null", () => {
+    expect(row({ usedIn: ["m1", 2] }).used_in).toEqual(["m1", "2"]);
+    expect(row({ usedIn: [] }).used_in).toEqual([]);
+    expect(row({})).toMatchObject({ item_id: "b1", current_stock: 5, used_in: null });
+    expect(row({ usedIn: "m1" }).used_in).toBeNull();
+    expect(row({ type: "menu", usedIn: ["m1"] }).used_in).toBeNull();
+  });
+
+  it("bahan baku ditolak saat fiturnya mati dan nilai rusak tetap ditolak", () => {
+    expect(toStockItem({ id: "b1", type: "ingredient", name: "Beras", stock: 5 }, "store_1", false, "now")).toBeNull();
+    expect(row({ stock: -1 })).toBeNull();
+    expect(row({ name: "" })).toBeNull();
+  });
+
+  it("migrasi menambah kolom yang dipakai server dan web", () => {
+    const read = (file) => fs.readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(read("./migrations/0014_stock_used_in.sql")).toMatch(/add column if not exists used_in text\[\]/);
+    expect(read("./functions/stock-exchange/index.ts")).toContain("toStockItem(");
   });
 });

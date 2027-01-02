@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePoint, pointToFields } from "./mapPoint.js";
+import { accuracyNote, parsePoint, pointToFields } from "./mapPoint.js";
 
 describe("titik lokasi presensi", () => {
   it("lokasi tersimpan menjadi titik peta dengan urutan longitude, latitude", () => {
@@ -17,5 +17,12 @@ describe("titik lokasi presensi", () => {
     const fields = pointToFields({ lng: 106.81666649, lat: -6.2000001 });
     expect(fields).toEqual({ latitude: "-6.200000", longitude: "106.816666" });
     expect(parsePoint(fields.latitude, fields.longitude)).toEqual([106.816666, -6.2]);
+  });
+});
+
+describe("accuracyNote", () => {
+  it("meminta penanda digeser bila akurasi melebihi batas lokasi", () => {
+    expect(accuracyNote(178.4, "100")).toBe("Akurasi ±178 m. Geser penanda ke posisi toko sebelum menyimpan.");
+    expect(accuracyNote(12, "100")).not.toContain("Geser");
   });
 });

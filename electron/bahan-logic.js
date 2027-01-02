@@ -148,6 +148,19 @@ function stokMenuResep(resep = {}, bahanList = []) {
   return out;
 }
 
+// menuPerBahan — menu mana saja yang memakai tiap bahan, untuk halaman Isi Stok
+// di web. Return { [bahanId]: [menuId, ...] }; menu yang sudah dihapus dilewati.
+function menuPerBahan(resep = {}, menuIds = []) {
+  const adaMenu = new Set([...menuIds].map(String));
+  const out = {};
+  for (const [menuId, lines] of Object.entries(resep || {})) {
+    if (!adaMenu.has(menuId)) continue;
+    for (const bahanId of effectiveRecipeQuantities(lines).keys()) (out[bahanId] ||= []).push(menuId);
+  }
+  for (const list of Object.values(out)) list.sort();
+  return out;
+}
+
 // bahanDeltasFromItems — konversi item penjualan (cart/trx) menjadi delta
 // pemakaian bahan baku berdasarkan resep.
 // items   : [{ id, qty, baseQty?, tanpaBahan?, bahanTerpakai? }] (qty selalu satuan dasar;
@@ -187,5 +200,6 @@ export {
   effectiveRecipeQuantities,
   punyaResep,
   stokMenuResep,
+  menuPerBahan,
   bahanDeltasFromItems,
 };

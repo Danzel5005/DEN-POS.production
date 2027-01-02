@@ -26,7 +26,7 @@ function AdvancedDataPanel({ settings, advancedData, menu, cats, toast_, addUndo
 
   return (
     <div style={{ padding: "10px 16px 0", flexShrink: 0 }}>
-      <ImportExcelPanel menu={menu} cats={cats} advancedData={advancedData} toast_={toast_} onImported={onImported} />
+      <ImportExcelPanel menu={menu} cats={cats} advancedData={advancedData} ingredientsEnabled={showBahan} toast_={toast_} onImported={onImported} />
       {showResep && <ResepPanel advancedData={advancedData} menu={menu} toast_={toast_} />}
       {showBahan && (
         <BahanBakuPanel advancedData={advancedData} toast_={toast_} addUndo={addUndo} suppliers={advancedData.supplier} menu={menu} />

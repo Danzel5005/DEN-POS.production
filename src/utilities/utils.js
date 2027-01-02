@@ -620,12 +620,20 @@ async deleteTrx(id, opts) {
     if (window.kasirAPI?.deviceSetBaseUrl) return safeIpc("Simpan URL backend", () => window.kasirAPI.deviceSetBaseUrl(url));
     return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
   },
+  async deviceSetMonitoring(enabled) {
+    if (window.kasirAPI?.deviceSetMonitoring) return safeIpc("DEN POS Monitoring", () => window.kasirAPI.deviceSetMonitoring(enabled));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
+  async deviceSetShopLocation(value) {
+    if (window.kasirAPI?.deviceSetShopLocation) return safeIpc("Simpan titik presensi", () => window.kasirAPI.deviceSetShopLocation(value));
+    return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
+  },
   async deviceRegister(opts) {
     if (window.kasirAPI?.deviceRegister) return safeIpc("Daftarkan perangkat", () => window.kasirAPI.deviceRegister(opts));
     return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
   },
-  async deviceCheckPairing(opts) {
-    if (window.kasirAPI?.deviceCheckPairing) return safeIpc("Cek pairing", () => window.kasirAPI.deviceCheckPairing(opts));
+  async deviceCheckPairing() {
+    if (window.kasirAPI?.deviceCheckPairing) return safeIpc("Cek pairing", () => window.kasirAPI.deviceCheckPairing());
     return { ok: false, error: "Hanya tersedia di aplikasi desktop" };
   },
   async devicePushSync(batch) {

@@ -95,6 +95,13 @@ export async function parseImportWorkbook(arrayBuffer) {
   };
 }
 
+// Fitur Resep & Bahan Baku mati: hanya sheet Menu yang diproses.
+// `skippedSheets` = jumlah sheet lain yang dikenali tetapi dilewati.
+export function menuOnly(parsed) {
+  const foundSheets = parsed.foundSheets.filter((name) => name === SHEET_MENU);
+  return { ...parsed, bahanRows: [], resepRows: [], restockRows: [], foundSheets, skippedSheets: parsed.foundSheets.length - foundSheets.length };
+}
+
 // Baca satu field dengan toleransi nama header (case-insensitive, spasi
 // diabaikan). row adalah objek hasil sheet_to_json.
 function field(row, ...names) {

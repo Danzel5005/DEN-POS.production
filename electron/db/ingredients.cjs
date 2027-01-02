@@ -45,6 +45,11 @@ function create(ctx) {
     return (await bahanLogic()).stokMenuResep(resepStore(), loadBahanList());
   }
 
+  // { [bahanId]: [menuId] } untuk snapshot cloud.
+  async function ingredientMenus(menuIds) {
+    return (await bahanLogic()).menuPerBahan(resepStore(), menuIds);
+  }
+
   // Delta bahan untuk satu transaksi penjualan, atau {} bila fitur mati.
   function saleIngredientDeltas(logic, items) {
     if (!ingredientsEnabled()) return {};
@@ -451,7 +456,7 @@ function create(ctx) {
 
   }
 
-  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, saleIngredientDeltas, simpanBahanTerpakai, koreksiBahanNol, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, ingredientMenus, saleIngredientDeltas, simpanBahanTerpakai, koreksiBahanNol, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
 }
 
 module.exports = { create };

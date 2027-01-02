@@ -14,7 +14,8 @@ import { version as APP_VERSION } from "../package.json";
 
 import { useToast } from "./hooks/useToast.js";
 import { useAppUpdate, updateBlockReason } from "./hooks/useAppUpdate.js";
-import { syncShiftAttendance } from "./utilities/shiftAttendance.js";
+import { attendanceCloseOutcome, syncShiftAttendance } from "./utilities/shiftAttendance.js";
+import { getDevicePosition } from "./utilities/devicePosition.js";
 import { normalizeConfig } from "./utilities/categoryTags.js";
 import { useSettings } from "./hooks/useSettings.js";
 import { useLicense } from "./hooks/useLicense.js";
@@ -287,19 +288,11 @@ function KasirWorkspace() {
       if (isSandboxShift(shift) || !settingsH.isAdvancedActive("attendance")) return shift;
       const attendance = await syncShiftAttendance(shift, {
         getDeviceStatus: () => api.deviceStatus(),
-        getPosition: () => new Promise((resolve, reject) => {
-          if (!navigator.geolocation) { reject(new Error("GPS tidak tersedia")); return; }
-          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-        }),
+        getPosition: getDevicePosition,
         exchange: (payload) => api.deviceAttendanceExchange(payload),
       });
       if (attendance.error) {
-        const error = attendance.error;
-        const reason = error?.code === 1
-          ? "izin lokasi ditolak"
-          : error?.code === 3
-            ? "permintaan lokasi melewati batas waktu"
-            : error?.message || "lokasi atau server tidak tersedia";
+        const reason = (attendance.error.message || "lokasi atau server tidak tersedia").replace(/\.$/, "");
         toastH.toast_(`Shift tetap dimulai, tetapi presensi Web-App tidak tercatat: ${reason}.`, "err");
       }
       return attendance.shift;
@@ -505,15 +498,10 @@ function KasirWorkspace() {
   const confirmCloseShift = useCallback(async (overwrite = false, beforeRestore = null) => {
     const shiftId = authH.activeShift?.attendanceShiftId;
     if (settingsH.isAdvancedActive("attendance") && shiftId) {
-      const result = await api.deviceAttendanceExchange({ action: "shift-close", shiftId, overwrite });
-      if (result?.data?.code === "CHECKOUTS_PENDING") {
-        setCloseShiftWarning(result.data.pending || []);
-        return false;
-      }
-      if (!result?.ok || !result.data?.ok) {
-        toastH.toast_(result?.error || "Shift gagal ditutup di server presensi.", "err");
-        return false;
-      }
+      const outcome = attendanceCloseOutcome(await api.deviceAttendanceExchange({ action: "shift-close", shiftId, overwrite }));
+      if (outcome.pending) setCloseShiftWarning(outcome.pending);
+      if (outcome.message) toastH.toast_(outcome.message, "err");
+      if (!outcome.canClose) return false;
     }
     setCloseShiftWarning([]);
     return authH.confirmCloseShift({ clearCart: cartH.clearCart, beforeRestore });
@@ -610,7 +598,7 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
       overflow:"hidden"
       }}>
 
-      <RestockInbox advancedData={advDataH} menuH={menuH} canApprove={isAdmin(authH.currentUser)} toast_={toastH.toast_} />
+      <RestockInbox advancedData={advDataH} menuH={menuH} canApprove={isAdmin(authH.currentUser)} ingredientsEnabled={isAdvancedFeatureOn(settingsH.settings, "bahanBaku")} toast_={toastH.toast_} />
       <Header
         settingsH={settingsH}
         authH={authH}

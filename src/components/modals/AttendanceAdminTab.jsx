@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { attendanceCloud, attendanceCloudConfigured } from "../../services/attendanceCloud.js";
 import { G, W, BD, MT } from "../../constants/design.js";
-import { parsePoint } from "../../utilities/mapPoint.js";
+import { accuracyNote, parsePoint, pointToFields } from "../../utilities/mapPoint.js";
+import { getDevicePosition } from "../../utilities/devicePosition.js";
+import { api } from "../../utilities/utils.js";
 
 const LocationMap = lazy(() => import("../LocationMap.jsx"));
 
@@ -51,6 +53,8 @@ export default function AttendanceAdminTab() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [accuracy, setAccuracy] = useState(null); // akurasi (m) titik dari perangkat ini
 
   const membership = useCallback(async (userId) => {
     const { data, error: queryError } = await attendanceCloud.from("store_users")
@@ -150,13 +154,39 @@ export default function AttendanceAdminTab() {
     }
   };
 
+  const fillFromDevice = async () => {
+    setLocating(true); setError(""); setAccuracy(null);
+    try {
+      const position = await getDevicePosition();
+      setDraft((current) => ({ ...current, ...pointToFields({ lng: position.longitude, lat: position.latitude }) }));
+      setAccuracy(position.accuracy);
+    } catch (positionError) {
+      setError(positionError.message);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Kasir ini menyimpan titik toko untuk presensi saat buka shift. Hanya untuk
+  // cabang yang terpasang di komputer ini; shiftAttendance juga memeriksanya.
+  const syncShopLocation = async (location, active) => {
+    if (!api.deviceAvailable()) return;
+    const status = await api.deviceStatus();
+    if (active && status?.identity?.storeId !== location.store_id) return;
+    if (!active && status?.shopLocation?.locationId !== location.id) return;
+    const result = await api.deviceSetShopLocation(active
+      ? { storeId: location.store_id, locationId: location.id, latitude: Number(location.latitude), longitude: Number(location.longitude) }
+      : null);
+    if (!result?.ok) setError(result?.error || "Titik presensi gagal disimpan di komputer ini.");
+  };
+
   const saveLocation = async (event) => {
     event.preventDefault();
     const point = parsePoint(draft.latitude, draft.longitude);
-    const radius = Number(draft.radius_m), accuracy = Number(draft.max_accuracy_m);
+    const radius = Number(draft.radius_m), maxAccuracy = Number(draft.max_accuracy_m);
     if (!draft.name.trim() || !point
       || !Number.isInteger(radius) || radius < 1 || radius > 1000
-      || !Number.isInteger(accuracy) || accuracy < 1 || accuracy > 1000) {
+      || !Number.isInteger(maxAccuracy) || maxAccuracy < 1 || maxAccuracy > 1000) {
       setError("Isi nama, pilih titik di peta atau isi koordinat yang valid, radius 1–1000 m, dan akurasi 1–1000 m.");
       return;
     }
@@ -164,16 +194,17 @@ export default function AttendanceAdminTab() {
     const [longitude, latitude] = point;
     const values = {
       store_id: storeId, name: draft.name.trim(), latitude, longitude,
-      radius_m: radius, max_accuracy_m: accuracy, status: draft.status,
+      radius_m: radius, max_accuracy_m: maxAccuracy, status: draft.status,
       updated_at: new Date().toISOString(),
     };
     try {
       const query = draft.id
         ? attendanceCloud.from("attendance_locations").update(values).eq("id", draft.id).eq("store_id", storeId)
         : attendanceCloud.from("attendance_locations").insert(values);
-      const { error: saveError } = await query;
+      const { data: saved, error: saveError } = await query.select("id,store_id,latitude,longitude,status").single();
       if (saveError) throw saveError;
-      setDraft(EMPTY_LOCATION);
+      await syncShopLocation(saved, saved.status === "active");
+      setDraft(EMPTY_LOCATION); setAccuracy(null);
       setNotice("Lokasi presensi tersimpan.");
       await loadData();
     } catch (saveError) {
@@ -189,7 +220,10 @@ export default function AttendanceAdminTab() {
       .update({ status, updated_at: new Date().toISOString() })
       .eq("id", location.id).eq("store_id", storeId);
     if (updateError) setError(message(updateError, "Status lokasi gagal diperbarui."));
-    else await loadData();
+    else {
+      await syncShopLocation(location, status === "active");
+      await loadData();
+    }
     setBusy(false);
   };
 
@@ -268,16 +302,18 @@ export default function AttendanceAdminTab() {
         <form onSubmit={saveLocation} style={{ display: "grid", gap: 7, padding: 10, border: `1px solid ${BD}`, borderRadius: 8, marginBottom: 10 }}>
           <input aria-label="Nama lokasi" placeholder="Nama lokasi" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} style={{ padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} />
           <Suspense fallback={<p style={{ color: MT }}>Memuat peta…</p>}>
-            <LocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={(fields) => setDraft((current) => ({ ...current, ...fields }))} />
+            <LocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={(fields) => { setDraft((current) => ({ ...current, ...fields })); setAccuracy(null); }} />
           </Suspense>
+          <button type="button" onClick={fillFromDevice} disabled={locating || busy} style={{ padding: 8, border: `1px solid ${G}`, borderRadius: 8, background: W, color: G, fontWeight: 700 }}>{locating ? "Mencari lokasi…" : "Gunakan lokasi perangkat ini"}</button>
+          {accuracy !== null && <p role="status" style={{ color: MT }}>{accuracyNote(accuracy, draft.max_accuracy_m)}</p>}
           <div style={{ display: "flex", gap: 6 }}><input aria-label="Latitude" type="number" step="any" placeholder="Latitude" value={draft.latitude} onChange={(event) => setDraft({ ...draft, latitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /><input aria-label="Longitude" type="number" step="any" placeholder="Longitude" value={draft.longitude} onChange={(event) => setDraft({ ...draft, longitude: event.target.value })} style={{ minWidth: 0, width: "50%", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></div>
           <div style={{ display: "flex", gap: 6 }}><label style={{ flex: 1 }}>Radius (m)<input type="number" min="1" max="1000" value={draft.radius_m} onChange={(event) => setDraft({ ...draft, radius_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label><label style={{ flex: 1 }}>Akurasi maks. (m)<input type="number" min="1" max="1000" value={draft.max_accuracy_m} onChange={(event) => setDraft({ ...draft, max_accuracy_m: event.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 7, border: `1px solid ${BD}`, borderRadius: 4 }} /></label></div>
-          <div style={{ display: "flex", gap: 6 }}><button disabled={busy} style={{ flex: 1, padding: 8, border: 0, borderRadius: 8, background: G, color: W, fontWeight: 700 }}>{draft.id ? "Simpan perubahan" : "Tambah lokasi"}</button><button type="button" onClick={() => setDraft(EMPTY_LOCATION)} style={{ padding: "7px 10px", border: `1px solid ${BD}`, borderRadius: 8 }}>Reset</button></div>
+          <div style={{ display: "flex", gap: 6 }}><button disabled={busy} style={{ flex: 1, padding: 8, border: 0, borderRadius: 8, background: G, color: W, fontWeight: 700 }}>{draft.id ? "Simpan perubahan" : "Tambah lokasi"}</button><button type="button" onClick={() => { setDraft(EMPTY_LOCATION); setAccuracy(null); }} style={{ padding: "7px 10px", border: `1px solid ${BD}`, borderRadius: 8 }}>Reset</button></div>
         </form>
         {!locations.length ? <p style={{ color: MT }}>Belum ada lokasi.</p> : locations.map((location) => <div key={location.id} style={{ borderBottom: `1px solid ${BD}`, padding: "8px 0" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}><b>{location.name}</b><button onClick={() => setLocationStatus(location, location.status === "active" ? "inactive" : "active")} disabled={busy} style={{ color: location.status === "active" ? "#a33" : G }}>{location.status === "active" ? "Nonaktifkan" : "Aktifkan"}</button></div>
           <div style={{ color: MT }}>{location.latitude}, {location.longitude} · radius {location.radius_m} m · akurasi ≤ {location.max_accuracy_m} m · {location.status}</div>
-          <button onClick={() => setDraft({ ...location, latitude: String(location.latitude), longitude: String(location.longitude), radius_m: String(location.radius_m), max_accuracy_m: String(location.max_accuracy_m) })} style={{ color: G, textDecoration: "underline", marginTop: 3 }}>Edit</button>
+          <button onClick={() => { setAccuracy(null); setDraft({ ...location, latitude: String(location.latitude), longitude: String(location.longitude), radius_m: String(location.radius_m), max_accuracy_m: String(location.max_accuracy_m) }); }} style={{ color: G, textDecoration: "underline", marginTop: 3 }}>Edit</button>
         </div>)}
       </div>
 

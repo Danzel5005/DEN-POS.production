@@ -10,6 +10,7 @@ import {
   mergeResep,
   mergeBahan,
   parseImportWorkbook,
+  menuOnly,
   ROW_NEW,
   ROW_CONFLICT,
   ROW_ERROR,
@@ -507,5 +508,17 @@ describe("parseImportWorkbook", () => {
     const parsed = await parseImportWorkbook(buf);
     expect(parsed.restockRows).toHaveLength(1);
     expect(parsed.foundSheets).toContain("Restock");
+  });
+});
+
+describe("menuOnly (Resep & Bahan Baku mati)", () => {
+  it("hanya menyisakan sheet Menu dan menghitung yang dilewati", () => {
+    const parsed = { menuRows: [rowMenu({ nama: "Teh" })], bahanRows: [rowBahan()], resepRows: [rowResep()], restockRows: [{}], foundSheets: ["Menu", "BahanBaku", "Resep"], sheetNames: [] };
+    expect(menuOnly(parsed)).toMatchObject({ menuRows: parsed.menuRows, bahanRows: [], resepRows: [], restockRows: [], foundSheets: ["Menu"], skippedSheets: 2 });
+    expect(parsed.bahanRows).toHaveLength(1);
+  });
+
+  it("file tanpa sheet Menu dianggap tidak dikenali", () => {
+    expect(menuOnly({ menuRows: [], foundSheets: ["BahanBaku"], sheetNames: [] }).foundSheets).toEqual([]);
   });
 });

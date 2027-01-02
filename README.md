@@ -86,6 +86,10 @@ npm run electron:dev
 
 Jalankan `npm test` sebelum mengirim perubahan. Untuk pekerjaan tampilan saja, `npm run dev` membuka UI di browser tanpa printer, SQLite, dan lisensi.
 
+### Mengganti URL backend (mulai v1.6.7)
+
+Sync Cloud memakai server default dan tidak menampilkan kolom URL. Untuk memakai server Supabase sendiri, login sebagai admin, buka **Pengaturan → Data → Sync Cloud**, lalu tekan `Ctrl+Shift+U`. URL wajib `https://`; `http://` hanya diterima untuk localhost. Setelah diganti, perangkat perlu dipasangkan ulang. **Kembalikan ke Default** ada di panel yang sama. Login admin di Pengaturan Presensi tetap memakai server default.
+
 | Dokumen | Isi |
 | --- | --- |
 | [Panduan developer](docs/PENGEMBANGAN.md) | Struktur kode, penyimpanan data, test, dan keamanan |

@@ -49,8 +49,8 @@ function RestockPreview({ rows, existingBahan }) {
   );
 }
 
-function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
-  const imp = useExcelImport({ menu, cats, advancedData, toast_, onImported });
+function ImportExcelPanel({ menu, cats, advancedData, ingredientsEnabled = false, toast_, onImported }) {
+  const imp = useExcelImport({ menu, cats, advancedData, ingredientsEnabled, toast_, onImported });
   const fileRef = useRef(null);
 
   const plan = imp.validated?.plan;
@@ -109,9 +109,9 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
     <div style={card}>
       <div style={sectionTitle}>Import dari Excel</div>
       <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 8 }}>
-        Unggah file .xlsx dengan sheet <b>Menu</b>, <b>BahanBaku</b>, <b>Resep</b>, dan/atau <b>Restock</b>.
+        Unggah file .xlsx dengan sheet <b>Menu</b>{ingredientsEnabled && <>, <b>BahanBaku</b>, <b>Resep</b>, dan/atau <b>Restock</b></>}.
         Kategori baru otomatis dibuat. Stok menu yang sudah ada tidak ditimpa.
-        Bahan yang dipilih <b>Timpa</b> stok dan Stok Awal-nya menjadi sama dengan kolom Stok di sheet BahanBaku, dan Total Restok dihitung ulang dari 0. Sel Stok yang kosong tidak mengubah stok.
+        {ingredientsEnabled && <> Bahan yang dipilih <b>Timpa</b> stok dan Stok Awal-nya menjadi sama dengan kolom Stok di sheet BahanBaku, dan Total Restok dihitung ulang dari 0. Sel Stok yang kosong tidak mengubah stok.</>}
       </div>
 
       <input
@@ -148,13 +148,21 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
             <b>Ringkasan:</b>
             <span>Menu baru {plan.stats.menuNew}</span>
             <span>· Konflik menu {plan.stats.menuConflict}</span>
-            <span>· Bahan baru {plan.stats.bahanNew}</span>
-            <span>· Konflik bahan {plan.stats.bahanConflict}</span>
-            <span>· Resep {plan.stats.resepOk}</span>
-            <span>· Restock {plan.stats.restockOk}</span>
+            {ingredientsEnabled && <>
+              <span>· Bahan baru {plan.stats.bahanNew}</span>
+              <span>· Konflik bahan {plan.stats.bahanConflict}</span>
+              <span>· Resep {plan.stats.resepOk}</span>
+              <span>· Restock {plan.stats.restockOk}</span>
+            </>}
             {plan.stats.menusWithResep > 0 && <span>· {plan.stats.menusWithResep} menu pakai resep</span>}
             {plan.newCategories.length > 0 && <span>· {plan.newCategories.length} kategori baru</span>}
           </div>
+
+          {imp.parsed?.skippedSheets > 0 && (
+            <div role="status" style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 6 }}>
+              Hanya sheet Menu yang diproses. {imp.parsed.skippedSheets} sheet lain dilewati karena fiturnya mati.
+            </div>
+          )}
 
           {plan.stats.menusWithResep > 0 && (
             <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginBottom: 6 }}>
@@ -221,7 +229,8 @@ function ImportExcelPanel({ menu, cats, advancedData, toast_, onImported }) {
 
       {imp.step === "done" && imp.result && (
         <div style={{ ...card, background: COLOR_PALETTE.primaryLight, border: "none", marginBottom: 0 }}>
-          <b>Import selesai.</b> Menu: {imp.result.menu} · Bahan: {imp.result.bahan} · Resep (menu): {imp.result.resepMenu} · Kategori baru: {imp.result.kategori} · Restock: {imp.result.restock}
+          <b>Import selesai.</b> Menu: {imp.result.menu} · Kategori baru: {imp.result.kategori}
+          {ingredientsEnabled && ` · Bahan: ${imp.result.bahan} · Resep (menu): ${imp.result.resepMenu} · Restock: ${imp.result.restock}`}
         </div>
       )}
     </div>

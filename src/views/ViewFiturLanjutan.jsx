@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { G, W, BD, MT, RADIUS, TYPOGRAPHY } from "../constants/design.js";
 import AdvancedDataPanel from "../components/AdvancedDataPanel.jsx";
-import { DEFAULT_ADVANCED_FEATURES } from "../constants/advancedFeatures.js";
+import { DEFAULT_ADVANCED_FEATURES, isAdvancedFeatureOn } from "../constants/advancedFeatures.js";
 
 // ViewFiturLanjutan — halaman terpisah untuk seluruh fitur tingkat lanjut
 // (import Excel menu/bahan/resep, bahan baku, supplier, loyalty tier, resep &
@@ -26,7 +26,7 @@ function ViewFiturLanjutan({ menu, cats, advancedData, settings, toast_, addUndo
       <div className="page-toolbar" style={{ padding: "9px 16px", background: W, borderBottom: `1px solid ${BD}`, flexShrink: 0 }}>
         <div style={{ fontSize: TYPOGRAPHY.body.fontSize, fontWeight: 700, color: G }}>Fitur Tingkat Lanjut</div>
         <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, marginTop: 2 }}>
-          Bahan baku, supplier, resep &amp; HPP, loyalty tier, dan impor Excel.
+          {isAdvancedFeatureOn(settings, "bahanBaku") ? "Bahan baku, supplier, resep & HPP, loyalty tier, dan impor Excel." : "Supplier, loyalty tier, dan impor Excel."}
         </div>
       </div>
 

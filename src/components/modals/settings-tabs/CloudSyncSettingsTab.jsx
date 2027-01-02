@@ -7,9 +7,8 @@ import { isAdmin } from "../../../utilities/permissions.js";
 import { SaveButton } from "./shared.jsx";
 import ConfirmationModal from "../ConfirmationModal.jsx";
 
-// CloudSyncSettingsTab — UI admin untuk pairing + kirim data ke cloud
-// (PLAN-WEBSYNC). Auto-send tiap 5 menit dijalankan di main process; tab ini
-// menampilkan status & memberi tombol aksi manual.
+// CloudSyncSettingsTab — UI admin untuk DEN POS Monitoring (PLAN-WEBSYNC).
+// Status, kode pairing, dan timer dimiliki main process; tab ini menampilkannya.
 
 const CLOUD_SYNC_HOOK_UNAVAILABLE = "Fitur Sync Cloud hanya tersedia di aplikasi desktop.";
 
@@ -55,6 +54,51 @@ function ghostBtn(disabled) {
   };
 }
 
+const PAIRING_STATUS = {
+  paired: { tone: "ok", label: "Terhubung" },
+  waiting: { tone: "warn", label: "Menunggu persetujuan" },
+  revoked: { tone: "err", label: "Dicabut dari Web-App" },
+  "store-inactive": { tone: "err", label: "Cabang nonaktif" },
+  unpaired: { tone: "muted", label: "Belum terhubung" },
+};
+
+/** Pintasan pengaturan tersembunyi; hanya ditulis di README dan Tutorial. */
+export const isUrlShortcut = (event) => event.ctrlKey && event.shiftKey && !event.altKey && event.code === "KeyU";
+
+export function BackendUrlPanel({ d }) {
+  const [draft, setDraft] = useState(d.isDefaultUrl ? "" : d.baseUrl);
+  const [ask, setAsk] = useState(null); // URL yang menunggu konfirmasi; "" = default
+  useEffect(() => { setDraft(d.isDefaultUrl ? "" : d.baseUrl); }, [d.isDefaultUrl, d.baseUrl]);
+  return (
+    <Section title="URL Backend">
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          style={inp}
+          aria-label="URL Backend"
+          placeholder={d.baseUrl}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          disabled={d.saving}
+        />
+        <SaveButton onClick={() => setAsk(draft.trim())} disabled={d.saving || !draft.trim()}>
+          {d.saving ? "Menyimpan…" : "Simpan"}
+        </SaveButton>
+      </div>
+      <div style={{ ...row, marginTop: 6 }}>
+        <span style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
+          {d.isDefaultUrl ? "Memakai URL default." : "Memakai URL pengganti."} Isi alamat Supabase Functions, bukan alamat web app.
+        </span>
+        <button style={ghostBtn(d.saving || d.isDefaultUrl)} disabled={d.saving || d.isDefaultUrl} onClick={() => setAsk("")}>
+          Kembalikan ke Default
+        </button>
+      </div>
+      <ConfirmationModal isOpen={ask !== null} title="Ganti URL Backend"
+        message={`${ask ? `Pindah ke ${ask}?` : "Kembali ke URL default?"} Perangkat perlu dipasangkan ulang bila belum terdaftar di server itu.`}
+        onConfirm={() => { const url = ask; setAsk(null); d.changeBaseUrl(url); }} onCancel={() => setAsk(null)} />
+    </Section>
+  );
+}
+
 function formatTime(iso) {
   if (!iso) return "—";
   try { return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }); }
@@ -88,12 +132,18 @@ async function copyText(text, toast_) {
 
 export function CloudSyncSettingsTab({ authH, deviceH }) {
   const [askRotate, setAskRotate] = useState(false);
+  const [askMonitoring, setAskMonitoring] = useState(false);
+  const [showUrl, setShowUrl] = useState(false);
   // deviceH disuntik dari SettingsPanel; kalau tidak ada (mis. di luar modal) → pesan.
   const d = deviceH;
   const admin = isAdmin(authH?.currentUser);
-  const [urlDraft, setUrlDraft] = useState(d?.baseUrl || "");
 
-  useEffect(() => { if (d?.baseUrl !== undefined) setUrlDraft(d.baseUrl); }, [d?.baseUrl]);
+  useEffect(() => {
+    if (!admin) return undefined;
+    const onKey = (event) => { if (isUrlShortcut(event)) { event.preventDefault(); setShowUrl((open) => !open); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [admin]);
 
   if (!admin) {
     return <div style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT, fontStyle: "italic" }}>
@@ -107,6 +157,30 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
     return <div style={{ fontSize: TYPOGRAPHY.small.fontSize, color: MT }}>{CLOUD_SYNC_HOOK_UNAVAILABLE}</div>;
   }
 
+  if (!d.loaded) return null;
+
+  const askDialog = <ConfirmationModal isOpen={askMonitoring} title="DEN POS Monitoring"
+    message={d.monitoringEnabled
+      ? "Hentikan DEN POS Monitoring? Transaksi, stok, KDS, dan presensi berhenti tersambung ke Web-App. Transaksi baru tetap tersimpan di kasir dan dikirim saat diaktifkan lagi."
+      : "Ingin menggunakan DEN POS Monitoring?"}
+    onConfirm={() => { setAskMonitoring(false); d.setMonitoring(!d.monitoringEnabled); }} onCancel={() => setAskMonitoring(false)} />;
+
+  if (!d.monitoringEnabled) {
+    return (
+      <div>
+        <div style={{ fontSize: TYPOGRAPHY.label.fontSize, color: MT, fontWeight: 600, marginBottom: 12 }}>
+          Pantau transaksi, stok, KDS, dan presensi toko dari Web-App DEN POS Monitoring. Saat ini tidak ada data yang dikirim ke cloud.
+        </div>
+        <SaveButton onClick={() => setAskMonitoring(true)} disabled={d.saving}>
+          {d.saving ? "Mengaktifkan…" : "Gunakan Monitoring"}
+        </SaveButton>
+        {showUrl && <BackendUrlPanel d={d} />}
+        {askDialog}
+      </div>
+    );
+  }
+
+  const pairingStatus = PAIRING_STATUS[d.status] || PAIRING_STATUS.unpaired;
   const identity = d.identity || {};
   const paired = d.paired;
   const lastSync = d.lastSync;
@@ -118,37 +192,22 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
         berjalan selama perangkat sudah dipasangkan.
       </div>
 
-      {/* Status ringkas */}
-      <div style={{ ...row, marginTop: 10 }}>
-          {lastSync && !lastSync.ok ? (
-          <StatusPill tone="err">⚠ Gagal kirim: {lastSync.error || "tidak diketahui"} ({formatTime(lastSync.at)})</StatusPill>
-          ): 
-        paired
-          ? <StatusPill tone="ok">Terhubung{identity.storeId ? ` • ${identity.storeId}` : ""}</StatusPill>
-          : <StatusPill tone="muted">Belum terhubung</StatusPill>
-        }
-        <span style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT }}>
-          {d.autoSync ? "Auto-sync: aktif (5 menit)" : "Auto-sync: nonaktif"}
-        </span>
+      {/* Pairing dan hasil kirim dua hal berbeda: gagal kirim tidak menutupi status. */}
+      <div style={{ display: "grid", gap: 6, marginTop: 10, fontSize: TYPOGRAPHY.caption.fontSize }}>
+        <div style={row}>
+          <span style={{ color: MT }}>Status pairing</span>
+          <StatusPill tone={pairingStatus.tone}>{pairingStatus.label}{paired && d.storeName ? ` • ${d.storeName}` : ""}</StatusPill>
         </div>
-      {/* URL backend */}
-      <Section title="URL Backend">
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            style={inp}
-            placeholder="https://<ref>.supabase.co/functions/v1"
-            value={urlDraft}
-            onChange={(e) => setUrlDraft(e.target.value)}
-            disabled={d.saving}
-          />
-          <SaveButton onClick={() => d.changeBaseUrl(urlDraft)}>
-            {d.saving ? "Menyimpan…" : "Simpan"}
-          </SaveButton>
+        {d.checkError && <div role="status" style={{ color: COLOR_PALETTE.warning }}>Status belum bisa dicek: {d.checkError}</div>}
+        <div style={row}>
+          <span style={{ color: MT }}>Pengiriman terakhir</span>
+          <span style={{ color: lastSync && !lastSync.ok ? COLOR_PALETTE.danger : TX, fontWeight: 600 }}>
+            {!lastSync ? "Belum ada sejak Pengaturan dibuka" : lastSync.ok ? `Berhasil, ${formatTime(lastSync.at)}` : `Gagal kirim: ${lastSync.error || "tidak diketahui"}, ${formatTime(lastSync.at)}`}
+          </span>
         </div>
-        <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT, marginTop: 6 }}>
-          Isi URL Supabase Functions, bukan alamat web app. Tanpa URL, daftar & kirim data tidak dapat dijalankan.
-        </div>
-      </Section>
+      </div>
+
+      {showUrl && <BackendUrlPanel d={d} />}
 
       {/* Identitas perangkat */}
       <Section title="Perangkat Ini">
@@ -182,10 +241,10 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
         )}
         {!paired && (
           <SaveButton onClick={() => d.register()} disabled={d.registering || d.loading}>
-            {d.registering ? "Meminta kode…" : "Daftarkan & Minta Kode"}
+            {d.registering ? "Meminta kode…" : "Minta Kode Baru"}
           </SaveButton>
         )}
-        {d.pairing && (
+        {!paired && d.pairing && (
           <div style={{ marginTop: 10, padding: 12, background: LT, borderRadius: RADIUS.md, textAlign: "center" }}>
             <div style={{ fontSize: TYPOGRAPHY.caption.fontSize, color: MT, marginBottom: 4 }}>
               Masukkan kode ini di Web-App → &quot;Hubungkan Perangkat&quot;
@@ -237,6 +296,9 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
           >
             Regenerasi kredensial
           </button>
+          <button style={ghostBtn(d.saving)} disabled={d.saving} onClick={() => setAskMonitoring(true)}>
+            Hentikan Monitoring
+          </button>
         </div>
         {d.credential && (
           <div style={{ marginTop: 10, padding: 10, background: COLOR_PALETTE.warningLight, borderRadius: RADIUS.md }}>
@@ -253,6 +315,7 @@ export function CloudSyncSettingsTab({ authH, deviceH }) {
       </Section>
       <ConfirmationModal isOpen={askRotate} message="Regenerasi kredensial? Perangkat harus dipasangkan ulang dari awal."
         onConfirm={() => { setAskRotate(false); d.rotate(); }} onCancel={() => setAskRotate(false)} />
+      {askDialog}
     </div>
   );
 }

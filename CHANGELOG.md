@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.7-beta.2 — Monitoring, Status Pairing, dan Lokasi Perangkat
+
+- **Sync Cloud tidak lagi meminta URL.** Alamat server sudah terisi. Tekan **Gunakan
+  Monitoring**, jawab **Ya**, lalu masukkan kode yang tampil di Web-App. Perangkat yang sudah
+  terhubung tetap terhubung.
+- **Satu saklar untuk semua koneksi cloud.** **Hentikan Monitoring** mematikan pengiriman
+  transaksi, stok, KDS, dan presensi sekaligus. Transaksi tetap tersimpan di komputer dan
+  dikirim saat Monitoring dinyalakan lagi.
+- **Status pairing mengikuti server.** Perangkat yang dicabut atau cabangnya dinonaktifkan
+  tidak lagi tampil Terhubung, perangkat yang baru dipasangkan langsung Terhubung, dan kode
+  pairing tidak hilang saat Pengaturan ditutup. Gagal kirim kini tampil di baris terpisah.
+- **Shift tetap bisa ditutup** saat Monitoring mati atau perangkat dicabut, dengan peringatan
+  bahwa presensinya belum ditutup di server.
+- **Gunakan lokasi perangkat ini** di Pengaturan Presensi mengisi titik dari lokasi Windows.
+  Geser penanda di peta bila akurasinya kurang tepat.
+- **Buka shift memakai titik presensi yang tersimpan.** Lokasi yang dibuat sebelum versi ini
+  perlu dibuka lewat **Edit** dan disimpan sekali di komputer kasir.
+- **Bahan Baku hilang di semua tampilan saat Resep & Bahan Baku dimatikan**, termasuk di Tag &
+  Modifier, Impor Excel, dan permintaan restock. Datanya tetap tersimpan dan kembali saat
+  fitur dinyalakan.
+
+---
+
 ## v1.6.7-beta.1 — Lihat Bahan Baku dan Laporan Stok
 
 - **Tombol LBB (Lihat Bahan Baku) di Riwayat**, di samping Ubah Kode dan Void, menampilkan

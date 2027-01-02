@@ -97,7 +97,8 @@ Persyaratan RAM dan ruang di atas adalah batas operasional yang disarankan untuk
 | `updater.cjs` | Auto-update dari GitHub Releases: cek berkala, unduhan latar belakang, dan pemasangan saat aplikasi ditutup atau atas permintaan pengguna. Lihat `UPDATER.md`. |
 | `device-identity.cjs` | Identitas perangkat (device ID + secret), pembuatan, penandatanganan HMAC, dan penyimpanan credential. |
 | `device-sync-client.cjs` | Klien HTTP bertanda tangan untuk register, status, heartbeat, dan upload transaksi ke cloud. |
-| `device-sync-service.cjs` | Layanan Sync Cloud: menggabungkan identitas + klien, menyimpan `baseUrl`, timer auto-sync 5 menit, dan handler IPC `device-*`. |
+| `device-sync-service.cjs` | Layanan Sync Cloud: saklar Monitoring, status dan kode pairing, URL backend, timer sinkron, dan handler IPC `device-*`. |
+| `windows-location.cjs` | Lokasi perangkat dari Layanan Lokasi Windows lewat PowerShell, tanpa modul native dan tanpa API key. |
 | `dev-runner.cjs` | Runner development yang memantau perubahan pada `electron/` dan me-restart main process secara otomatis. Tidak digunakan pada build produksi. |
 | `free-port.cjs` | Utilitas development untuk membebaskan port yang tertahan sebelum menjalankan Vite/Electron. |
 | `kill-electron.cjs` | Utilitas development untuk menghentikan proses Electron yang masih berjalan. |
@@ -182,7 +183,7 @@ Lokasi aktual dapat dilihat dari aplikasi melalui API `getDataPath`.
 | `json-backups/` | Salinan `transactions.json` dan `shifts.json` saat migrasi ke SQLite. |
 | `receipt-print.html` | HTML sementara yang digunakan alur print HTML/PDF. |
 | `.pos_device` | Identitas perangkat (`deviceId` + secret) untuk Sync Cloud, disimpan dengan permission ketat. |
-| `device-sync.json` | State Sync Cloud: URL backend, status pairing, kode pairing, dan waktu sync terakhir. |
+| `device-sync.json` | State Sync Cloud: saklar Monitoring, URL backend pengganti, cabang terpasang, titik lokasi toko, dan waktu sync terakhir. Kode pairing hanya disimpan di memori. |
 
 Penulisan JSON menggunakan file temporary, `fsync`, lalu rename. Saat startup, urutannya adalah inisialisasi SQLite, migrasi JSON lama, recovery WAL, backup harian, lalu pembuatan window.
 

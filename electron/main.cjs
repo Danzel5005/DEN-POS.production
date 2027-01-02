@@ -13,6 +13,7 @@ const { registerAuthHandlers } = require("./auth-ipc.cjs");
 const { createUpdaterService } = require("./updater.cjs");
 const { createDeviceIdentity } = require("./device-identity.cjs");
 const { createDeviceSyncService } = require("./device-sync-service.cjs");
+const { createWindowsLocation } = require("./windows-location.cjs");
 const { createCrashLog } = require("./crash-log.cjs");
 const { installCrashCapture } = require("./crash-capture.cjs");
 const os = require("os");
@@ -134,11 +135,13 @@ const deviceSync = createDeviceSyncService({
       stock: stokResep[item.id] ? stokResep[item.id].stok : item.stok === null || item.stok === undefined ? null : Number(item.stok),
       minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
     }));
+    const usedIn = ingredientsEnabled ? await database.ingredientMenus(menuRows.map((row) => row.id)) : {};
     const ingredientRows = ingredientsEnabled
       ? database.loadBahanList().map((item) => ({
         id: String(item.id), type: "ingredient", name: String(item.nama || item.id), unit: item.satuan || null,
         // Server menolak stok minus; di web tampil 0.
         stock: Math.max(0, Number(item.stok || 0)), minStock: Number(item.minStok || 0), updatedAt: item.updatedAt || null,
+        usedIn: usedIn[item.id] || [],
       }))
       : [];
     return { rows: [...menuRows, ...ingredientRows], features: { ingredientsEnabled } };
@@ -171,7 +174,13 @@ function registerFileHandlers() {
   ipcMain.handle("cats-load", () => backup.rJSON(FILES.cats) || []);
   ipcMain.handle("cats-save", (_e, list) => { backup.atomicWrite(FILES.cats, list); return { ok: true }; });
   ipcMain.handle("settings-load", () => backup.rJSON(FILES.settings) || {});
-  ipcMain.handle("settings-save", (_e, data) => { backup.atomicWrite(FILES.settings, data); return { ok: true }; });
+  ipcMain.handle("settings-save", (_e, data) => {
+    const before = database.ingredientsEnabled();
+    backup.atomicWrite(FILES.settings, data);
+    // Web harus segera menyembunyikan/menampilkan Bahan Baku, tidak menunggu siklus stok.
+    if (database.ingredientsEnabled() !== before) void deviceSync.syncStockNow().catch(() => {});
+    return { ok: true };
+  });
   ipcMain.handle("users-load", () => backup.rJSON(FILES.users) || []);
   ipcMain.handle("users-save", (_e, list) => { backup.atomicWrite(FILES.users, list); return { ok: true }; });
   ipcMain.handle("customers-load", () => backup.rJSON(FILES.customers) || []);
@@ -239,6 +248,8 @@ database.registerHandlers();
 backupRestore.registerHandlers();
 registerLicenseHandlers();
 deviceSync.registerHandlers(ipcMain);
+const getWindowsLocation = createWindowsLocation();
+ipcMain.handle("device-location", () => getWindowsLocation());
 createPrintingService({ app, ipcMain, BrowserWindow, dialog, dataDir: DATA_DIR, ensureDir: backup.ensureDir, rJSON: backup.rJSON, files: FILES, nodePrinterDriver: NodePrinterDriver });
 createReportCloseDayService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, files: FILES });
 createPrintCounterService({ ipcMain, getDB: database.getDB, rJSON: backup.rJSON, atomicWrite: backup.atomicWrite, files: FILES });

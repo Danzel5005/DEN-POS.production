@@ -1,7 +1,7 @@
 # DEN POS: Buku Panduan Pengguna
 ## Selamat Datang 
 
-Buku ini adalah **panduan pengguna DEN POS versi 1.6.3**, mulai dari aktivasi dan transaksi harian sampai pengelolaan stok, laporan, fitur lanjutan, KDS, dan sinkronisasi cabang.
+Buku ini adalah **panduan pengguna DEN POS versi 1.6.6**, mulai dari aktivasi dan transaksi harian sampai pengelolaan stok, laporan, fitur lanjutan, KDS, dan sinkronisasi cabang.
 
 Setiap fitur dijelaskan dengan tiga hal:
 
@@ -318,10 +318,6 @@ Saat void, pilih juga **Disetujui oleh**. Catatan tambahan boleh dikosongkan.
 
 Admin dapat memakai **Ubah Kode** untuk mengubah transaksi biasa menjadi Kode & Kategori (atau sebaliknya). Angka penjualan asli disimpan, sehingga bisa dikembalikan persis.
 
-### LBB (Lihat Bahan Baku)
-
-Bila **Resep & Bahan Baku** menyala, admin dapat menekan **LBB** untuk melihat bahan baku dan jumlah yang dipakai transaksi itu. Transaksi sebelum v1.6.7 ditandai sebagai perkiraan karena dihitung dari resep saat v1.6.7 pertama dibuka. Angkanya tidak berubah walau resep diubah.
-
 ### Hapus dan Tempat Sampah
 
 Void, Ubah Kode, **Hapus**, dan **Hapus Semua** hanya tersedia untuk **admin**. Transaksi yang dihapus masuk ke **Pengaturan → Data → Tempat Sampah**, tempat ia bisa dipulihkan atau dihapus permanen. Isinya dibuang otomatis setelah 30 hari. Gunakan Void untuk pembatalan yang perlu tetap terlihat dalam audit.
@@ -354,6 +350,10 @@ Klik **Catat Pengeluaran** untuk mencatat nominal, keterangan, dan kategori. Pen
 
 Laporan ini tersedia untuk satu shift atau gabungan **Semua Shift** (mengikuti filter tanggal), dan dicetak saat menutup shift. Bila **Ekspor Laporan PDF** aktif, tombol **Ekspor PDF** dan **Cetak Laporan** ada di menu **⋯**. PDF-nya berukuran A4.
 
+Bagian penjualan disusun sesuai cara hitungnya: Total Sales, Service charge, Total sales + service, PB1, lalu Total Kotor. PB1 dihitung dari sales ditambah service charge, sama dengan yang ditagih ke pelanggan. Sebelum v1.6.4 PB1 hanya dihitung dari sales, jadi cetak ulang shift lama bisa berbeda dari kertas yang sudah dicetak.
+
+Daftar pembayaran selalu menampilkan Tunai, walaupun Rp0. Di bawah Total Bayar ada jumlah transaksi (bill), rata-rata per bill (table), dan rata-rata per pax.
+
 ### Unduh CSV
 
 Atur **Filter Tanggal CSV** dulu bila perlu (pilih **Semua Shift** agar semua shift dalam rentang itu ikut). Ada enam unduhan:
@@ -363,7 +363,7 @@ Atur **Filter Tanggal CSV** dulu bila perlu (pilih **Semua Shift** agar semua sh
 | Petty Cash Report | Modal awal, pengeluaran, dan sisa per shift. |
 | Sales Rate | Terlaris, paling sedikit terjual, dan belum terjual, dipisah per tag. |
 | Sales Report (Per Item) | Qty, pendapatan, modal, laba, margin, service, dan pajak. |
-| Laporan Stok | Stok awal, restok, akumulasi, qty keluar, dan stok tersedia untuk menu serta bahan baku. Selalu dari awal sampai sekarang, tidak mengikuti filter shift dan tanggal. |
+| Laporan Stok | Stok awal, restok, akumulasi, qty keluar, dan stok tersedia untuk menu serta bahan baku. |
 | Semua Transaksi Detail | Setiap transaksi, dipisah per hari. |
 | Laporan Per Metode Bayar | Jumlah transaksi dan total per metode. |
 
@@ -558,6 +558,17 @@ Web-App menyediakan pemantauan data dan pengelolaan perangkat sesuai cabang yang
 
 - Jika status menunjukkan gagal kirim, periksa URL backend, status pairing, dan koneksi internet. Transaksi tetap tersimpan lokal sambil menunggu koneksi.
 
+### Mengganti URL Backend (mulai v1.6.7, untuk pihak teknis)
+
+Mulai v1.6.7, alamat server sudah terisi dan kolom URL Backend tidak tampil lagi. Ganti alamatnya hanya bila kamu memakai server Supabase sendiri.
+
+1. Login sebagai **admin**, lalu buka **Pengaturan → Data → Sync Cloud**.
+2. Tekan **Ctrl+Shift+U**. Panel **URL Backend** muncul.
+3. Isi alamat Supabase Functions yang diawali `https://`, lalu klik **Simpan** dan setujui konfirmasinya.
+4. Pasangkan perangkat ulang dengan kode dari server yang baru.
+
+Untuk kembali ke server semula, buka panel yang sama dan klik **Kembalikan ke Default**. Login admin di **Pengaturan Presensi** tetap memakai server default.
+
 ---
 
 ## 11. Pengaturan (Semua Tab Dijelaskan)
@@ -614,7 +625,7 @@ Mengatur tampilan struk, dengan **Preview Resi** di layar.
 Mengatur stok minimum dan perhitungan harga transaksi.
 
 - **Batas Stok Menipis**: batas kapan sebuah menu dianggap menipis (nilai default: **5**). Kalau stok di bawah angka ini, akan muncul peringatan.
-- **Pajak / Service**: aktifkan dan atur persentase pajak serta biaya layanan.
+- **Pajak / Service**: aktifkan dan atur persentase pajak serta biaya layanan. Di keranjang, pembayaran, dan struk, Service tampil di atas Pajak karena pajak dihitung dari belanja setelah ditambah service.
 - **Diskon**: buat diskon persentase atau nominal dengan cakupan semua item, kategori, atau item tertentu; dapat diberi syarat jumlah minimum dan diterapkan per kelompok jumlah.
 - **Diskon Manual di Keranjang**: tampilkan kolom diskon manual (persen atau rupiah), bisa dibuat wajib. Bila diisi, ia menggantikan diskon otomatis pada transaksi itu.
 - **Kode & Kategori**: nyalakan/matikan pilihan pesanan tanpa pembayaran.
@@ -629,7 +640,7 @@ Mengatur printer thermal untuk mencetak struk.
 
 - **Pilih Printer**: pilih printer yang terhubung ke komputer.
 - **Lebar Kertas (mm)**: atur lebar kertas printer, dari **30 sampai 210 mm** (nilai default: **80 mm**).
-- **Ketebalan Cetak (desktop)**: 100% sampai 200% (nilai default: **150%**). Naikkan bila cetakan tipis atau buram, turunkan bila huruf menyatu.
+- **Ketebalan Cetak (desktop)**: 100% sampai 200% (nilai default: **150%**). Naikkan bila cetakan tipis atau buram, turunkan bila huruf menyatu. Printer yang memakai huruf bawaan (ESC/POS) hanya mengenal dua tingkat: 100% normal, di atasnya tebal. PDF tidak berubah.
 - Cetak percobaan (dari struk transaksi) untuk memastikan printer bekerja.
 - **Cash Drawer (desktop):** setelah memastikan printer benar-benar memiliki port laci RJ11/RJ12 dan laci terhubung, konfirmasi port, pilih pin 2/5 dan mode ESC/POS, lalu tes. Opsi otomatis membuka laci setelah pembayaran tunai berhasil. Aplikasi tidak dapat mendeteksi koneksi fisik laci.
 
@@ -805,7 +816,7 @@ Supaya lebih cepat, gunakan tombol pintas berikut saat aplikasi aktif:
 
 ## Penutup
 
-Panduan ini ditulis untuk DEN POS versi **1.6.3**. Kalau ada tampilan yang berbeda, cek versi aplikasi di **Pengaturan → Pembaruan & Bantuan → Pembaruan**.
+Panduan ini ditulis untuk DEN POS versi **1.6.6**. Kalau ada tampilan yang berbeda, cek versi aplikasi di **Pengaturan → Pembaruan & Bantuan → Pembaruan**.
 
 ### Saran Penggunaan Sehari-hari
 

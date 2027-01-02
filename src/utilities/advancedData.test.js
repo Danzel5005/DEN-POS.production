@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { hppFromResep, hppForMenus, hppForItem, marginFromResep, bahanDeltasFromItems, bahanBakuUsage, bahanStockRows, modalInfo, effectiveModal } from "./resepHpp.js";
-import { stokMenuResep } from "../../electron/bahan-logic.js";
+import { menuPerBahan, stokMenuResep } from "../../electron/bahan-logic.js";
 import { normalizeConfig, buildSnapshot } from "./categoryTags.js";
 import { applyBahanDelta } from "./bahanBaku.js";
 import { calcPrice } from "./calculations.js";
@@ -394,6 +394,16 @@ describe("bahan-logic.js: resep, bahan dilewati, stok otomatis", () => {
   it("stokMenuResep: porsi dari bahan paling sedikit, tahan noise pecahan", () => {
     expect(stokMenuResep(resep, bahan)).toEqual({ m1: { stok: 3, kurang: [] } });
     expect(stokMenuResep(resep, [{ ...bahan[0], stok: -2 }])).toEqual({ m1: { stok: 0, kurang: ["Telor", "bahan terhapus"] } });
+  });
+
+  it("menuPerBahan: qty 0 dan menu terhapus dilewati, bahan ganda dihitung sekali", () => {
+    const peta = {
+      m2: [{ bahanId: "telor", qty: 1 }, { bahanId: "telor", qty: 2 }, { bahanId: "beras", qty: 0 }],
+      m1: [{ bahanId: "telor", qty: 1 }, { bahanId: "beras", qty: 1 }],
+      hapus: [{ bahanId: "beras", qty: 1 }],
+    };
+    expect(menuPerBahan(peta, ["m1", "m2"])).toEqual({ telor: ["m1", "m2"], beras: ["m1"] });
+    expect(menuPerBahan(null, ["m1"])).toEqual({});
   });
 
   it("bahan yang dilewati tidak dihitung di stok maupun HPP", () => {

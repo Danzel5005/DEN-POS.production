@@ -12,6 +12,37 @@ const crypto = require("crypto");
 // operasi jaringan berjalan di main process.
 
 const DEFAULT_AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 menit (PLAN: otomatis)
+const DEFAULT_BACKEND_URL = "https://uopfinlwlvichryukvng.supabase.co/functions/v1";
+const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;
+const POLL_WITH_CODE_MS = 5000;
+const POLL_UNPAIRED_MS = 60 * 1000;
+
+// Kode error server yang berarti perangkat ini tidak lagi terpasang. Dicocokkan
+// per kode, bukan status HTTP: Supabase juga membalas 404 bila fungsinya belum
+// di-deploy, dan itu tidak boleh memutus pairing.
+const UNPAIRED_BY = {
+  DEVICE_REVOKED: { reason: "revoked", message: "Perangkat dicabut dari Web-App" },
+  STORE_INACTIVE: { reason: "store-inactive", message: "Cabang perangkat ini nonaktif di Web-App" },
+  DEVICE_NOT_REGISTERED: { reason: null, message: "Perangkat belum dipasangkan" },
+  DEVICE_NOT_PAIRED: { reason: null, message: "Perangkat belum dipasangkan" },
+};
+const CHECK_ERRORS = {
+  TIMESTAMP_OUT_OF_RANGE: "Jam komputer tidak tepat. Setel ulang tanggal dan jam Windows.",
+  RATE_LIMITED: "Terlalu sering dicek. Dicoba lagi sebentar lagi.",
+  BAD_SIGNATURE: "Kredensial perangkat ditolak server. Regenerasi kredensial lalu pasangkan ulang.",
+  DEVICE_CREDENTIAL_MISMATCH: "Kredensial perangkat ditolak server. Regenerasi kredensial lalu pasangkan ulang.",
+};
+const friendlyError = (error) => CHECK_ERRORS[error] || error || "Gagal menghubungi server";
+
+/** URL backend yang sudah dirapikan, atau null bila tidak boleh dipakai. */
+function parseBackendUrl(value) {
+  let url;
+  try { url = new URL(String(value).trim()); } catch { return null; }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url.href.replace(/\/+$/, "");
+}
 
 function createDeviceSyncService({
   app,
@@ -74,36 +105,165 @@ function createDeviceSyncService({
     fs.renameSync(`${file}.tmp`, file);
   }
 
-  // Client bisa disuntik (tes) atau dibangun lazy dari config tersimpan.
+  const savedConfig = readConfig();
+  // `baseUrl` dari versi lama sengaja diabaikan: semua komputer kembali ke default.
+  let customBaseUrl = parseBackendUrl(savedConfig.customBaseUrl || "") || "";
+  let monitoring = savedConfig.monitoringEnabled;
+  if (typeof monitoring !== "boolean") {
+    // Sekali saat update: perangkat yang sudah terpasang tetap tersambung.
+    monitoring = identity.isRegistered();
+    writeConfig({ monitoringEnabled: monitoring });
+  }
+
+  // Client bisa disuntik (tes) atau dibangun lazy.
   let sync = client || null;
-  let baseUrl = readConfig().baseUrl || "";
-  if (sync && baseUrl) sync.setBaseUrl?.(baseUrl);
+  sync?.setBaseUrl?.(getBaseUrl());
 
   function ensureClient() {
     if (sync) return sync;
     const { createDeviceSyncClient } = require("./device-sync-client.cjs");
-    sync = createDeviceSyncClient({ identity, baseUrl, fetchImpl });
+    sync = createDeviceSyncClient({ identity, baseUrl: getBaseUrl(), fetchImpl });
     return sync;
   }
 
   function getBaseUrl() {
-    return baseUrl || readConfig().baseUrl || "";
+    return customBaseUrl || DEFAULT_BACKEND_URL;
   }
 
+  // ── Status pairing: server yang menentukan, main process yang menyimpan ────
+  // `epoch` naik tiap kredensial, URL, atau saklar berubah; balasan dari request
+  // sebelum perubahan itu tidak boleh menyentuh status yang baru.
+  let epoch = 0;
+  let pairingCode = null; // { code, expiresAt, qrPayload, until }
+  let unpairedReason = null; // "revoked" | "store-inactive" | null
+  let checkError = null;
+  let lastPairingEvent = "";
+
+  const isLinked = () => monitoring && identity.isRegistered();
+
+  function linkProblem() {
+    if (!monitoring) return { ok: false, disconnected: true, error: "DEN POS Monitoring tidak aktif" };
+    if (!identity.isRegistered()) return { ok: false, disconnected: true, error: "Perangkat belum dipasangkan" };
+    return null;
+  }
+
+  function activeCode() {
+    if (pairingCode && pairingCode.until <= Date.now()) pairingCode = null;
+    if (!pairingCode) return null;
+    const { code, expiresAt, qrPayload } = pairingCode;
+    return { code, expiresAt, qrPayload };
+  }
+
+  function getPairingStatus() {
+    const paired = isLinked();
+    const pairing = activeCode();
+    const status = !monitoring ? "off" : paired ? "paired" : pairing ? "waiting" : unpairedReason || "unpaired";
+    return { monitoringEnabled: monitoring, status, storeName: (paired && readConfig().storeName) || null, checkError, pairing };
+  }
+
+  /** Samakan timer dengan status terbaru, lalu kabari renderer bila berubah. */
+  function pairingChanged() {
+    syncAutoSyncState();
+    const payload = { ...getPairingStatus(), identity: identity.getPublicIdentity() };
+    const key = JSON.stringify(payload);
+    if (key === lastPairingEvent) return;
+    lastPairingEvent = key;
+    notify({ kind: "pairing-changed", ...payload });
+  }
+
+  function link({ storeId, storeName }) {
+    const isNew = identity.getPublicIdentity().storeId !== storeId;
+    if (isNew) {
+      identity.markRegistered(storeId);
+      // Cabang/server bisa berbeda dari kiriman stok terakhir.
+      writeStockState({ ...readStockState(), forceFull: true });
+    }
+    if ((readConfig().storeName || null) !== (storeName || null)) writeConfig({ storeName: storeName || null });
+    pairingCode = null;
+    unpairedReason = null;
+    checkError = null;
+    pairingChanged();
+  }
+
+  function unlink(reason) {
+    if (identity.isRegistered()) identity.clearRegistration();
+    unpairedReason = reason;
+    checkError = null;
+    pairingChanged();
+  }
+
+  /** Semua request data lewat sini supaya pencabutan terdeteksi dari balasan apa pun. */
+  async function request(run) {
+    const started = epoch;
+    const res = await run(ensureClient());
+    const verdict = res?.ok ? null : UNPAIRED_BY[res?.error];
+    if (!verdict) return res;
+    if (started === epoch) unlink(verdict.reason);
+    return { ...res, code: res.error, error: verdict.message, disconnected: true };
+  }
+
+  /**
+   * Ganti server. Fitur tersembunyi (README, "Ganti URL backend"): khusus admin,
+   * dan satu-satunya jalur yang boleh mengubah URL. Kosong = kembali ke default.
+   */
   function setBaseUrl(url) {
-    baseUrl = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
-    writeConfig({ baseUrl });
-    if (sync) sync.setBaseUrl?.(baseUrl);
-    return { ok: true, baseUrl };
+    if (!authorizeAttendanceManagement()) return { ok: false, error: "Hanya admin yang dapat mengganti URL backend." };
+    const text = typeof url === "string" ? url.trim() : "";
+    const parsed = text ? parseBackendUrl(text) : DEFAULT_BACKEND_URL;
+    if (!parsed) return { ok: false, error: "URL tidak valid. Pakai alamat https:// yang lengkap." };
+    if (parsed !== getBaseUrl()) {
+      epoch += 1;
+      customBaseUrl = parsed === DEFAULT_BACKEND_URL ? "" : parsed;
+      writeConfig({ customBaseUrl });
+      sync?.setBaseUrl?.(parsed);
+      pairingCode = null;
+      unlink(null); // pairing milik server lama; server baru yang menentukan
+    }
+    return { ok: true, baseUrl: getBaseUrl() };
   }
 
-  /** Status lengkap untuk UI: identitas publik + URL + status pairing lokal. */
+  /** Satu saklar untuk semua koneksi cloud. Menyalakan = cek pairing lalu minta kode. */
+  async function setMonitoring(enabled) {
+    if (typeof enabled !== "boolean") return { ok: false, error: "Nilai Monitoring tidak valid" };
+    if (!authorizeAttendanceManagement()) return { ok: false, error: "Hanya admin yang dapat mengatur DEN POS Monitoring." };
+    epoch += 1;
+    monitoring = enabled;
+    writeConfig({ monitoringEnabled: enabled });
+    pairingCode = null;
+    unpairedReason = null;
+    checkError = null;
+    pairingChanged();
+    if (!enabled) return getStatus();
+    await checkPairing();
+    if (isLinked() || checkError) return { ...getStatus(), error: checkError };
+    const res = await register();
+    return { ...getStatus(), error: res.ok ? null : res.error };
+  }
+
+  /**
+   * Titik presensi toko, dipakai saat buka shift karena lokasi Windows hanya
+   * seakurat Wi-Fi. `null` menghapus titik.
+   */
+  function setShopLocation(value) {
+    if (!authorizeAttendanceManagement()) return { ok: false, error: "Hanya admin yang dapat menyimpan titik presensi." };
+    if (value === null) { writeConfig({ shopLocation: null }); return { ok: true }; }
+    const { storeId, locationId, latitude, longitude } = value || {};
+    const idsOk = [storeId, locationId].every((id) => typeof id === "string" && id && id.length <= 64);
+    const pointOk = [latitude, longitude].every(Number.isFinite) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    if (!idsOk || !pointOk) return { ok: false, error: "Titik presensi tidak valid" };
+    writeConfig({ shopLocation: { storeId, locationId, latitude, longitude } });
+    return { ok: true };
+  }
+
+  /** Status lengkap untuk UI: identitas publik + URL + status pairing. */
   function getStatus() {
     return {
       ok: true,
       identity: identity.getPublicIdentity(),
       baseUrl: getBaseUrl(),
-      configured: Boolean(getBaseUrl()),
+      isDefaultUrl: !customBaseUrl,
+      ...getPairingStatus(),
+      shopLocation: readConfig().shopLocation || null,
       pendingCount: getPendingCount(),
       kdsPendingCount: getKdsStatus().pendingCount,
       autoSync: isAutoSyncRunning(),
@@ -124,41 +284,77 @@ function createDeviceSyncService({
     return { ok: true, deviceId: cred.deviceId, deviceSecret: cred.deviceSecret, deviceName: cred.deviceName };
   }
 
+  /** Minta kode pairing. URL tidak bisa dititipkan lewat argumen. */
   async function register(opts = {}) {
-    const c = ensureClient();
-    const target = opts.baseUrl ? setBaseUrl(opts.baseUrl).baseUrl : getBaseUrl();
-    if (!target) return { ok: false, error: "URL backend belum diatur" };
-    const res = await c.register({ deviceName: opts.deviceName || identity.getDeviceName() });
-    if (res.ok && res.storeId) identity.markRegistered(res.storeId);
-    syncAutoSyncState();
+    if (!monitoring) return linkProblem();
+    const started = epoch;
+    const res = await ensureClient().register({ deviceName: opts.deviceName || identity.getDeviceName() });
+    if (started !== epoch) return { ok: false, error: "Pengaturan perangkat berubah. Minta kode lagi." };
+    if (!res.ok) return { ...res, error: friendlyError(res.error) };
+    if (!res.pairingCode) return { ok: false, error: "Server tidak mengirim kode pairing" };
+    pairingCode = {
+      code: res.pairingCode,
+      expiresAt: res.expiresAt,
+      qrPayload: res.qrPayload,
+      until: Date.parse(res.expiresAt) || Date.now() + PAIRING_CODE_TTL_MS,
+    };
+    checkError = null;
+    pairingChanged();
     return res;
   }
 
-  async function checkPairing(opts = {}) {
-    const c = ensureClient();
-    if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
-    const res = await c.getStatus(opts);
-    if (res.ok) {
-      if (res.paired && res.storeId) {
-        if (!identity.isRegistered()) identity.markRegistered(res.storeId);
-      } else if (!res.paired && identity.isRegistered()) {
-        // Backend bilang belum paired -> sinkronkan status lokal (mis. di-revoke).
-        identity.clearRegistration();
-      }
+  let checkInFlight = null; // { epoch, promise }
+  function checkPairing() {
+    if (!monitoring) return Promise.resolve({ ...linkProblem(), ...getStatus(), ok: false });
+    if (checkInFlight?.epoch === epoch) return checkInFlight.promise;
+    const entry = { epoch };
+    entry.promise = performCheck().finally(() => { if (checkInFlight === entry) checkInFlight = null; });
+    checkInFlight = entry;
+    return entry.promise;
+  }
+
+  async function performCheck() {
+    const started = epoch;
+    let res;
+    try { res = await ensureClient().getStatus(); }
+    catch (err) { res = { ok: false, offline: true, error: err?.message }; }
+    if (started !== epoch) return { ...getStatus(), ok: false, error: "Pengaturan perangkat berubah" };
+
+    const verdict = res.ok ? null : UNPAIRED_BY[res.error];
+    if (res.ok && res.paired && res.storeId) {
+      link(res);
+      void flushKdsOutbox().catch(() => {});
+    } else if (res.ok && res.raw?.paired === false) {
+      unlink(null);
+    } else if (verdict) {
+      unlink(verdict.reason);
+    } else {
+      // Offline, jam salah, server bermasalah: status terakhir dipertahankan.
+      checkError = res.ok ? "Balasan server tidak dikenali" : friendlyError(res.error);
+      pairingChanged();
     }
-    syncAutoSyncState();
-    if (res.paired) void flushKdsOutbox().catch(() => {});
-    return { ...res, identity: identity.getPublicIdentity() };
+    return { ...getStatus(), ok: res.ok || Boolean(verdict), paired: isLinked(), error: checkError };
+  }
+
+  let pairingTimer = null;
+  function stopPairingPoll() {
+    if (pairingTimer) clearTimeout(pairingTimer);
+    pairingTimer = null;
+  }
+  // Selama belum terpasang, main process yang bertanya ke server, jadi pairing
+  // dan pengaktifan ulang terbaca walau Pengaturan tertutup.
+  function schedulePairingPoll() {
+    stopPairingPoll();
+    if (!monitoring || identity.isRegistered()) return;
+    pairingTimer = setTimeout(() => { void checkPairing(); }, activeCode() ? POLL_WITH_CODE_MS : POLL_UNPAIRED_MS);
+    pairingTimer.unref?.();
   }
 
   const pausedResult = () => ({ ok: false, paused: true, error: "Sync Cloud dihentikan selama shift PERBAIKAN–UJI COBA" });
 
   async function push(batch = {}) {
     if (isPaused()) return pausedResult();
-    const c = ensureClient();
-    if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
-    if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
-    return c.push(batch);
+    return linkProblem() || request((c) => c.push(batch));
   }
 
   function getKdsStatus() {
@@ -172,7 +368,7 @@ function createDeviceSyncService({
   let kdsRetryTimer = null;
   let kdsRetryAttempt = 0;
   function scheduleKdsRetry() {
-    if (kdsRetryTimer || !identity.isRegistered() || !getBaseUrl()) return;
+    if (kdsRetryTimer || !isLinked()) return;
     const delay = Math.min(15000 * (2 ** kdsRetryAttempt), 5 * 60 * 1000);
     kdsRetryAttempt += 1;
     kdsRetryTimer = setTimeout(() => {
@@ -190,8 +386,9 @@ function createDeviceSyncService({
   async function flushKdsOutbox() {
     if (kdsFlushInFlight) return kdsFlushInFlight;
     const work = (async () => {
-      if (!identity.isRegistered() || !getBaseUrl()) return { ok: false, ...getKdsStatus(), error: "Perangkat KDS belum dipasangkan" };
       while (true) {
+        // Dicek tiap tiket: pairing bisa dicabut di tengah pengiriman.
+        if (!isLinked()) return { ok: false, ...getKdsStatus(), error: "Perangkat KDS belum dipasangkan" };
         const entry = (readConfig().kdsOutbox || [])[0];
         if (!entry) {
           stopKdsRetry();
@@ -200,9 +397,7 @@ function createDeviceSyncService({
         }
         let result;
         try {
-          result = entry.type === "cancel"
-            ? await ensureClient().cancelKdsTickets(entry.sourceRef)
-            : await ensureClient().sendKdsTicket(entry.ticket);
+          result = await request((c) => (entry.type === "cancel" ? c.cancelKdsTickets(entry.sourceRef) : c.sendKdsTicket(entry.ticket)));
         } catch (err) {
           result = { ok: false, error: err?.message || "Gagal mengirim tiket KDS", offline: true };
         }
@@ -225,6 +420,8 @@ function createDeviceSyncService({
 
   async function kdsSend(tickets) {
     if (isPaused()) return { ...pausedResult(), ok: true, queued: 0 };
+    // Tidak diantrekan: pesanan lama tidak boleh muncul di dapur saat dinyalakan lagi.
+    if (!monitoring) return { ok: true, queued: 0, disabled: true };
     const rows = Array.isArray(tickets) ? tickets.slice(0, 100) : [];
     if (!rows.length || rows.some((ticket) => !ticket?.client_ticket_id || JSON.stringify(ticket).length > 100000)) {
       return { ok: false, ...getKdsStatus(), error: "Ticket KDS tidak valid" };
@@ -240,7 +437,7 @@ function createDeviceSyncService({
     }));
     if (outbox.length + additions.length > 2000) return { ok: false, ...getKdsStatus(), error: "Antrean KDS penuh; sambungkan internet sebelum menambah tiket." };
     writeConfig({ kdsOutbox: [...outbox, ...additions] });
-    if (identity.isRegistered() && getBaseUrl()) void flushKdsOutbox().catch(() => {});
+    if (isLinked()) void flushKdsOutbox().catch(() => {});
     const status = getKdsStatus();
     notify({ kind: "kds-sync", ...status });
     return { ok: true, queued: additions.length, ...status };
@@ -248,6 +445,8 @@ function createDeviceSyncService({
 
   async function kdsCancel(sourceRef) {
     if (isPaused()) return { ...pausedResult(), ok: true, queued: 0 };
+    // Tidak diantrekan: pesanan lama tidak boleh muncul di dapur saat dinyalakan lagi.
+    if (!monitoring) return { ok: true, queued: 0, disabled: true };
     const ref = String(sourceRef || "").trim();
     if (!ref || ref.length > 240) return { ok: false, ...getKdsStatus(), error: "Referensi pesanan tidak valid" };
     const config = readConfig();
@@ -255,7 +454,7 @@ function createDeviceSyncService({
     const entry = { id: `cancel:${crypto.randomUUID()}`, type: "cancel", sourceRef: ref, createdAt: new Date().toISOString() };
     if (outbox.length >= 2000) return { ok: false, ...getKdsStatus(), error: "Antrean KDS penuh; sambungkan internet sebelum membatalkan pesanan." };
     writeConfig({ kdsOutbox: [...outbox, entry] });
-    if (identity.isRegistered() && getBaseUrl()) void flushKdsOutbox().catch(() => {});
+    if (isLinked()) void flushKdsOutbox().catch(() => {});
     const status = getKdsStatus();
     notify({ kind: "kds-sync", ...status });
     return { ok: true, queued: 1, ...status };
@@ -264,6 +463,9 @@ function createDeviceSyncService({
   function rotateCredential() {
     // WAJIB dipasangkan ulang setelah rotate (deviceId berubah).
     const id = identity.rotate();
+    epoch += 1;
+    pairingCode = null;
+    unlink(null);
     return { ok: true, identity: identity.getPublicIdentity(), deviceId: id.deviceId };
   }
 
@@ -283,8 +485,8 @@ function createDeviceSyncService({
    * Return: { ok, sent, accepted, duplicates, error?, offline? }
    */
   async function pushTransactions() {
-    if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
-    if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
+    const problem = linkProblem();
+    if (problem) return problem;
     const rows = pendingListProvider() || [];
     if (!rows.length) return { ok: true, sent: 0, accepted: 0, duplicates: 0 };
 
@@ -318,8 +520,8 @@ function createDeviceSyncService({
 
   async function exchangeStock(options = {}) {
     if (isPaused()) return pausedResult();
-    if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
-    if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
+    const problem = linkProblem();
+    if (problem) return problem;
     if (stockExchangeInFlight) {
       if (options.claim?.length || readConfig().stockAcks?.length) {
         await stockExchangeInFlight;
@@ -330,6 +532,12 @@ function createDeviceSyncService({
     stockExchangeInFlight = performStockExchange(options);
     try { return await stockExchangeInFlight; }
     finally { stockExchangeInFlight = null; }
+  }
+
+  /** Kirim stok sekarang juga (mis. saklar Resep & Bahan Baku berubah). */
+  async function syncStockNow() {
+    if (stockExchangeInFlight) await stockExchangeInFlight;
+    return exchangeStock();
   }
 
   async function performStockExchange({ claim = [] } = {}) {
@@ -345,14 +553,14 @@ function createDeviceSyncService({
         return { type: key.slice(0, split), id: key.slice(split + 1) };
       });
       const pendingAcks = readConfig().stockAcks || [];
-      const result = await ensureClient().stockExchange({
+      const result = await request((c) => c.stockExchange({
         mode: full ? "full" : "delta",
         features: snapshot.features || {},
         rows,
         deletedIds,
         ack: pendingAcks,
         claim,
-      });
+      }));
       if (!result.ok) return result;
 
       const acked = new Set(pendingAcks.map((ack) => ack.eventId));
@@ -368,12 +576,12 @@ function createDeviceSyncService({
 
   async function attendanceExchange(payload = {}) {
     if (isPaused()) return pausedResult();
-    if (!getBaseUrl()) return { ok: false, error: "URL backend belum diatur" };
-    if (!identity.isRegistered()) return { ok: false, error: "Perangkat belum dipasangkan" };
+    const problem = linkProblem();
+    if (problem) return problem;
     if (["members-list", "member-add", "member-role", "member-revoke", "attendance-radius-set"].includes(payload.action) && !authorizeAttendanceManagement()) {
       return { ok: false, error: "Hanya admin DEN POS yang dapat mengelola pengguna web-app." };
     }
-    try { return await ensureClient().attendanceExchange(payload); }
+    try { return await request((c) => c.attendanceExchange(payload)); }
     catch (err) { return { ok: false, error: err?.message || "Sinkronisasi presensi gagal", offline: true }; }
   }
 
@@ -398,10 +606,10 @@ function createDeviceSyncService({
 
   function maybeStartAutoSync() {
     if (autoTimer || !autoSyncIntervalMs || autoSyncIntervalMs <= 0) return false;
-    if (!identity.isRegistered() || !getBaseUrl()) return false;
+    if (!isLinked()) return false;
     autoTimer = setInterval(async () => {
       // Re-cek kondisi tiap tick: pairing bisa dicabut kapan saja.
-      if (!identity.isRegistered() || !getBaseUrl()) { stopAutoSync(); return; }
+      if (!isLinked()) { stopAutoSync(); return; }
       await flushKdsOutbox();
       if (isPaused()) return;
       if (getPendingCount() <= 0) return; // tidak ada yang perlu dikirim
@@ -427,14 +635,15 @@ function createDeviceSyncService({
   function stopAutoSync() {
     if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
     stopKdsRetry();
+    stopPairingPoll();
   }
 
   function maybeStartStockSync() {
     if (typeof stockSnapshotProvider !== "function") return false;
     if (stockTimer || !stockSyncIntervalMs || stockSyncIntervalMs <= 0) return false;
-    if (!identity.isRegistered() || !getBaseUrl()) return false;
+    if (!isLinked()) return false;
     stockTimer = setInterval(async () => {
-      if (!identity.isRegistered() || !getBaseUrl()) { stopStockSync(); return; }
+      if (!isLinked()) { stopStockSync(); return; }
       if (isPaused()) return;
       try {
         const result = await exchangeStock();
@@ -456,8 +665,8 @@ function createDeviceSyncService({
 
   /** Dipanggil service saat status pairing berubah (paired → start, else stop). */
   function syncAutoSyncState() {
-    if (identity.isRegistered() && getBaseUrl()) { maybeStartAutoSync(); maybeStartStockSync(); }
-    else { stopAutoSync(); stopStockSync(); }
+    if (isLinked()) { stopPairingPoll(); maybeStartAutoSync(); maybeStartStockSync(); }
+    else { stopAutoSync(); stopStockSync(); schedulePairingPoll(); }
     return isAutoSyncRunning();
   }
 
@@ -475,9 +684,16 @@ function createDeviceSyncService({
     }
     ipcMain.handle("device-identity", () => getIdentity());
     ipcMain.handle("device-status", () => getStatus());
-    ipcMain.handle("device-set-base-url", (_e, url) => setBaseUrl(url));
-    ipcMain.handle("device-register", (_e, opts) => register(opts || {}));
-    ipcMain.handle("device-check-pairing", (_e, opts) => checkPairing(opts || {}));
+    ipcMain.handle("device-set-base-url", async (_e, url) => {
+      const res = setBaseUrl(url);
+      if (!res.ok) return res;
+      await checkPairing();
+      return getStatus();
+    });
+    ipcMain.handle("device-set-monitoring", (_e, enabled) => setMonitoring(enabled));
+    ipcMain.handle("device-set-shop-location", (_e, value) => setShopLocation(value));
+    ipcMain.handle("device-register", (_e, opts) => register({ deviceName: opts?.deviceName }));
+    ipcMain.handle("device-check-pairing", () => checkPairing());
     ipcMain.handle("device-push-sync", (_e, batch) => push(batch || {}));
     ipcMain.handle("device-push-transactions", () => pushTransactions());
     ipcMain.handle("device-stock-exchange", () => exchangeStock());
@@ -505,11 +721,14 @@ function createDeviceSyncService({
     getCredentialForPairing,
     getBaseUrl,
     setBaseUrl,
+    setMonitoring,
+    setShopLocation,
     register,
     checkPairing,
     push,
     pushTransactions,
     exchangeStock,
+    syncStockNow,
     attendanceExchange,
     queueRestockAck,
     claimRestock,
@@ -533,4 +752,4 @@ function createDeviceSyncService({
   };
 }
 
-module.exports = { createDeviceSyncService };
+module.exports = { createDeviceSyncService, DEFAULT_BACKEND_URL };

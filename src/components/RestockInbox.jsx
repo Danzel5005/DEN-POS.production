@@ -3,8 +3,12 @@ import "./RestockInbox.css";
 
 const api = () => window.kasirAPI;
 
-export default function RestockInbox({ advancedData, menuH, canApprove, toast_ }) {
-  const [events, setEvents] = useState([]);
+/** Permintaan bahan baku disembunyikan (bukan dihapus) selama fiturnya mati. */
+export const visibleRequests = (events, ingredientsEnabled) => (ingredientsEnabled ? events : events.filter((event) => event.item_type === "menu"));
+
+export default function RestockInbox({ advancedData, menuH, canApprove, ingredientsEnabled, toast_ }) {
+  const [allEvents, setEvents] = useState([]);
+  const events = visibleRequests(allEvents, ingredientsEnabled);
   const [open, setOpen] = useState(false);
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [eventErrors, setEventErrors] = useState({});

@@ -28,6 +28,13 @@ describe("index.html Content-Security-Policy", () => {
     expect(connect).toContain(`wss://${host}`);
   });
 
+  it("sinkron perangkat dan Pengaturan Presensi memakai server default yang sama", () => {
+    const service = readFileSync(path.join(here, "../../electron/device-sync-service.cjs"), "utf8");
+    const source = readFileSync(path.join(here, "../services/attendanceCloud.js"), "utf8");
+    const fallback = source.match(/FALLBACK_URL = "([^"]+)"/)[1];
+    expect(service.match(/DEFAULT_BACKEND_URL = "([^"]+)"/)[1]).toBe(`${fallback}/functions/v1`);
+  });
+
   it("CSP mengizinkan host peta lokasi presensi", () => {
     const source = readFileSync(path.join(here, "../components/LocationMap.jsx"), "utf8");
     const host = source.match(/STYLE_URL = "(https:\/\/[^/"]+)/)[1];
