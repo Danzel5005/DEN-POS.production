@@ -166,7 +166,8 @@ function menuPerBahan(resep = {}, menuIds = []) {
 // items   : [{ id, qty, baseQty?, tanpaBahan?, bahanTerpakai? }] (qty selalu satuan dasar;
 //           baseQty dipakai kalau ada, mengikuti logika stockDeltasFromTrx).
 //           bahanTerpakai ({ [bahanId]: qty }, disimpan saat bayar) mengalahkan resep,
-//           supaya mengubah resep tidak mengubah transaksi lama.
+//           supaya pengembalian stok selalu sebesar yang dipotong. Perubahan resep
+//           menulis ulang field ini lewat hitungUlangPemakaian (db/ingredients.cjs).
 // resep   : map menuId -> [{ bahanId, qty }].
 // sign    : -1 = potong stok (penjualan), +1 = kembalikan stok (void/hapus).
 // Return  : { [bahanId]: delta }.

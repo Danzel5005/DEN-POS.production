@@ -447,6 +447,7 @@ async deleteTrx(id, opts) {
 
   async loadResep(){ if(window.kasirAPI?.loadResep) return await window.kasirAPI.loadResep(); return (LS("ykk_resep") || {}); },
   async saveResep(v){ if(window.kasirAPI?.saveResep) return window.kasirAPI.saveResep(v); LS("ykk_resep", v); return { ok: true }; },
+  async hitungUlangResep(){ return window.kasirAPI?.hitungUlangResep ? window.kasirAPI.hitungUlangResep() : { ok: true, changed: 0 }; },
   async loadBahanBaku(){ if(window.kasirAPI?.loadBahanBaku) return await window.kasirAPI.loadBahanBaku(); return (LS("ykk_bahan_baku") || []); },
   async saveBahanBaku(list){ if(window.kasirAPI?.saveBahanBaku) return window.kasirAPI.saveBahanBaku(list); LS("ykk_bahan_baku", mergeBahanKeepingStok(LS("ykk_bahan_baku") || [], list)); return { ok: true }; },
   // Impor Excel lama: menimpa stok bahan existing dari snapshot renderer.

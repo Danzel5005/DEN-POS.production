@@ -29,7 +29,9 @@ export const menuOutflow = (menu = []) => {
   return (trx) => (trx?.items || []).flatMap((item) =>
     (idsByName.get(String(item?.nama || "").trim()) || []).map((id) => [id, Number(item?.qty) || 0]));
 };
-export const bahanOutflow = (resep = {}) => (trx) => Object.entries(bahanDeltasFromItems(trx?.items, resep, 1));
+// Memakai pemakaian saat dibayar (bahanAwal): Stok Awal tidak boleh ikut bergeser saat resep diubah.
+export const bahanOutflow = (resep = {}) => (trx) => Object.entries(bahanDeltasFromItems(
+  (trx?.items || []).map((it) => (it?.bahanAwal ? { ...it, bahanTerpakai: it.bahanAwal } : it)), resep, 1));
 
 // Item lama (dibuat sebelum mutasi stok dicatat): Stok Awal dari main process
 // adalah stok tepat sebelum catatan pertama. Penjualan sebelum itu tetap muncul

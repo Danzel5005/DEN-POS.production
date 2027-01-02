@@ -460,6 +460,8 @@ Fitur lanjutan dibagi menjadi beberapa kelompok:
   - Aplikasi menghitung **HPP (modal)** dan **laba** secara otomatis.
   - Ada **panel Resep/HPP** dengan **bar pencarian**.
   - Ada indikator **"bisa dibuat berapa porsi"** berdasarkan stok bahan yang ada.
+  - Mengubah resep juga **mengubah transaksi lama** (mulai v1.6.7). Contoh: kerupuk diubah dari 10 menjadi 0, maka semua penjualan lama menu itu dihitung tanpa kerupuk dan stok kerupuknya kembali.
+  - Untuk mematikannya: login sebagai **admin**, buka **Laporan**, tekan **Ctrl+Shift+L**, lalu pilih **Ya**. Tekan lagi untuk menyalakannya.
 - **Batasi HPP & Laba**: saat diaktifkan, modal dan laba hanya terlihat oleh admin.
 
 #### Fitur Pelanggan Tambahan (Loyalty)

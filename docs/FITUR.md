@@ -131,6 +131,7 @@ Resep dan bahan baku adalah satu fitur dengan satu saklar, **Resep & Bahan Baku*
 - Supplier: daftar pemasok dengan kontak dan catatan, beserta operasi tambah, ubah, dan hapus.
 - Resep dan HPP: setiap menu dapat memiliki resep berisi bahan baku beserta jumlah pemakaian. Harga modal (HPP) menu dihitung dari resep, sehingga biaya modal tidak lagi diisi manual.
 - Pemakaian bahan baku dari resep ikut dipotong ketika transaksi dibayar atau disimpan sebagai open bill.
+- Mengubah resep menghitung ulang pemakaian bahan semua transaksi lama dan mengoreksi stok bahan baku sebesar selisihnya. Penjualan yang dulu tidak memakai bahan tetap nol. Admin dapat mematikannya lewat pintasan tersembunyi `Ctrl+Shift+L` di halaman Laporan; pemakaian dan stok lalu kembali ke resep saat transaksi dibayar.
 - **Stok menu otomatis:** stok menu ber-resep adalah jumlah porsi yang masih bisa dibuat dari bahan yang paling sedikit. Isi keranjang dan efek resep modifier ikut dihitung, sehingga menu lain yang memakai bahan yang sama langsung ikut berkurang.
 - Stok manual menu ber-resep dikunci di form Edit Menu, dan menu tersebut tidak muncul di Stok Masuk maupun Opname. Angka manualnya tetap disimpan dan dipakai kembali jika fitur dimatikan.
 - **Saat bahan habis** (Settings → Tampilan & Fitur → Fitur Lanjutan):

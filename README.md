@@ -90,6 +90,10 @@ Jalankan `npm test` sebelum mengirim perubahan. Untuk pekerjaan tampilan saja, `
 
 Sync Cloud memakai server default dan tidak menampilkan kolom URL. Untuk memakai server Supabase sendiri, login sebagai admin, buka **Pengaturan → Data → Sync Cloud**, lalu tekan `Ctrl+Shift+U`. URL wajib `https://`; `http://` hanya diterima untuk localhost. Setelah diganti, perangkat perlu dipasangkan ulang. **Kembalikan ke Default** ada di panel yang sama. Login admin di Pengaturan Presensi tetap memakai server default.
 
+### Resep baru untuk transaksi lama (mulai v1.6.7)
+
+Mengubah resep menghitung ulang pemakaian bahan semua transaksi lama dan stok bahan baku. Untuk mematikannya, login sebagai admin, buka **Laporan**, tekan `Ctrl+Shift+L`, lalu pilih **Ya**. Pemakaian dan stok kembali ke resep saat transaksi dibayar. Pintasan yang sama menyalakannya lagi.
+
 | Dokumen | Isi |
 | --- | --- |
 | [Panduan developer](docs/PENGEMBANGAN.md) | Struktur kode, penyimpanan data, test, dan keamanan |

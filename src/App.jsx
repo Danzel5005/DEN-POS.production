@@ -9,6 +9,7 @@ import Header from "./screens/Workspace/Header.jsx";
 import ModalStack from "./screens/Workspace/ModalStack.jsx";
 import RestockInbox from "./components/RestockInbox.jsx";
 import ConfirmationModal from "./components/modals/ConfirmationModal.jsx";
+import ResepTransaksiBackdoor from "./components/ResepTransaksiBackdoor.jsx";
 import UpdateBanner from "./components/UpdateBanner.jsx";
 import { version as APP_VERSION } from "../package.json";
 
@@ -116,7 +117,8 @@ function KasirWorkspace() {
   const menuH     = useMenu({ toast_: toastH.toast_, addUndo: toastH.addUndo, settingsRef: settingsHRef });
   menuSetRef.current = menuH.setMenu;
   const billsH    = useBills({ toast_: toastH.toast_, addUndo: toastH.addUndo, applyBahanUsage, kdsEnabledRef });
-  const advDataH = useAdvancedData({ toast_: toastH.toast_ });
+  const refreshHistory = useCallback(() => historyRefreshRef.current?.(), []);
+  const advDataH = useAdvancedData({ toast_: toastH.toast_, onTransaksiBerubah: refreshHistory });
   const cartH     = useCart({
     toast_: toastH.toast_, getNow, receiptAdditionals: [], menu: menuH.menu, categories: menuH.cats,
     applyBahanUsage, setBahanBaku: setBahanBakuList, resolveModal,
@@ -728,6 +730,10 @@ const executeConfirmDel = useCallback((restoreStock = false) => {
               printerName={settingsH.settings.printerName} receiptPaperWidthMm={settingsH.settings.receiptPaperWidthMm} printHTML={settingsH.printHTML}
               advancedData={advDataH} stokResep={stokResep} categoryTags={settingsH.settings.categoryTags}
               receiptAdditionals={settingsH.settings.receiptAdditionals || []} />
+        )}
+        {view==="laporan" && isAdmin(authH.currentUser) && isAdvancedFeatureOn(settingsH.settings, "resepHpp") && (
+          <ResepTransaksiBackdoor on={settingsH.settings.resepIkutTransaksi !== false} toast_={toastH.toast_}
+            onToggle={async (on) => { await settingsH.setResepIkutTransaksi(on); return advDataH.hitungUlangResep(); }} />
         )}
 
         {/* ══════ KELOLA MENU VIEW ════════════════════════════════════════ */}

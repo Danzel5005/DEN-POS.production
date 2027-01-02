@@ -198,6 +198,95 @@ describe("stock-summary: Stok Awal & Total Restok", () => {
       expect(pakai()).toMatchObject({ bahanPerkiraan: true, items: [{ bahanTerpakai: { b1: 8 } }] });
       expect(call("trash-restore", "L2").trx.items[0].bahanTerpakai).toEqual({ b1: 2 });
     });
+
+    describe("resep berubah ikut mengubah transaksi lama", () => {
+      const resep = (map) => call("resep-save", map);
+      const hitung = () => call("resep-hitung-ulang");
+      const pakai = (id) => call("trx-load").find((t) => t.id === id).items[0].bahanTerpakai;
+      const saklar = (on) => fs.writeFileSync(files.settings, JSON.stringify({ ...readJson(files.settings), resepIkutTransaksi: on }));
+      const baris = (bahanId, qty) => ({ bahanId, qty });
+      beforeEach(async () => {
+        fitur(true);
+        await resep({ kopi: [baris("krp", 10), baris("gula", 1)] });
+        call("bahan-baku-save", { list: [{ id: "krp", nama: "Kerupuk", stok: 100 }, { id: "gula", nama: "Gula", stok: 50 }] });
+      });
+
+      it("kerupuk 10 menjadi 0: transaksi lama dihitung 0, stok kembali, dan laporan tetap seimbang", async () => {
+        await jual("T1", 2);
+        await jual("T2", 1);
+        await jual("T3", 1);
+        const batal = call("trx-void", "T3", { reason: "salah" });
+        await call("bahan-apply-usage", { items: batal.items, sign: 1 });
+        expect([stok("krp"), stok("gula")]).toEqual([70, 47]);
+
+        await resep({ kopi: [baris("gula", 2)] });
+        expect((await hitung()).changed).toBe(3);
+        expect([pakai("T1"), pakai("T2")]).toEqual([{ gula: 4 }, { gula: 2 }]);
+        expect([stok("krp"), stok("gula")]).toEqual([100, 44]);
+        expect(summary("bahan")).toEqual({
+          krp: { stokAwal: 100, totalRestok: 0, tersedia: 100 }, gula: { stokAwal: 50, totalRestok: 0, tersedia: 44 },
+        });
+        expect((await hitung()).changed).toBe(0);
+        expect(stok("gula")).toBe(44);
+
+        // Penjualan baru memakai resep baru, dan void mengembalikan angka baru.
+        await jual("T4", 1);
+        expect(stok("gula")).toBe(42);
+        await call("bahan-apply-usage", { items: call("trx-void", "T1", { reason: "salah" }).items, sign: 1 });
+        expect([stok("krp"), stok("gula")]).toEqual([100, 46]);
+      });
+
+      it("resep dikosongkan lalu diisi lagi tetap dihitung; penjualan tanpa bahan tetap nol", async () => {
+        await jual("T1", 1);
+        await call("process-payment", { trx: { id: "N1", timestamp: new Date().toISOString(), items: [{ id: "teh", nama: "Teh", qty: 5 }] } });
+        await resep({});
+        await hitung();
+        expect([pakai("T1"), stok("krp"), stok("gula")]).toEqual([{}, 100, 50]);
+        await resep({ kopi: [baris("krp", 3)], teh: [baris("gula", 1)] });
+        await hitung();
+        expect([pakai("T1"), pakai("N1"), stok("krp"), stok("gula")]).toEqual([{ krp: 3 }, {}, 97, 50]);
+      });
+
+      it("saklar dimatikan: kembali ke angka saat dibayar; dinyalakan: ikut resep lagi", async () => {
+        await jual("T1", 1);
+        await resep({ kopi: [baris("krp", 4)] });
+        await hitung();
+        expect([stok("krp"), stok("gula")]).toEqual([96, 50]);
+        saklar(false);
+        await hitung();
+        expect([pakai("T1"), stok("krp"), stok("gula")]).toEqual([{ krp: 10, gula: 1 }, 90, 49]);
+        await resep({ kopi: [baris("krp", 7)] });
+        expect((await hitung()).changed).toBe(0);
+        expect(stok("krp")).toBe(90);
+        saklar(true);
+        await hitung();
+        expect([pakai("T1"), stok("krp"), stok("gula")]).toEqual([{ krp: 7 }, 93, 50]);
+      });
+
+      it("open bill digeser saat resep disimpan, dan stok benar setelah dibayar atau dibatalkan", async () => {
+        const items = [{ id: "kopi", nama: "Kopi", qty: 2 }];
+        fs.writeFileSync(files.bills, JSON.stringify([{ id: 1, items }, { id: 2, items }]));
+        for (let i = 0; i < 2; i += 1) await call("bahan-apply-usage", { items, sign: -1 });
+        expect(stok("krp")).toBe(60);
+        await resep({ kopi: [baris("krp", 1)] });
+        await hitung();
+        expect(stok("krp")).toBe(96);
+        await call("process-payment", { trx: { id: "T1", timestamp: new Date().toISOString(), items }, activeBillId: 1 });
+        await call("bahan-apply-usage", { items, sign: 1 });
+        await hitung();
+        expect(stok("krp")).toBe(98);
+      });
+
+      it("fitur mati atau resep.json rusak tidak mengubah apa pun", async () => {
+        await jual("T1", 1);
+        fs.writeFileSync(files.resep, "{rusak");
+        expect((await hitung()).changed).toBe(0);
+        fitur(false);
+        setResep(5);
+        expect((await hitung()).changed).toBe(0);
+        expect([pakai("T1"), stok("krp")]).toEqual([{ krp: 10, gula: 1 }, 90]);
+      });
+    });
   });
 
   it("penjualan tetap memotong stok bahan walau log bahan gagal ditulis", async () => {

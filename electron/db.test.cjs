@@ -585,7 +585,7 @@ describe("db.cjs: initDB & registerHandlers", () => {
       "activity-log-append", "activity-log-list", "apply-stock", "bahan-apply-usage",
       "bahan-baku-load", "bahan-baku-save", "bahan-stock-batch", "bahan-stock-set", "customer-totals",
       "menu-bulk-upsert", "menu-delete", "menu-load", "menu-replace", "menu-upsert",
-      "process-payment", "sandbox-begin", "sandbox-end", "shifts-load", "shifts-save",
+      "process-payment", "resep-hitung-ulang", "resep-save", "sandbox-begin", "sandbox-end", "shifts-load", "shifts-save",
       "stock-in", "stock-in-batch", "stock-movements", "stock-opname", "stock-set", "stock-summary",
       "trash-delete", "trash-load", "trash-restore",
       "trx-clear", "trx-count-unsynced", "trx-delete", "trx-get-daily-stats", "trx-get-shift-ids",

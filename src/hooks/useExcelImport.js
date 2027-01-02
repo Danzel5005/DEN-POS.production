@@ -167,7 +167,14 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, ingredients
         await advancedData.saveBahanBaku(mergeBahan(existingBahan, plan.bahanToUpsert));
       }
 
-      // 3b. Stok: baris BahanBaku yang dipilih "Timpa" = stok akhir eksplisit;
+      // 3b. Resep (gabung, resep import menggantikan baris menu ybs). Sebelum
+      //     stok: resep baru menggeser stok bahan, dan "Timpa" harus menang.
+      const resepMenuCount = Object.keys(plan.resepToSet).length;
+      if (resepMenuCount && advancedData?.saveResep) {
+        await advancedData.saveResep(mergeResep(existingResep, plan.resepToSet));
+      }
+
+      // 4. Stok: baris BahanBaku yang dipilih "Timpa" = stok akhir eksplisit;
       //     sheet Restock = delta tambahan. Keduanya satu transaksi di main.
       const restockById = plan.restockDeltas.reduce((acc, r) => {
         acc[r.bahanId] = (acc[r.bahanId] || 0) + Number(r.qty || 0);
@@ -186,12 +193,6 @@ export function useExcelImport({ menu = [], cats = {}, advancedData, ingredients
         if (res && res.ok === false) throw new Error(res.error || "Gagal menerapkan stok");
       } else if (hasStockOps) {
         throw new Error("Penyimpanan stok tidak tersedia — tidak ada baris yang disimpan");
-      }
-
-      // 4. Resep (gabung, resep import menggantikan baris menu ybs).
-      const resepMenuCount = Object.keys(plan.resepToSet).length;
-      if (resepMenuCount && advancedData?.saveResep) {
-        await advancedData.saveResep(mergeResep(existingResep, plan.resepToSet));
       }
 
       const summary = {

@@ -314,8 +314,8 @@ function create(ctx) {
   // sebesar seluruh pemakaiannya (transaksi non-void + open bill).
   async function koreksiBahanNol() {
     if (!(await kunciPemakaianLama()) || !ingredientsEnabled() || ctx.sandboxActive()) return;
+    const logic = await bahanLogic(); // sebelum cek tabel: panggilan bersamaan tidak boleh sama-sama lolos
     if (!ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get("koreksi_bahan_nol")) return;
-    const logic = await bahanLogic();
     ctx.db.transaction(() => {
       const trxs = ctx.db.prepare("SELECT data FROM transactions").all().map((row) => JSON.parse(row.data)).filter((trx) => !ctx.isTrxVoided(trx));
       const items = [...trxs, ...(ctx.rJSON(ctx.files.bills) || [])].flatMap((row) => row?.items || []);
@@ -333,6 +333,63 @@ function create(ctx) {
       }
       ctx.db.exec("DROP TABLE koreksi_bahan_nol");
     })();
+  }
+
+  // Saklar tersembunyi Ctrl+Shift+L di Laporan; menyala bila belum pernah diubah.
+  const resepIkutTransaksi = () => (ctx.rJSON(ctx.files.settings) || {}).resepIkutTransaksi !== false;
+
+  // Samakan pemakaian bahan semua transaksi dengan resep SEKARANG, lalu koreksi
+  // stok bahan sebesar selisihnya. `bahanTerpakai` = pemakaian yang sudah
+  // memotong stok, `bahanAwal` = pemakaian saat dibayar (dipakai lagi bila
+  // saklar dimatikan). Item yang dulu tidak memakai bahan ({}) tetap nol.
+  // Aman diulang: panggilan kedua tidak menemukan selisih.
+  // shortcut: membaca semua transaksi tiap kali, saring per menu bila riwayat sudah ratusan ribu.
+  async function hitungUlangPemakaian() {
+    if (!ctx.db || !ingredientsEnabled()) return { ok: true, changed: 0 };
+    await koreksiBahanNol();
+    const logic = await bahanLogic();
+    const resep = ctx.rJSON(ctx.files.resep);
+    if (!resep) return { ok: true, changed: 0 }; // belum ada atau gagal dibaca: jangan nolkan pemakaian
+    const ikut = resepIkutTransaksi();
+    const deltas = {};
+    let changed = 0;
+    ctx.db.transaction(() => {
+      const save = ctx.db.prepare("UPDATE transactions SET data = ? WHERE id = ?");
+      const rows = ctx.db.prepare(`SELECT id, data FROM transactions WHERE data LIKE '%"bahanTerpakai":{"%' OR data LIKE '%"bahanAwal":{"%'`).all();
+      for (const row of rows) {
+        const trx = JSON.parse(row.data);
+        const items = trx.items.map((it) => {
+          const { bahanAwal, ...rest } = it;
+          const awal = bahanAwal || it.bahanTerpakai;
+          if (!awal || !Object.keys(awal).length) return it;
+          const baru = ikut ? logic.bahanDeltasFromItems([{ ...rest, bahanTerpakai: undefined }], resep, 1) : awal;
+          if (JSON.stringify(baru) === JSON.stringify(it.bahanTerpakai)) return it;
+          return ikut ? { ...rest, bahanTerpakai: baru, bahanAwal: awal } : { ...rest, bahanTerpakai: baru };
+        });
+        if (items.every((it, i) => it === trx.items[i])) continue;
+        save.run(JSON.stringify({ ...trx, items }), row.id);
+        changed += 1;
+        if (ctx.isTrxVoided(trx)) continue; // stoknya sudah dikembalikan saat void
+        for (const [list, sign] of [[trx.items, 1], [items, -1]]) {
+          for (const [id, qty] of Object.entries(logic.bahanDeltasFromItems(list, {}, sign))) deltas[id] = (deltas[id] || 0) + qty;
+        }
+      }
+      applyIngredientDelta(deltas, { type: "resep" });
+    })();
+    return { ok: true, changed, ingredients: loadBahanList() };
+  }
+
+  // Open bill belum menyimpan pemakaiannya, jadi stoknya digeser sebesar selisih
+  // resep lama ke baru tepat saat resep disimpan.
+  async function simpanResep(resepBaru) {
+    const logic = await bahanLogic();
+    const resepLama = resepStore();
+    ctx.atomicWrite(ctx.files.resep, resepBaru);
+    if (!ctx.db || !ingredientsEnabled() || !resepIkutTransaksi()) return;
+    const items = (ctx.rJSON(ctx.files.bills) || []).flatMap((bill) => bill?.items || []);
+    const deltas = logic.bahanDeltasFromItems(items, resepLama, 1);
+    for (const [id, qty] of Object.entries(logic.bahanDeltasFromItems(items, resepBaru, -1))) deltas[id] = (deltas[id] || 0) + qty;
+    applyIngredientDelta(deltas, { type: "resep" });
   }
 
   function claimIngredientRestock(event = {}) {
@@ -359,6 +416,14 @@ function create(ctx) {
 
 
   function register(ipcMain) {
+    ipcMain.handle("resep-save", async (_e, data) => {
+      try { await simpanResep(data); return { ok: true }; }
+      catch (err) { console.error("[resep-save] Error:", err.message); return { ok: false, error: err.message }; }
+    });
+    ipcMain.handle("resep-hitung-ulang", async () => {
+      try { return await hitungUlangPemakaian(); }
+      catch (err) { console.error("[resep-hitung-ulang] Error:", err.message); return { ok: false, error: err.message }; }
+    });
     // ── Bahan baku IPC. Kontrak sama seperti dulu: load -> array,
     // save(list) -> { ok }. Fallback !ctx.db tetap menulis bahan-baku.json.
     ipcMain.handle("bahan-baku-load", () => loadBahanList());
@@ -456,7 +521,7 @@ function create(ctx) {
 
   }
 
-  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, ingredientMenus, saleIngredientDeltas, simpanBahanTerpakai, koreksiBahanNol, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
+  return { bahanLogic, resepStore, ingredientsEnabled, recipeMenuIds, recipeMenuStock, ingredientMenus, saleIngredientDeltas, simpanBahanTerpakai, koreksiBahanNol, hitungUlangPemakaian, rowToBahan, loadBahanList, upsertBahanRow, replaceBahanList, saveBahanList, applyIngredientDelta, applyIngredientDeltaJson, applyBahanStockBatch, migrateBahanToIngredients, claimIngredientRestock, completeIngredientRestock, register };
 }
 
 module.exports = { create };

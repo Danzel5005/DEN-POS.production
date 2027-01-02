@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## v1.6.7-beta.3 — Resep Baru Berlaku untuk Transaksi Lama
+
+- **Mengubah resep kini ikut mengubah transaksi lama.** Bila kerupuk di sebuah menu diubah
+  dari 10 menjadi 0, semua penjualan menu itu dihitung memakai 0 kerupuk. Qty Keluar di
+  Laporan Stok, tombol LBB, dan stok bahan baku di aplikasi ikut berubah. Ini menggantikan
+  penguncian pemakaian bahan di v1.6.7-beta.1.
+- **Resep yang sudah diubah sebelum versi ini ikut dihitung** saat aplikasi pertama dibuka,
+  jadi stok bahan baku bisa langsung bergeser. Transaksi sebelum stok disetel ulang (edit
+  stok atau **Timpa** dari Excel) juga ikut menggeser stok.
+- **Penjualan yang dulu tidak memakai bahan tetap nol**, yaitu menu yang saat itu belum punya
+  resep atau terjual saat **Resep & Bahan Baku** mati.
+- **Saklar tersembunyi Ctrl+Shift+L** di halaman Laporan, khusus admin. Bila dimatikan,
+  pemakaian dan stok kembali ke resep saat transaksi dibayar.
+- **Impor Excel menyimpan resep sebelum stok**, sehingga stok hasil **Timpa** tetap sama
+  dengan angka di Excel.
+
+---
+
 ## v1.6.7-beta.2 — Monitoring, Status Pairing, dan Lokasi Perangkat
 
 - **Sync Cloud tidak lagi meminta URL.** Alamat server sudah terisi. Tekan **Gunakan

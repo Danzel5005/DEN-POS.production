@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api } from "../utilities/utils.js";
 import { DEFAULT_BAHAN_BAKU, normalizeBahan, lowStockBahan, totalNilaiBahan } from "../utilities/bahanBaku.js";
 import { DEFAULT_SUPPLIER, normalizeSupplier, findSupplier, supplierLabel } from "../utilities/supplier.js";
@@ -37,7 +37,7 @@ function cleanResepLines(lines) {
 
 // Hook data fitur advanced (resep/HPP, bahan baku, supplier, loyalty tiers).
 // Storage keys terpisah; lihat electron/main.cjs FILES + utilities/utils.js api.
-export function useAdvancedData({ toast_ }) {
+export function useAdvancedData({ toast_, onTransaksiBerubah }) {
   const [resep, setResep] = useState({});
   const [bahanBaku, setBahanBaku] = useState([]);
   const [supplier, setSupplier] = useState([]);
@@ -50,6 +50,27 @@ export function useAdvancedData({ toast_ }) {
     setLoyaltyTiers(normalizeLoyaltyTiers(savedTiers));
   }, []);
 
+  // Samakan pemakaian bahan transaksi lama & stok bahan dengan resep tersimpan.
+  const hitungUlangTimer = useRef(null);
+  const hitungUlangResep = useCallback(async () => {
+    clearTimeout(hitungUlangTimer.current);
+    try {
+      const res = await api.hitungUlangResep();
+      if (!res?.ok) throw new Error(res?.error);
+      if (Array.isArray(res.ingredients)) setBahanBaku(res.ingredients.map(normalizeBahan));
+      if (res.changed) onTransaksiBerubah?.();
+      return res;
+    } catch {
+      toast_?.("Gagal menghitung ulang pemakaian bahan", "err");
+      return { ok: false };
+    }
+  }, [toast_, onTransaksiBerubah]);
+  // Form resep menyimpan tiap ketikan; hitung ulang menunggu ketikan berhenti.
+  const jadwalkanHitungUlang = useCallback(() => {
+    clearTimeout(hitungUlangTimer.current);
+    hitungUlangTimer.current = setTimeout(hitungUlangResep, 800);
+  }, [hitungUlangResep]);
+
   // Persist helpers. Ketika dipanggil TANPA argumen (mis. dari AdvancedDataPanel
   // yang hanya ingin "flush" setelah upsert/delete), cukup persist state
   // terkini — JANGAN timpa state dengan undefined. Hanya set state kalau
@@ -58,11 +79,14 @@ export function useAdvancedData({ toast_ }) {
     const value = next === undefined ? resep : normalizeResep(next);
     if (next !== undefined) setResep(value);
     try {
-      await api.saveResep(value);
+      const res = await api.saveResep(value);
+      if (res?.ok === false) throw new Error(res.error);
     } catch (err) {
       if (toast_) toast_("Gagal menyimpan resep", "err");
+      return;
     }
-  }, [resep, toast_]);
+    await hitungUlangResep();
+  }, [resep, toast_, hitungUlangResep]);
 
   const saveBahanBaku = useCallback(async (next, { overwriteStock = false } = {}) => {
     const value = next === undefined
@@ -110,7 +134,8 @@ export function useAdvancedData({ toast_ }) {
       api.saveResep({ ...prev, [key]: cleanResepLines(lines) });
       return next;
     });
-  }, []);
+    jadwalkanHitungUlang();
+  }, [jadwalkanHitungUlang]);
 
   const clearMenuResep = useCallback((menuId) => {
     const key = String(menuId);
@@ -120,7 +145,8 @@ export function useAdvancedData({ toast_ }) {
       api.saveResep(next);
       return next;
     });
-  }, []);
+    jadwalkanHitungUlang();
+  }, [jadwalkanHitungUlang]);
 
   // ── Bahan baku helpers ─────────────────────────────────────────
   const upsertBahan = useCallback((input) => {
@@ -280,6 +306,7 @@ export function useAdvancedData({ toast_ }) {
     loyaltyTiers,
     loadInitial,
     saveResep,
+    hitungUlangResep,
     saveBahanBaku,
     saveSupplier,
     saveLoyaltyTiers, setLoyaltyTiers, setMenuResep,

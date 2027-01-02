@@ -15,6 +15,7 @@ import CashFlowShifts from "../components/CashFlowShifts.jsx";
 import { sortShiftsActiveFirst } from "../utilities/shiftState.js";
 import { fetchCloseDayReport, exportCloseDayPdf, printCloseDay } from "../utilities/closeDayPrint.js";
 import { hasCustomRecipe, bahanStockRows, effectiveModal } from "../utilities/resepHpp.js";
+import { stokMenuResep } from "../../electron/bahan-logic.js";
 import { bahanOutflow, filterTrxByDate, hasLegacyStock, menuOutflow, withLegacyOutflow } from "../utilities/stockReport.js";
 import { comparePettyCashShifts, formatPettyCashDate, getExpenseTimestamp, getPettyCashSummary, getShiftDateKey } from "../utilities/pettyCash.js";
 import Modal from "../components/Modal.jsx";
@@ -439,6 +440,10 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
   const exportStok = async () => {
     try {
       const resep = advancedData?.resep || {};
+      // Transaksi yang baru dipulihkan dari Tempat Sampah masih memakai resep lama.
+      const dihitung = showResepHpp ? await advancedData?.hitungUlangResep?.() : null;
+      if (dihitung?.ok === false) throw new Error("Gagal menghitung ulang pemakaian bahan. Laporan Stok tidak diunduh.");
+      const stokOtomatis = dihitung?.ingredients ? stokMenuResep(resep, dihitung.ingredients) : stokResep;
       // Stok selalu dari awal sampai sekarang: filter shift & tanggal tidak berlaku.
       const stockTrx = (await loadAllForReport(undefined, { throwOnError: true })).filter((t) => !isVoided(t));
       let [menuSummary, bahanSummary] = await Promise.all([
@@ -451,8 +456,8 @@ const rev=shiftTrx.reduce((s,t)=>s+paidOf(t),0);
       if (hasLegacyStock(bahanSummary)) bahanSummary = withLegacyOutflow(bahanSummary, stockTrx, bahanOutflow(resep));
       // Menu ber-resep: Stok Tersedia = angka otomatis dari bahan; stok awal &
       // restok manualnya tidak berlaku ("-"), lihat bagian bahan baku.
-      if (menuSummary) menuSummary = Object.fromEntries(Object.entries(menuSummary).filter(([id]) => !stokResep[id]));
-      const menuStok = menu.map((m) => (stokResep[String(m.id)] ? { ...m, stok: stokResep[String(m.id)].stok } : m));
+      if (menuSummary) menuSummary = Object.fromEntries(Object.entries(menuSummary).filter(([id]) => !stokOtomatis[id]));
+      const menuStok = menu.map((m) => (stokOtomatis[String(m.id)] ? { ...m, stok: stokOtomatis[String(m.id)].stok } : m));
       await doCSV("Laporan_Stok",
         csvStok(menuStok, menuH?.cats || [], at(), bahanRows, stockTrx, categoryTags, modalOfMenu, { menu: menuSummary, bahan: bahanSummary }),
         csvLog("Stok", { shiftId: "all", from: null, to: null, count: stockTrx.length }));

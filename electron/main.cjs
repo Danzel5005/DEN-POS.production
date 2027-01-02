@@ -188,7 +188,6 @@ function registerFileHandlers() {
 
   // Advanced feature storage (resep/HPP, bahan baku, supplier, loyalty tiers)
   ipcMain.handle("resep-load", () => backup.rJSON(FILES.resep) || {});
-  ipcMain.handle("resep-save", (_e, data) => { backup.atomicWrite(FILES.resep, data); return { ok: true }; });
   // bahan-baku-load / bahan-baku-save sekarang ditangani db.cjs (tabel
   // `ingredients`, Fase 7a). bahan-baku.json tetap ditulis saat fallback /
   // restore v1 supaya backup lama & rollback tetap jalan.
@@ -367,7 +366,8 @@ app.whenReady().then(() => {
     const openShift = (database.loadShifts() || []).find((shift) => shift.status === "open");
     currentSoftwareUser = (backup.rJSON(FILES.users) || []).find((user) => user.username === openShift?.username) || null;
     backup.walRecover();
-    database.koreksiBahanNol().catch((err) => console.error("[DB] Penguncian/koreksi bahan lama gagal:", err.message));
+    database.koreksiBahanNol().then(database.hitungUlangPemakaian)
+      .catch((err) => console.error("[DB] Penguncian/koreksi bahan lama gagal:", err.message));
     backup.dailyBackup().catch((err) => console.error("[Backup] Backup harian gagal:", err.message));
     startDailyBackupTimer();
     // Mulai auto-sync 5 menit HANYA jika perangkat sudah dipasangkan & URL diatur.

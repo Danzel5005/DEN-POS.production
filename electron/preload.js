@@ -71,6 +71,7 @@ settleTrx: (id, actor) => ipcRenderer.invoke("trx-settle", id, actor),
     // Advanced feature storage (resep/HPP, bahan baku, supplier, loyalty tiers)
     loadResep: () => ipcRenderer.invoke("resep-load"),
     saveResep: (data) => ipcRenderer.invoke("resep-save", data),
+    hitungUlangResep: () => ipcRenderer.invoke("resep-hitung-ulang"),
     loadBahanBaku: () => ipcRenderer.invoke("bahan-baku-load"),
     saveBahanBaku: (list) => ipcRenderer.invoke("bahan-baku-save", { list }),
     // Impor Excel: memang menimpa stok bahan existing (lihat EXCEL_TEMPLATE.md).

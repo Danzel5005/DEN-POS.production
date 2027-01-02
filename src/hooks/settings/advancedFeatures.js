@@ -41,6 +41,13 @@ export function createAdvancedFeatureHandlers({ settings, setSettings, toast_, o
     await persist(next);
   }, [settings, persist, toast_]);
 
+  // Saklar tersembunyi (Ctrl+Shift+L di Laporan): resep baru ikut mengubah transaksi lama.
+  const setResepIkutTransaksi = useCallback(async (on) => {
+    const s = { ...settings, resepIkutTransaksi: on };
+    await api.saveSettings(s);
+    setSettings(s);
+  }, [settings]);
+
   // Guard read used by the UI: a feature is active only when both the master
   // switch and the sub-flag are on.
   const isAdvancedActive = useCallback((key) => {
@@ -48,5 +55,5 @@ export function createAdvancedFeatureHandlers({ settings, setSettings, toast_, o
     return !!a.enabled && !!a[key];
   }, [settings]);
 
-  return { setAdvancedEnabled, toggleAdvancedFeature, isAdvancedActive };
+  return { setAdvancedEnabled, toggleAdvancedFeature, setResepIkutTransaksi, isAdvancedActive };
 }

@@ -20,6 +20,12 @@ describe("filterTrxByDate", () => {
 });
 
 describe("withLegacyOutflow", () => {
+  it("Stok Awal bahan lama memakai pemakaian saat dibayar, bukan hasil hitung ulang resep", () => {
+    const legacy = { sejak: "2026-10-02T00:00:00Z", ref: null };
+    const trx = { id: "L", timestamp: "2026-10-01T00:00:00Z", items: [{ id: "m1", qty: 1, bahanTerpakai: {}, bahanAwal: { b1: 10 } }] };
+    expect(withLegacyOutflow({ b1: { stokAwal: 5, legacy } }, [trx], bahanOutflow({})).b1.stokAwal).toBe(15);
+  });
+
   const trxs = [
     { id: "t1", timestamp: "2026-12-01T01:00:00.000Z", items: [{ id: "m1", nama: "Kopi", qty: 3 }] },
     { id: "t2", timestamp: "2026-12-02T00:59:59.900Z", items: [{ id: "m1", nama: "Kopi", qty: 2 }] },
